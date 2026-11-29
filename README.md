@@ -16,7 +16,7 @@ pi-fleet-kit is a ready-made solution for running a **fleet of Pi coding agents 
 | [extensions/pi-obs](extensions/pi-obs/README.md) | Session observability: token/cost footer, `/pi-obs` reports, OpenTelemetry export to Jaeger |
 | [warp/](warp/README.md) | Warp terminal setup: tab configs, the agent launcher, the fleet app, diagnostics |
 | [skills/](skills/) | The 12 installable agent skills (Agent Skills spec) |
-| [docs/](docs/) | Supplementary docs: SSH signing-key registration |
+| [docs/](docs/) | Supplementary docs: SSH signing-key registration · running the fleet on your own machine ([Run your own fleet](docs/run-your-own-fleet.md)) |
 | [sources/](sources/) | Summaries of external sources informing the fleet's practices |
 | [CI.md](CI.md) | The CI map: all workflows, their triggers, and their success-gated dependency chains |
 
@@ -155,7 +155,7 @@ mirroring the host's setup.
 | `skills/` | Installable Pi skills; each subdirectory holds a `SKILL.md` (Agent Skills spec). Currently `build-skill`, `github-best-practices`, `hello-world`, `publishing-best-practices`, `write-pull-request`, `review-pull-request`, `write-code`, `write-specifications`, `write-implementation-plan`, `web-research`, `prompt-agent`, `apply-pull-request`. |
 | `extensions/` | Shared Pi extensions (`git-status`, `prompt-trigger` — also published as standalone npm Pi Packages, `pi-git-status` / `pi-prompt-trigger`) plus `pi-obs` (OpenTelemetry observability: live token/cost footer, `/pi-obs` reports, OTLP export to Jaeger) — see [extensions/README.md](extensions/README.md). |
 | `fleet/` | Fleet-level files shared with agents: `agent-registry.md` (the generated who-does-what table), mounted read-only at `/fleet` in every container. |
-| `docs/` | Supplementary docs (e.g. registering the agents' SSH signing key on GitHub). |
+| `docs/` | Supplementary docs: registering the agents' SSH signing key on GitHub · adapting and running the fleet on your own machine ([Run your own fleet](docs/run-your-own-fleet.md)) |
 | `CI.md` | The CI map: all workflows, their triggers, and their success-gated dependency chains. |
 | `sources/` | Summaries of external sources informing the fleet's practices (e.g. `vuln-to-pr/` — a dataset of vulnerability-introducing pull requests). |
 | `LICENSE` | MIT license text. |

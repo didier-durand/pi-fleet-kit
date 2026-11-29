@@ -1,0 +1,133 @@
+# Run your own fleet
+
+`pi-fleet-kit` ships with an executable proof that the fleet comes up **exactly as configured** on a bare machine: the [`prompt-trigger-fleet-test`](../.github/workflows/prompt-trigger-fleet-test.yml) CI workflow clones nothing but this repo on a clean GitHub runner, sets three environment variables, and brings the whole fleet up — 8 agents + the observability backend — with the **stored `compose.yml` unmodified**. Every agent gets a real prompt, a real LLM round-trip, and its telemetry is captured and asserted.
+
+This doc walks the same path for your own machine: what the workflow does, why each step exists, and what you change to make the fleet yours. When you are done you will have the same guarantee CI has: agents that answer, a backend that captures, and a way to verify both.
+
+---
+
+## 1. Prerequisites
+
+| Requirement | Notes |
+|---|---|
+| Docker + compose v2 | The fleet is one compose project (`name: pi-agents`). |
+| A model API key | `OPENROUTER_API_KEY` in the examples — any pi-supported provider key works if you change the model IDs. |
+| GitHub credentials (optional) | `GITHUB_TOKEN`, `GITHUB_USER_NAME`, `GITHUB_USER_EMAIL` — only if the agents should push with your identity. |
+| pi-fleet-kit repo | `git clone` it under a fleet root (see below). |
+
+## 2. One-time setup — the fleet root
+
+Everything derives from **`PI_FLEET_KIT_HOME`** (defaults to your host home; export it to relocate the whole fleet). Three siblings live there:
+
+```
+$PI_FLEET_KIT_HOME/
+├── pi-fleet-kit/          ← this repo (compose, extensions, skills, warp configs)
+├── pi-agents/<agent>/     ← per-agent workspace git clones (created by the agents)
+├── pi-exchange/<agent>/   ← mailbox/watchdog dirs per agent
+└── .ssh/                  ← the signing key mounted read-only into agents (optional)
+```
+
+**One gotcha the CI workflow encodes explicitly:** the `pi-exchange/<agent>/` directories must **pre-exist and be owned by YOU** before the first bring-up. Docker otherwise auto-creates missing bind-mount sources as **root**, which locks `send.sh` (and the agents) out of the maildirs. Reproduce the CI step:
+
+```bash
+for a in pi-fleet-kit pi-developer pi-coding-1 pi-coding-2; do
+  mkdir -p "$PI_FLEET_KIT_HOME/pi-exchange/$a"
+done
+```
+
+Then export the credentials in your shell (or hardcode them in `.env` — it is a committed passthrough template resolving `${VAR}` from the host environment):
+
+```bash
+export OPENROUTER_API_KEY=…            # model access
+export GITHUB_TOKEN=…                  # optional
+export GITHUB_USER_NAME=… GITHUB_USER_EMAIL=…
+```
+
+## 3. Adapt the fleet to your needs
+
+### 3.1 The agent recipe
+
+Each agent is one compose service block (all named `pi-*` — CI derives the fleet roster with `docker compose config --services | grep '^pi-'`). To **add an agent**, copy a block and touch four things:
+
+| Element | What to change |
+|---|---|
+| `image` | Keep `${PI_SANDBOX_IMAGE:-ghcr.io/didier-durand/pi-sandbox:latest}` — one shared image, per-agent isolation comes from volumes. |
+| `volumes` | A **dedicated named volume** for the Pi home (`my-agent-home:/home/pi/.pi/agent`) so sessions/auth never mix; a workspace bind-mount; exchange mount only if it must exchange. |
+| `environment` | `PI_OBS_ENABLED=0/1` (telemetry export), `PI_TRIGGER_DIR=/exchange/<name>` (only when the mailbox bridge is wanted). |
+| `command` | The full pi invocation: `--model`, `--extension`, `--skill` flags. |
+
+Keep the `depends_on: *otlp-depends` alias — it is what makes any agent run pull the telemetry backend up first.
+
+To **remove** an agent, delete its block (and optionally its named volume). To **rename**, rename the service key — the service name IS the agent identity (exchange dir, workspace clone, container name all follow).
+
+### 3.2 Model, extensions, skills
+
+Per agent, in its `command:`:
+
+- **Model**: `--model openrouter/z-ai/glm-5.3-flash` → any pi-supported model ID. CI proves the round-trip through OpenRouter with `OPENROUTER_MODEL` from a repo variable — mirror that locally by just editing the flag.
+- **Extensions**: `--extension /repo-extensions/<ext>/index.ts` — the repo is mounted read-only at `/repo-extensions`, so every agent is one git pull away from extension updates. `git-status` and `pi-obs` are loaded on every fleet agent.
+- **Skills**: `--skill /repo-skills/<name>` — the `skills/` tree is mounted per agent; give each agent only the skills it needs.
+
+### 3.3 Telemetry: one collector, two configs
+
+Agents export to `http://otlp-jaeger:4318` — a **network alias** owned by the `otlp-collector` service. You never edit agent endpoints; the backend behavior is env-selected:
+
+| Environment | Config | Behavior |
+|---|---|---|
+| Host (default) | `otelcol-watchdog.yaml` | Fan-out to Jaeger (UI + storage) **and** a permanent file archive (`/data/otel-archive.jsonl`, the watchdog's source). |
+| CI / headless verification | `OTELCOL_CONFIG=otelcol-capture.yaml` | File-only capture to a named volume — push-based, deterministic assertions on raw OTLP. |
+
+Enable/disable per-agent telemetry with `PI_OBS_ENABLED`; the pi-obs footer's error counters (`exporter faults`, `drop events`, `faulted hooks`) are your live health signal.
+
+### 3.4 The mailbox bridge (optional per agent)
+
+The bridge is wired through the **only compose override in the kit** — the committed, reviewed `compose.mailbox.yml` (`COMPOSE_FILE=compose.yml:compose.mailbox.yml`). It is the pattern for wiring the prompt-trigger extension into agents the dormant base config cannot express: copy its agent block, set `PI_TRIGGER_DIR`, add the extension + `send.sh` access. An agent without `PI_TRIGGER_DIR` simply never ticks the mailbox — dormant by default.
+
+## 4. First bring-up
+
+```bash
+cd $PI_FLEET_KIT_HOME/pi-fleet-kit
+docker compose up -d                  # backend only if you name services: up -d otlp-collector
+docker compose run --rm pi-fleet-kit  # one agent interactively
+```
+
+Order does not matter for the backend: every agent's `depends_on` pulls `otlp-collector`, `jaeger` and `otel-watchdog` up automatically on the first agent run. Jaeger's UI lands on http://localhost:16686.
+
+## 5. Verify — the CI way
+
+The workflow's checks are exactly what you should run after adapting the config:
+
+**Round-trip per agent** (piped stdin + no TTY → pi runs print mode; compose `command:` stays unmodified):
+
+```bash
+echo "Reply with exactly: OK" | docker compose run -T pi-coding-1 | tail -5   # expect OK
+```
+
+**Backend health** (the collector's own health-check extension):
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' http://localhost:13133   # expect 200
+```
+
+**Docker-level proof**: run the agent **without `--rm`** once and read the state:
+
+```bash
+docker compose ps -a     # agent → Exited (0) ran to completion; otlp-collector → Up
+```
+
+**Telemetry assertion** (CI-mode, deterministic): with `OTELCOL_CONFIG=otelcol-capture.yaml`, raw OTLP lands in the capture volume — `docker compose cp otlp-collector:/data/otel-capture.jsonl - | tar -tvf -` or `docker compose exec otlp-collector head /data/otel-capture.jsonl`. On the host, use the Jaeger UI or the watchdog:
+
+```bash
+docker compose logs -f otel-watchdog
+```
+
+## 6. Warp tabs (optional but recommended)
+
+The `warp/` directory carries one `tab_configs/*.toml` per agent (color + `agent_run.sh <agent>`), `tabs_install.sh` to install them, `agents_start.sh`, and a macOS fleet app builder. Adding an agent to the fleet means adding one tab config so it gets a dedicated Warp tab — see [warp/README.md](../warp/README.md).
+
+## 7. House rules
+
+- ⚠️ **Never `docker compose down -v`** on this project — it deletes the permanent OTLP archive and the watchdog state along with agent homes. Plain `docker compose down` keeps volumes.
+- Agent containers are long-lived state; the telemetry volumes are append-only archives.
+- The fleet test is round-based where LLM nondeterminism matters (an answer's *content* can vary; the CI assertions tolerate it by retrying up to 3 rounds) — apply the same tolerance to your own scripts.
+- When kicking an agent that must **consume** a mailbox delivery, the turn must outlast container startup (~2.5 s) + the 1.5 s tick — give the LLM a long task (CI uses a 400-word essay), or the run exits before the first tick fires.
