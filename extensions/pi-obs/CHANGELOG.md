@@ -13,6 +13,12 @@
   keeps the original session_start reason on every root. Print mode keeps
   the 0.3.0 close-without-re-minting behavior (the session IS the run
   there; a fresh root would be guaranteed-empty).
+- Wired the two registered-but-never-emitted metrics: `pi.cost.total`
+  (counter, `$` — emitted at `message_end` when the usage payload carries
+  a finite `cost.total`; mirrors the span attribute of the same name) and
+  `pi.turn.duration` (histogram, `ms` — emitted at `turn_end`, measured
+  from `turn_start`). The hook inventory's metric lists now match what the
+  live handlers actually emit.
 
 ## [0.3.0] - 2026-12-01
 

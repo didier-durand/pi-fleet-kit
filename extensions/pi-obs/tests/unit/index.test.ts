@@ -223,6 +223,10 @@ test("scripted sequence: exactly pi.session > pi.run > pi.turn > { pi.model, pi.
 	assert.equal(metricPoints("pi.tool.calls").length, 1);
 	assert.equal(metricPoints("pi.tool.updates").length, 1);
 	assert.equal(metricPoints("pi.tool.duration").length, 1);
+	const costMetric = metricPoints("pi.cost.total")[0];
+	assert.ok(costMetric !== undefined, "the cost counter is emitted at message_end");
+	assert.equal((costMetric as unknown as { sum: { dataPoints: { asDouble: number }[] } }).sum.dataPoints[0].asDouble, 0.001234);
+	assert.ok(metricPoints("pi.turn.duration").length === 1, "turn duration histogram emitted at turn_end");
 
 	// everything flushed at shutdown: no dangling queue work
 	assert.ok(pi.appendEntryCalls.length === 0, "R1: appendEntry never called");

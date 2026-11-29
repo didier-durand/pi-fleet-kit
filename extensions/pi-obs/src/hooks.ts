@@ -70,7 +70,7 @@ export const HOOK_INVENTORY: readonly HookSpec[] = [
 	{ hook: "agent_before_settle", category: "A", entity: "pi.run" },
 	{ hook: "agent_settled", category: "A", entity: "pi.run.aborted" },
 	{ hook: "turn_start", category: "A", entity: "pi.turn" },
-	{ hook: "turn_end", category: "A", entity: "pi.turn" },
+	{ hook: "turn_end", category: "A", entity: "pi.turn", metrics: ["pi.turn.duration"] },
 	{ hook: "before_provider_headers", category: "A", entity: "pi.model.headers", inert: true },
 	{ hook: "before_provider_request", category: "A", entity: "pi.model", inert: true },
 	{ hook: "after_provider_response", category: "A", entity: "pi.model.response_status" },

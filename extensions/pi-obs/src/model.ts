@@ -457,6 +457,17 @@ export function genaiAttributes(payload: MessageEndPayload): Record<string, Attr
  * cacheWrite/reasoning). Malformed usage yields no counters, never a
  * throw (R1).
  */
+/** The cost counter (`pi.cost.total`) from a pi usage payload — absent when the
+ *  usage carries no finite total, never a throw (R1). */
+export function costCounter(usage: unknown, nowMs?: number): MetricData | undefined {
+	if (typeof usage !== "object" || usage === null) return undefined;
+	const cost = (usage as UsageShape).cost;
+	if (typeof cost !== "object" || cost === null) return undefined;
+	const total = finiteNumber((cost as { total?: unknown }).total);
+	if (total === undefined) return undefined;
+	return counter("pi.cost.total", total, undefined, nowMs);
+}
+
 export function tokenCounters(usage: unknown, nowMs?: number): MetricData[] {
 	if (typeof usage !== "object" || usage === null) return [];
 	const u = usage as UsageShape;

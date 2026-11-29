@@ -40,6 +40,7 @@ import { SUBSCRIBED_HOOKS } from "./hooks.ts";
 import {
 	addEvent,
 	counter,
+	costCounter,
 	endSpan,
 	genaiAttributes,
 	histogram,
@@ -553,6 +554,7 @@ class LiveCapture {
 	turn: SpanData | null = null;
 	model: SpanData | null = null;
 	#modelStartMs = 0;
+	#turnStartMs = 0;
 	#firstDelta = false;
 	#pendingHeaderNames: string | null = null;
 	#tools = new Map<string, SpanData>();
@@ -689,11 +691,13 @@ class LiveCapture {
 				return (event) => {
 					if (this.run === null) return undefined;
 					this.closeTurn();
+					this.#turnStartMs = Date.now();
 					this.turn = startTurnSpan(this.run, num((event as { turnIndex?: unknown }).turnIndex) ?? 0);
 					return undefined;
 				};
 			case "turn_end":
 				return () => {
+					if (this.turn !== null) this.metric(histogram("pi.turn.duration", Date.now() - this.#turnStartMs));
 					this.closeTurn();
 					return undefined;
 				};
@@ -761,6 +765,8 @@ class LiveCapture {
 					}
 					this.metric(counter("pi.model.requests", 1));
 					for (const tokenCounter of tokenCounters(message.usage)) this.metric(tokenCounter);
+					const cost = costCounter(message.usage);
+					if (cost !== undefined) this.metric(cost);
 					this.metric(histogram("pi.model.duration", Date.now() - this.#modelStartMs));
 					return undefined;
 				};

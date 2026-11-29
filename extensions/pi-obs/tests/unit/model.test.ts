@@ -43,6 +43,7 @@ import {
 	startTurnSpan,
 	toUnixNano,
 	tokenCounters,
+	costCounter,
 	type MessageEndPayload,
 	type SpanData,
 	requestPromptFacts,
@@ -205,6 +206,20 @@ test("token counters: type-distinguished pi.tokens from fixture usage", () => {
 	assert.deepEqual(tokenCounters("banana"), [], "malformed usage → no counters, no throw");
 	assert.deepEqual(tokenCounters(null), []);
 	assert.deepEqual(tokenCounters({ input: "x", output: {} }), []);
+});
+
+test("cost counter: pi.cost.total from fixture usage, absent without a finite total (R1)", () => {
+	const counterFromFixture = costCounter((fixture("message_end") as { usage?: unknown }).usage, T0);
+	assert.ok(counterFromFixture !== undefined);
+	assert.deepEqual(
+		[counterFromFixture.name, counterFromFixture.type, counterFromFixture.unit, counterFromFixture.value, counterFromFixture.timeUnixNano],
+		["pi.cost.total", "counter", "$", 0.001234, toUnixNano(T0)],
+	);
+	assert.equal(costCounter(undefined), undefined, "no usage → no counter");
+	assert.equal(costCounter("banana"), undefined, "malformed usage → no counter, no throw");
+	assert.equal(costCounter({ input: 1 }), undefined, "usage without cost → no counter");
+	assert.equal(costCounter({ cost: { total: "x" } }), undefined, "non-numeric total → no counter");
+	assert.equal(costCounter({ cost: { total: Number.NaN } }), undefined, "NaN total → no counter");
 });
 
 test("metric builders: registry-enforced names, kinds, breakdowns, value sanity", () => {
