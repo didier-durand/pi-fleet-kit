@@ -20,11 +20,10 @@
 # processed,failed}) is created by setupMaildir at session start; only the
 # agent dirs must pre-exist for the bind mounts.
 #
-# Every fleet container exports to OTel — the base compose.yml enables
-# telemetry on all agents (PI_OBS_ENABLED=1 + endpoint + resource service),
-# including pi-fleet-kit. The override adds only what the dormant base
-# cannot express: the mailbox bridge wiring and, for the exchange pair,
-# the pi-obs capture flags (prompts + tool I/O) the OTLP assertions read.
+# Every fleet container exports to OTel AND captures content (prompts,
+# answers, tool I/O) — the base compose.yml sets PI_OBS_CAPTURE_PROMPTS/
+# PI_OBS_CAPTURE_TOOL_IO=1 on all agents, R2-redacted. The override adds
+# only what the dormant base cannot express: the mailbox bridge wiring.
 
 services:
   pi-coding-1:
@@ -61,10 +60,6 @@ services:
     volumes:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-exchange:/exchange
     environment:
-      # base compose.yml already enables telemetry; the exchange scenario
-      # additionally captures prompts + tool I/O for the OTLP assertions:
-      - PI_OBS_CAPTURE_PROMPTS=1
-      - PI_OBS_CAPTURE_TOOL_IO=1
       - PI_TRIGGER_DIR=/exchange/pi-fleet-kit
     command:
       ["--model", "openrouter/z-ai/glm-5.3-flash", "--continue",

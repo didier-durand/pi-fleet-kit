@@ -95,6 +95,10 @@ services:
       - PI_OBS_ENABLED=1
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
       - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-fleet-kit
+      # content capture fleet-wide (owner's decision): prompts, answers and
+      # tool I/O land on the spans as pi.content.text — R2 redaction applies
+      - PI_OBS_CAPTURE_PROMPTS=1
+      - PI_OBS_CAPTURE_TOOL_IO=1
       # Default model (adjust the model ID to taste), and --continue to resume
       # the most recent session automatically (fresh start: /new inside pi):
     # Telemetry coupling (see x-otlp-depends): any agent run brings the
@@ -146,6 +150,10 @@ services:
       - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
       - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-developer
+      # content capture fleet-wide (owner's decision): prompts, answers and
+      # tool I/O land on the spans as pi.content.text — R2 redaction applies
+      - PI_OBS_CAPTURE_PROMPTS=1
+      - PI_OBS_CAPTURE_TOOL_IO=1
       - PI_OBS_CAPTURE_PROMPTS=1
       - PI_OBS_CAPTURE_TOOL_IO=1
     # Default model (adjust the model ID to taste), and --continue to resume
@@ -195,6 +203,10 @@ services:
       - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
       - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-coding-1
+      # content capture fleet-wide (owner's decision): prompts, answers and
+      # tool I/O land on the spans as pi.content.text — R2 redaction applies
+      - PI_OBS_CAPTURE_PROMPTS=1
+      - PI_OBS_CAPTURE_TOOL_IO=1
       - PI_OBS_CAPTURE_PROMPTS=1
       - PI_OBS_CAPTURE_TOOL_IO=1
     # Default model (adjust the model ID to taste), and --continue to resume
@@ -247,6 +259,10 @@ services:
       - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
       - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-coding-2
+      # content capture fleet-wide (owner's decision): prompts, answers and
+      # tool I/O land on the spans as pi.content.text — R2 redaction applies
+      - PI_OBS_CAPTURE_PROMPTS=1
+      - PI_OBS_CAPTURE_TOOL_IO=1
       - PI_OBS_CAPTURE_PROMPTS=1
       - PI_OBS_CAPTURE_TOOL_IO=1
     # Default model (adjust the model ID to taste), and --continue to resume
@@ -295,6 +311,10 @@ services:
       - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
       - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-review-1
+      # content capture fleet-wide (owner's decision): prompts, answers and
+      # tool I/O land on the spans as pi.content.text — R2 redaction applies
+      - PI_OBS_CAPTURE_PROMPTS=1
+      - PI_OBS_CAPTURE_TOOL_IO=1
       - PI_OBS_CAPTURE_PROMPTS=1
       - PI_OBS_CAPTURE_TOOL_IO=1
     # Default model (adjust the model ID to taste), and --continue to resume
@@ -342,6 +362,10 @@ services:
       - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
       - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-review-2
+      # content capture fleet-wide (owner's decision): prompts, answers and
+      # tool I/O land on the spans as pi.content.text — R2 redaction applies
+      - PI_OBS_CAPTURE_PROMPTS=1
+      - PI_OBS_CAPTURE_TOOL_IO=1
       - PI_OBS_CAPTURE_PROMPTS=1
       - PI_OBS_CAPTURE_TOOL_IO=1
     # Default model (adjust the model ID to taste), and --continue to resume
@@ -394,6 +418,10 @@ services:
       - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
       - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-research
+      # content capture fleet-wide (owner's decision): prompts, answers and
+      # tool I/O land on the spans as pi.content.text — R2 redaction applies
+      - PI_OBS_CAPTURE_PROMPTS=1
+      - PI_OBS_CAPTURE_TOOL_IO=1
       - PI_OBS_CAPTURE_PROMPTS=1
       - PI_OBS_CAPTURE_TOOL_IO=1
     # Default model (adjust the model ID to taste), and --continue to resume
@@ -446,6 +474,10 @@ services:
       - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
       - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-personal
+      # content capture fleet-wide (owner's decision): prompts, answers and
+      # tool I/O land on the spans as pi.content.text — R2 redaction applies
+      - PI_OBS_CAPTURE_PROMPTS=1
+      - PI_OBS_CAPTURE_TOOL_IO=1
       - PI_OBS_CAPTURE_PROMPTS=1
       - PI_OBS_CAPTURE_TOOL_IO=1
     # Default model (adjust the model ID to taste), and --continue to resume
