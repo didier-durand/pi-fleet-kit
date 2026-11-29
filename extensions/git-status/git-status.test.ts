@@ -200,7 +200,7 @@ test("refreshSingle renders the rich footer (name, branch, ahead/behind, dirty l
 	assert.equal(ctx.statuses.length, 1);
 	assert.equal(
 		ctx.statuses[0],
-		"\x1b[38;5;102mgit-status: \x1b[39mwidget: ⎇ main ↑ c:2 f:2 l:+41/−12 ↓ c:1 ● f:2 l:+11/−4",
+		"\x1b[38;5;102mgit-status: \x1b[39mwidget: ⎇ main ↑ c:2 f:2 l:+41/−12 ↓ c:1 ● f:1 l:+11/−4 · u:1",
 	);
 });
 
@@ -237,7 +237,7 @@ test("refreshSingle: line counts beyond the guard render as >500", async () => {
 	const pi = fakePi(singleRoutes({ wt: " 1 file changed, 900 insertions(+)" }));
 	const ctx = fakeCtx();
 	await refreshSingle(pi as never, ctx as never, "/ws/widget");
-	assert.match(ctx.statuses[0] as string, /● f:2 l:>500/);
+	assert.match(ctx.statuses[0] as string, /● f:1 l:>500L · u:1/);
 	assert.match(ctx.statuses[0] as string, /↑ c:2 f:2 l:\+41\/−12/); // ahead diff unaffected
 });
 
@@ -246,7 +246,7 @@ test("refreshSingle: worktree and index shortstats are summed when they differ",
 	const pi = fakePi(singleRoutes({ wt: " 2 files changed, 10 insertions(+), 3 deletions(-)", ix: " 1 file changed, 5 insertions(+), 1 deletion(-)" }));
 	const ctx = fakeCtx();
 	await refreshSingle(pi as never, ctx as never, "/ws/widget");
-	assert.match(ctx.statuses[0] as string, /● f:2 l:\+15\/−4/);
+	assert.match(ctx.statuses[0] as string, /● f:1 l:\+15\/−4 · u:1/);
 });
 
 test("refreshSingle: oversized dirty set skips diffing and shows the f: guard", async () => {
@@ -256,8 +256,22 @@ test("refreshSingle: oversized dirty set skips diffing and shows the f: guard", 
 	const pi = fakePi(singleRoutes({ status: dirty }), calls);
 	const ctx = fakeCtx();
 	await refreshSingle(pi as never, ctx as never, "/ws/widget");
-	assert.match(ctx.statuses[0] as string, /● f:501 l:>500/);
+	assert.match(ctx.statuses[0] as string, /● u:501/);
 	assert.equal(calls.filter((c) => c.includes("diff")).length, 0); // no diffs at all
+	// the all-untracked variant: u: alone, still no diffing (untracked never diff)
+	_resetState();
+	const calls2: string[] = [];
+	await refreshSingle(fakePi(singleRoutes({ status: dirty }), calls2) as never, fakeCtx() as never, "/ws/widget");
+	assert.equal(calls2.filter((c) => c.includes("diff") && !c.includes("@{u}")).length, 0);
+	// the tracked variant: the guard applies to the TRACKED count, and the
+	// untracked part rides along
+	_resetState();
+	const trackedDirty = ["## main...origin/main", ...Array.from({ length: 501 }, (_, i) => ` M f${i}`), "?? scratch.txt"].join("\n");
+	const calls3: string[] = [];
+	const ctx3 = fakeCtx();
+	await refreshSingle(fakePi(singleRoutes({ status: trackedDirty }), calls3) as never, ctx3 as never, "/ws/widget");
+	assert.match(ctx3.statuses[0] as string, /● f:501 l:>500 · u:1/);
+	assert.equal(calls3.filter((c) => c.includes("diff") && !c.includes("@{u}")).length, 0);
 });
 
 test("refreshSingle: no upstream configured — no ahead/behind, no ahead diff", async () => {
@@ -282,7 +296,7 @@ test("refreshSingle: diff output unparseable — dirty file still shown without 
 	const pi = fakePi(singleRoutes({ wt: "", ix: "" }));
 	const ctx = fakeCtx();
 	await refreshSingle(pi as never, ctx as never, "/ws/widget");
-	assert.equal(ctx.statuses[0], "\x1b[38;5;102mgit-status: \x1b[39mwidget: ⎇ main ↑ c:2 f:2 l:+41/−12 ↓ c:1 ● f:2");
+	assert.equal(ctx.statuses[0], "\x1b[38;5;102mgit-status: \x1b[39mwidget: ⎇ main ↑ c:2 f:2 l:+41/−12 ↓ c:1 ● f:1 · u:1");
 });
 
 test("refreshSingle: empty status output renders detached + clean", async () => {
@@ -584,7 +598,7 @@ test("fileReport: dirty files with per-file +/-, untracked marked, totals matchi
 	const report = await fileReport(pi as never, "/ws/repo");
 	// header + dirty section: f:3 (porcelain), l: sums only the tracked files (+17/−4)
 	assert.ok(report.includes("widget-engine · ⎇ main"), `repo header: ${report}`);
-	assert.ok(report.includes("● dirty (f:3 l:+17/−4, untracked not counted in l:):"), `totals: ${report}`);
+	assert.ok(report.includes("● dirty (f:2 u:1 l:+17/−4):"), `totals: ${report}`);
 	assert.ok(report.includes("   M src/a.ts  +12/−3"));
 	assert.ok(report.includes("  M  src/b.ts  +5/−1"));
 	assert.ok(report.includes("  ?? new.txt   untracked"));
@@ -635,4 +649,14 @@ test("showFileReport: one report per tracked repo, joined; no repo → explicit 
 	const none = fakePi({ [TOPLEVEL]: () => fail, [FIND]: () => ok("") });
 	await showFileReport(none as never, ctx as never);
 	assert.ok(notified[1].includes("no git repository found"), `no-repo message: ${notified[1]}`);
+});
+
+test("refreshSingle: all-untracked changes show u: alone, no diffing, no l:", async () => {
+	_resetState();
+	const calls: string[] = [];
+	const pi = fakePi(singleRoutes({ status: "## main\n?? a.txt\n?? b.txt\n" }), calls);
+	const ctx = fakeCtx();
+	await refreshSingle(pi as never, ctx as never, "/ws/widget");
+	assert.equal(ctx.statuses[0], "\x1b[38;5;102mgit-status: \x1b[39mwidget: ⎇ main ● u:2");
+	assert.equal(calls.filter((c) => c.includes("diff")).length, 0, "no diffs: untracked files never enter one");
 });

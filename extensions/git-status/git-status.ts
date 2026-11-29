@@ -121,7 +121,13 @@ export async function refreshSingle(pi: ExtensionAPI, ctx: ExtensionContext, rep
 
 	const lines = stdout.split("\n").filter((l) => l.length > 0);
 	const head = lines[0] ?? ""; // "## main...origin/main [ahead 1, behind 2]"
-	const dirty = lines.length - 1;
+	const dirtyRows = lines.slice(1);
+	// Tracked-vs-untracked split (the one category split worth a footer slot):
+	// `f:` measures TRACKED changes — the same surface `l:` diffs — and untracked
+	// files get their own `u:` count. Untracked noise (build output, scratch)
+	// no longer inflates the edit signal or triggers diffing.
+	const untracked = dirtyRows.filter((r) => r.startsWith("??")).length;
+	const tracked = dirtyRows.length - untracked;
 
 	// Line counts (+added/−deleted) for dirty worktree and ahead range.
 	// Skipped when the change surface is too large (diff cost grows with it).
@@ -129,8 +135,9 @@ export async function refreshSingle(pi: ExtensionAPI, ctx: ExtensionContext, rep
 	let aheadAddDel = ""; // e.g. "+41/−12" for the ahead commit range
 	// Guardrails are LINE-based (display: >500L) whenever the diff is
 	// computable; the file-count cap only decides whether diffing at all is
-	// worth it (cost scales with change surface).
-	if (dirty > 0 && dirty <= DIFF_FILE_LIMIT) {
+	// worth it (cost scales with change surface — TRACKED changes only:
+	// untracked files never enter a diff).
+	if (tracked > 0 && tracked <= DIFF_FILE_LIMIT) {
 		const [wt, ix] = await Promise.all([
 			g("diff", "--shortstat"),
 			g("diff", "--cached", "--shortstat"),
@@ -169,11 +176,19 @@ export async function refreshSingle(pi: ExtensionAPI, ctx: ExtensionContext, rep
 	parts.push(theme.fg("accent", `${repoName}: ⎇ ${branch || "detached"}`));
 	if (ahead) parts.push(theme.fg("success", aheadAddDel ? `↑ c:${ahead} f:${aheadFiles} l:${aheadAddDel}` : `↑ c:${ahead}`));
 	if (behind) parts.push(theme.fg("warning", `↓ c:${behind}`));
-	// Guard display: exact file count is always known (from porcelain); lines
+	// Guard display: exact file counts are always known (from porcelain); lines
 	// beyond the limit are shown as l:>500 — aligned with the line metric.
-	if (dirty > DIFF_FILE_LIMIT) parts.push(theme.fg("warning", `● f:${dirty} l:>${DIFF_FILE_LIMIT}`));
-	else if (dirty > 0) parts.push(theme.fg("warning", addDel ? `● f:${dirty} l:${addDel}` : `● f:${dirty}`));
-	else parts.push(theme.fg("success", "✓clean"));
+	// `u:` rides the same warning segment, only when present; a repo whose changes
+	// are ALL untracked shows `u:` alone (l: has nothing to measure).
+	if (tracked > 0 || untracked > 0) {
+		const untrackedPart = untracked > 0 ? ` · u:${untracked}` : "";
+		let seg: string;
+		if (tracked > DIFF_FILE_LIMIT) seg = `● f:${tracked} l:>${DIFF_FILE_LIMIT}`;
+		else if (tracked > 0) seg = addDel ? `● f:${tracked} l:${addDel}` : `● f:${tracked}`;
+		else seg = `● u:${untracked}`;
+		if (tracked > 0) seg += untrackedPart;
+		parts.push(theme.fg("warning", seg));
+	} else parts.push(theme.fg("success", "✓clean"));
 
 	ctx.ui.setWidget(ID, [PREFIX + parts.join(" ")], { placement: "belowEditor" });
 }
@@ -309,30 +324,33 @@ export async function fileReport(pi: ExtensionAPI, root: string): Promise<string
 		rows.map((r) => `  ${r.status.padEnd(2)} ${r.path.padEnd(width)}  ${r.lines}`);
 
 	// dirty worktree+index: per-file +/- from the merged numstat maps (the same
-	// diff surfaces the footer's shortstat totals come from; untracked files are
-	// counted in f: but never in l: — footer parity, stated on the section line)
+	// diff surfaces the footer's shortstat totals come from). Header vocabulary
+	// matches the footer's split: f: = tracked changes (what l: diffs), u: =
+	// untracked files (shown only when present; they carry no line counts).
+	const untrackedCount = dirtyRows.filter((r) => r.startsWith("??")).length;
+	const trackedCount = dirtyRows.length - untrackedCount;
+	const untrackedPart = untrackedCount > 0 ? ` u:${untrackedCount}` : "";
 	let dirtyBlock: { header: string; rows: Row[]; hidden: number } | null = null;
 	if (dirtyRows.length === 0) {
 		out.push("  ✓clean");
-	} else if (dirtyRows.length > DIFF_FILE_LIMIT) {
-		out.push(`  ● f:${dirtyRows.length} l:>${LINE_LIMIT} — too many changed files to diff (footer guard)`);
+	} else if (trackedCount > DIFF_FILE_LIMIT) {
+		out.push(`  ● f:${trackedCount}${untrackedPart} l:>${LINE_LIMIT} — too many changed files to diff (footer guard)`);
 	} else {
 		const [wt, ix] = await Promise.all([g("diff", "--numstat"), g("diff", "--cached", "--numstat")]);
 		const merged = mergeNumstat(parseNumstat(wt.stdout), parseNumstat(ix.stdout));
-		let totA = 0, totD = 0, untracked = 0;
+		let totA = 0, totD = 0;
 		const rows: Row[] = [];
 		for (const row of dirtyRows) {
 			const status = row.slice(0, 2);
 			const path = row.slice(3);
 			const isUntracked = status.trim() === "??";
-			if (isUntracked) untracked += 1;
 			const counts = merged.get(path);
 			if (!isUntracked && counts?.added !== null && counts?.added !== undefined) totA += counts.added;
 			if (!isUntracked && counts?.deleted !== null && counts?.deleted !== undefined) totD += counts.deleted;
 			rows.push({ status, path, lines: fileLines(counts, isUntracked) });
 		}
 		dirtyBlock = {
-			header: `  ● dirty (f:${dirtyRows.length} l:+${totA}/−${totD}${untracked > 0 ? `, untracked not counted in l:` : ""}):`,
+			header: `  ● dirty (f:${trackedCount}${untrackedPart} l:+${totA}/−${totD}):`,
 			rows: rows.slice(0, REPORT_ROW_CAP),
 			hidden: rows.length - Math.min(rows.length, REPORT_ROW_CAP),
 		};

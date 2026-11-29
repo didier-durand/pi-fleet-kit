@@ -38,8 +38,10 @@ six parts, left to right:
 | `⎇ <branch>` | accent | Current branch name (`⎇ detached` if detached HEAD) | Always, inside a git repo |
 | `↑ c:<n> f:<m> l:+a/−d` | success | **n commits ahead** of upstream (`c:`), touching **m files** (`f:`), `+a/−d` changed lines (`l:`) | only when ahead > 0 |
 | `↓ c:<n>` | warning | **n commits behind** the upstream remote (`c:`) | only when behind > 0 |
-| `● f:<n> l:+a/−d` | warning | **n impacted files** (`f:`) uncommitted, `+a/−d` changed lines (`l:`) across worktree and index | only when 0 < n ≤ 500 and lines ≤ 500 |
-| `● f:<n>>500L` | warning | Guard aligned with **lines**: more than 500 changed lines — file count still shown (`f:`), line counts withheld | when computed lines > 500, or n > 500 files (diff skipped for cost) |
+| `● f:<n> l:+a/−d` | warning | **n TRACKED files** (`f:`) uncommitted, `+a/−d` changed lines (`l:`) across worktree and index — `f:` and `l:` measure the same surface | only when 0 < n ≤ 500 and lines ≤ 500 |
+| `· u:<n>` | warning | **n untracked files** — appended to the dirty segment, only when present. Untracked files are counted separately because `git diff` cannot see them: they carry no `l:` and never trigger diffing. All-untracked dirty state renders as `● u:<n>` alone | only when n > 0 |
+| `● f:<n> l:>500L` | warning | Guard aligned with **lines**: more than 500 changed lines — file count still shown (`f:`), line counts withheld | when computed lines > 500 |
+| `● f:<n> l:>500` | warning | Guard aligned with **files**: more than 500 TRACKED changed files — diffing skipped for cost (untracked never counted toward it) | when n > 500 files |
 | `✓clean` | success | Zero changes in the worktree | replaces the dot when clean |
 
 Guardrail economics (line-aligned, as requested):
@@ -48,6 +50,10 @@ Guardrail economics (line-aligned, as requested):
   total of added+deleted lines exceeds 500, the footer shows `●<n>f>500L`
   — the exact number of impacted files is always known (free, from
   `git status`), the line counts are withheld (`>500L`).
+- **Untracked files are diff-free**: they never enter a `git diff`, so they
+  are counted in their own `u:` bucket, excluded from `f:`/`l:`/the file
+  guard, and never trigger diffing — a repo buried in untracked build
+  output stays at zero diff cost.
 - **File count as cost gate only**: when n exceeds 500 files, diffing is
   skipped entirely (cost scales with change surface); the footer then shows
   `●<n>f>500L` with the exact file count and the same lines-withheld form —
@@ -87,7 +93,7 @@ What each part tells the operator, decision-wise:
 | Data source | `git status --porcelain=v1 -b` (stable plumbing format, portable), run with `git -C` against the discovered repo root |
 | Repo discovery | at session start: /workspace if it is (or is inside) a repo, plus every nested clone (bounded scan, maxdepth 3, node_modules excluded), retried while none exist — a workspace cloned after launch is picked up within one poll interval. A vanished repo triggers full re-discovery |
 | Single repo | the rich footer below (ahead/behind + line stats) |
-| Multiple repos | one compact segment per repo, `│`-separated: `git-status: api: ⎇ main ↑2 ●3 │ web: ⎇ feat/ui ✓` — up to 5 shown, `+N more` beyond; line stats withheld to keep the refresh cheap |
+| Multiple repos | one compact segment per repo, `│`-separated: `git-status: api: ⎇ main ↑2 ●3 │ web: ⎇ feat/ui ✓` — up to 5 shown, `+N more` beyond; line stats withheld to keep the refresh cheap; the compact `●N` is the TOTAL dirty count (tracked + untracked — the rich single-repo line and `/git-status` carry the f:/u: split) |
 | No repo found | the status entry clears itself entirely — and re-discovery keeps retrying, so the footer appears as soon as a repo shows up |
 | Non-TUI modes | inert in `--print`/JSON mode (`ctx.hasUI` guard) |
 | Sits alongside | Pi's built-in footer info (model, context usage) — it adds an entry, does not replace the footer |
@@ -99,13 +105,16 @@ them — one entry per file, per section, for every tracked repo:
 
 ```
 widget-engine · ⎇ main
-  ● dirty (f:3 l:+17/−4, untracked not counted in l:):
+  ● dirty (f:2 u:1 l:+17/−4):
    M src/a.ts   +12/−3
   M  src/b.ts   +5/−1
   ?? new.txt    untracked
   ↑ ahead of origin/main by 2 commits (f:1 l:+40/−2):
      src/c.ts   +40/−2
 ```
+
+The header uses the footer's split vocabulary: `f:` tracked files (what
+`l:` diffs), `u:` untracked files (no line counts by git's own rules).
 
 Column-aligned: the status (2 chars), the path (padded to ONE shared width
 across both sections of the repo) and the counts column line up across every
