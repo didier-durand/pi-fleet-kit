@@ -349,3 +349,6 @@ are LISTED in the header:
 | 1.0.0 | 2026-11-25 | Didier Durand | retroactive spec from shipped v0.1.0; versioned per house convention |
 | 1.1.0 | 2026-11-25 | Didier Durand | mailbox protocol: R9 envelope + send.sh, R10 maildir state machine, R11 ledger (at-most-once), R12 replies with correlation — aligned with pi-mailbox-arch.json levels 1–2; per-requirement status column added |
 | 1.1.1 | 2026-11-26 | Didier Durand | R9–R12 implemented and shipped in v0.2.0; statuses updated |
+| 1.2.0 | 2026-11-27 | Didier Durand | R13 trace identity specified and shipped in v0.3.0 (session_id in envelopes, .sender identity file, mailbox session entries, pi-obs span links); the fleet mailbox architecture summary inlined (normative) after pi-mailbox-arch.json was removed |
+| 1.2.1 | 2026-11-27 | Didier Durand | step-4 divergence references repointed to the inlined architecture summary |
+| 1.3.0 | 2026-11-27 | Didier Durand | R14 attachments specified and shipped in v0.4.0: optional header field (name/bytes/sha256, fail-closed validation), attachments/<msg-id>/ staging with copy-before-commit, delivery manifest line, orphan discipline |

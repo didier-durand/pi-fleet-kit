@@ -4,7 +4,7 @@ Plan version: 1.0.1 (semver — matches the tag `impl-plan-1.0.1`)
 Author: Didier Durand
 Date: 2026-11-25
 
-> **Status:** executed — every step shipped in pi-obs v0.1.9; post-1.0 increments (R13 distributed traces, the live footer error report, the pi.tool.input semconv row, JSON-shaped redaction) shipped in v0.2.0 — see the revision history. Derived from
+> **Status:** executed — every step shipped in pi-obs v0.1.9; post-1.0 increments (R13 distributed traces, the live footer error report with the permanent status line (PI_OBS_STATUS_VISIBLE) and the /pi-obs errors + reset-errors surfaces, the pi.tool.input semconv row, JSON-shaped redaction) shipped in v0.2.0 — see the revision history. Derived from
 > `extensions/pi-obs/SPECS.md` (requirements R1–R8 + R3b). **Convention:**
 > each step is a self-contained milestone, executable by a dedicated
 > prompt against this plan; artifacts land under `extensions/pi-obs/`.
@@ -694,3 +694,4 @@ extension output to stderr; sessions land under `~/.pi/agent/sessions`
 |---|---|---|---|
 | 1.0.0 | 2026-11-25 | Didier Durand | versioned per house convention; status updated to executed |
 | 1.0.1 | 2026-11-25 | Didier Durand | editorial: removed provenance references from the revision table |
+| 1.1.0 | 2026-11-27 | Didier Durand | post-0.1.9 increments shipped in v0.2.0: R13 distributed traces (deterministic live trace derivation + mailbox-delivery span links), the live footer error report with the permanent status line (PI_OBS_STATUS_VISIBLE, always-on breakdown), /pi-obs errors (bounded in-session error log, --reverse), /pi-obs reset-errors (zero + re-arm), pi.tool.input semconv registration, JSON-shaped redaction tightening |
