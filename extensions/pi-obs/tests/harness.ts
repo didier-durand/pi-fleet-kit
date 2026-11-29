@@ -84,6 +84,7 @@ export interface MockContext {
 	};
 	ui: {
 		setStatus(key: string, value: string): void;
+		setWidget(key: string, lines: string[] | undefined): void;
 		notify(text: string, level: string): void;
 	};
 	isIdle(): boolean;
