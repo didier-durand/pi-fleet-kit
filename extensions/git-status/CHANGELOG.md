@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.3.0] - 2026-11-29
+
+- New `/git-status` command: the files behind the footer totals. The footer
+  shows f:/l: as sums; the command attributes them per file — the dirty
+  worktree+index entries (per-file +/- from merged worktree+staged numstat,
+  the same diff surfaces the footer totals come from, so section totals
+  match the footer) and the ahead range (@{u}..HEAD, the footer
+  ↑ c:/f:/l: attributed). Untracked counted in f: but not l: (footer
+  parity, stated on the line); binary/unmatched rows show +?/−?; 200-row
+  listing cap with "… +N more"; the >500-file guard is respected (no
+  diffing). Output via notify (TUI/RPC) or stdout (print/JSON).
+
 ## [0.2.0] - 2026-11-24
 
 Repo discovery: the footer no longer requires /workspace itself to be a

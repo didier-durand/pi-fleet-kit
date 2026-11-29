@@ -245,7 +245,141 @@ function sum(x: string, y: string): string {
 	return `+${Number(pa[1]) + Number(pb[1])}/−${Number(pa[2]) + Number(pb[2])}`;
 }
 
+// --- /git-status: the files behind the footer's f:/l: totals ----------------
+
+const REPORT_ROW_CAP = 200; // per-section listing cap before "… +N more"
+
+export interface NumstatRow { added: number | null; deleted: number | null }
+
+/** `git diff --numstat` output → path → [added, deleted]; binary ("-") rows keep nulls. */
+export function parseNumstat(out: string): Map<string, NumstatRow> {
+	const map = new Map<string, NumstatRow>();
+	for (const line of out.split("\n")) {
+		if (line.length === 0) continue;
+		const t1 = line.indexOf("\t");
+		if (t1 < 0) continue;
+		const t2 = line.indexOf("\t", t1 + 1);
+		if (t2 < 0) continue;
+		const a = line.slice(0, t1), d = line.slice(t1 + 1, t2), path = line.slice(t2 + 1);
+		map.set(path, { added: a === "-" ? null : Number(a), deleted: d === "-" ? null : Number(d) });
+	}
+	return map;
+}
+
+/** Merge two numstat maps (worktree + staged): per-path sums; a binary side keeps the row binary. */
+export function mergeNumstat(a: Map<string, NumstatRow>, b: Map<string, NumstatRow>): Map<string, NumstatRow> {
+	const merged = new Map<string, NumstatRow>();
+	for (const [path, row] of a) merged.set(path, { ...row });
+	for (const [path, row] of b) {
+		const prev = merged.get(path);
+		merged.set(path, prev
+			? { added: prev.added === null || row.added === null ? null : prev.added + row.added, deleted: prev.deleted === null || row.deleted === null ? null : prev.deleted + row.deleted }
+			: { ...row });
+	}
+	return merged;
+}
+
+/** The +/- display for one file: "untracked", "+?/−?" (binary or unmatched), or "+a/−d". */
+function fileLines(row: NumstatRow | undefined, untracked: boolean): string {
+	if (untracked) return "untracked"; // diff (and therefore l:) never counts untracked files
+	if (row === undefined || row.added === null || row.deleted === null) return "+?/−?";
+	return `+${row.added}/−${row.deleted}`;
+}
+
+/** One repo's file report: the dirty worktree+index files, then the ahead-range files.
+ *  Totals are the same numbers the footer shows (porcelain f:, diff-based l:), now
+ *  attributed per file. Returns "" when the repo vanished mid-command (rediscovery
+ *  happens on the next refresh tick). */
+export async function fileReport(pi: ExtensionAPI, root: string): Promise<string> {
+	const g = (...args: string[]) => pi.exec("git", ["-C", root, ...args]);
+	const st = await g("status", "--porcelain=v1", "-b");
+	if (st.code !== 0) return "";
+	const lines = st.stdout.split("\n").filter((l) => l.length > 0);
+	const head = lines[0] ?? ""; // "## main...origin/main [ahead 1, behind 2]"
+	const dirtyRows = lines.slice(1);
+	const name = await repoDisplayName(pi, root);
+	const branch = head.replace(/^## /, "").split("...")[0].replace("No commits yet on ", "").trim() || "detached";
+
+	const out: string[] = [`${name} · ⎇ ${branch}`];
+
+	// dirty worktree+index: per-file +/- from the merged numstat maps (the same
+	// diff surfaces the footer's shortstat totals come from; untracked files are
+	// counted in f: but never in l: — footer parity, stated on the section line)
+	if (dirtyRows.length === 0) {
+		out.push("  ✓clean");
+	} else if (dirtyRows.length > DIFF_FILE_LIMIT) {
+		out.push(`  ● f:${dirtyRows.length} l:>${LINE_LIMIT} — too many changed files to diff (footer guard)`);
+	} else {
+		const [wt, ix] = await Promise.all([g("diff", "--numstat"), g("diff", "--cached", "--numstat")]);
+		const merged = mergeNumstat(parseNumstat(wt.stdout), parseNumstat(ix.stdout));
+		let totA = 0, totD = 0, untracked = 0;
+		const rendered: string[] = [];
+		for (const row of dirtyRows) {
+			const status = row.slice(0, 2);
+			const path = row.slice(3);
+			const isUntracked = status.trim() === "??";
+			if (isUntracked) untracked += 1;
+			const counts = merged.get(path);
+			if (!isUntracked && counts?.added !== null && counts?.added !== undefined) totA += counts.added;
+			if (!isUntracked && counts?.deleted !== null && counts?.deleted !== undefined) totD += counts.deleted;
+			if (rendered.length < REPORT_ROW_CAP) rendered.push(`  ${status} ${path} · ${fileLines(counts, isUntracked)}`);
+		}
+		const hidden = dirtyRows.length - rendered.length;
+		out.push(`  ● dirty (f:${dirtyRows.length} l:+${totA}/−${totD}${untracked > 0 ? `, untracked not counted in l:` : ""}):`);
+		out.push(...rendered);
+		if (hidden > 0) out.push(`  … +${hidden} more files`);
+	}
+
+	// ahead range: the files the unpushed commits touch — the footer's ↑ f:/l: attributed
+	const ab = /\[ahead (\d+)(?:, behind (\d+))?|behind (\d+)\]/.exec(head);
+	const ahead = ab?.[1] ?? "";
+	if (ahead && Number(ahead) > 0 && Number(ahead) <= DIFF_FILE_LIMIT) {
+		const upstream = head.split("...")[1]?.split(/[\s\]]/)[0] ?? "upstream";
+		const diff = await g("diff", "--numstat", "@{u}..HEAD");
+		if (diff.code === 0) {
+			const rows = parseNumstat(diff.stdout);
+			let totA = 0, totD = 0;
+			const rendered: string[] = [];
+			for (const [path, counts] of rows) {
+				if (counts.added !== null) totA += counts.added;
+				if (counts.deleted !== null) totD += counts.deleted;
+				if (rendered.length < REPORT_ROW_CAP) rendered.push(`  ${path} · ${fileLines(counts, false)}`);
+			}
+			const files = rows.size;
+			const hidden = files - rendered.length;
+			out.push(`  ↑ ahead of ${upstream} by ${ahead} commit${ahead === "1" ? "" : "s"} (f:${files} l:+${totA}/−${totD}):`);
+			out.push(...rendered);
+			if (hidden > 0) out.push(`  … +${hidden} more files`);
+		}
+	}
+	return out.join("\n");
+}
+
+/** Emit command output: notify with UI, plain stdout without (print/JSON modes). */
+function emit(ctx: ExtensionContext, text: string): void {
+	if (ctx.hasUI && ctx.ui.notify) ctx.ui.notify(text, "info");
+	else console.log(text);
+}
+
+/** The /git-status command body: per-repo file reports for every tracked repo. */
+export async function showFileReport(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void> {
+	const list = repos.length > 0 ? repos : await resolveRepos(pi);
+	if (list.length === 0) {
+		emit(ctx, "git-status: no git repository found in /workspace");
+		return;
+	}
+	const parts: string[] = [];
+	for (const root of list) parts.push(await fileReport(pi, root));
+	emit(ctx, parts.filter((p) => p !== "").join("\n"));
+}
+
 export default function (pi: ExtensionAPI) {
+	pi.registerCommand("git-status", {
+		description: "List the files behind the footer's f:/l: totals (dirty worktree+index, and the ahead range vs upstream)",
+		handler: async (_args: string, ctx: ExtensionContext) => {
+			await showFileReport(pi, ctx);
+		},
+	});
 	let last = 0;
 	let pending = false;
 	let streaming = false; // skip periodic ticks while a turn is running

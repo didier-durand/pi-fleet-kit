@@ -15,12 +15,16 @@ import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import {
 	_resetState,
+	fileReport,
+	mergeNumstat,
+	parseNumstat,
 	refresh,
 	refreshMulti,
 	refreshSingle,
 	resolveRepos,
 	repoDisplayName,
 	shortstatFull,
+	showFileReport,
 } from "./git-status.ts";
 
 // --- fakes -------------------------------------------------------------------
@@ -439,12 +443,15 @@ test("refresh: a tracked repo vanishing triggers full rediscovery in the same ti
 test("default export registers the expected events and cleans up on shutdown", async () => {
 	const { default: activate } = await import("./git-status.ts");
 	const handlers: Record<string, unknown> = {};
+	const commands: string[] = [];
 	const pi = {
 		on: (event: string, handler: unknown) => { handlers[event] = handler; },
+		registerCommand: (name: string) => { commands.push(name); },
 		// refresh paths run against an empty workspace — never routed
 		exec: async () => ({ code: 1, stdout: "", stderr: "" }),
 	};
 	activate(pi as never);
+	assert.deepEqual(commands, ["git-status"], "the /git-status command is registered");
 	assert.ok("session_start" in handlers);
 	assert.ok("session_shutdown" in handlers);
 	assert.ok("tool_result" in handlers);
@@ -474,12 +481,15 @@ test("factory runtime: throttling coalesces bursts, poll ticks refresh, shutdown
 	t.mock.timers.enable({ apis: ["Date", "setTimeout", "setInterval"] });
 	_resetState();
 	const handlers: Record<string, (e?: unknown, c?: unknown) => Promise<void>> = {};
+	const commands: Record<string, { description: string; handler: (args: string, c?: unknown) => Promise<void> }> = {};
 	const pi = {
 		on: (event: string, handler: (e?: unknown, c?: unknown) => Promise<void>) => { handlers[event] = handler; },
+		registerCommand: (name: string, options: { description: string; handler: (args: string, c?: unknown) => Promise<void> }) => { commands[name] = options; },
 		exec: async () => ({ code: 1, stdout: "", stderr: "" }), // empty workspace
 	};
 	activate(pi as never);
 	const ctx = fakeCtx();
+	assert.ok(commands["git-status"], "the /git-status command is registered");
 	process.env.PI_GIT_POLL_MS = "10000";
 	const settle = () => new Promise((r) => setImmediate(r));
 	try {
@@ -537,4 +547,88 @@ test("factory runtime: throttling coalesces bursts, poll ticks refresh, shutdown
 		delete process.env.PI_GIT_POLL_MS;
 		t.mock.timers.reset();
 	}
+});
+
+// --- /git-status: the files behind f:/l: --------------------------------------
+
+const NS_WT = "diff --numstat";            // worktree (exact pattern; must route before the @{u} diff)
+const NS_IX = "diff --cached --numstat";   // staged
+const NS_AH = "diff --numstat @{u}..HEAD"; // ahead range
+
+test("parseNumstat: rows → path → counts; binary rows keep nulls; garbage ignored", () => {
+	const map = parseNumstat("12\t3\tsrc/a.ts\n-\t-\timg.png\n\nbadline");
+	assert.deepEqual(map.get("src/a.ts"), { added: 12, deleted: 3 });
+	assert.deepEqual(map.get("img.png"), { added: null, deleted: null });
+	assert.equal(map.size, 2, "the malformed line is skipped");
+});
+
+test("mergeNumstat: per-path sums across worktree+staged; a binary side keeps the row binary", () => {
+	const merged = mergeNumstat(
+		parseNumstat("10\t2\tsrc/a.ts\n-\t-\timg.png"),
+		parseNumstat("5\t1\tsrc/a.ts\n3\t4\tsrc/b.ts"),
+	);
+	assert.deepEqual(merged.get("src/a.ts"), { added: 15, deleted: 3 });
+	assert.deepEqual(merged.get("src/b.ts"), { added: 3, deleted: 4 });
+	assert.deepEqual(merged.get("img.png"), { added: null, deleted: null });
+});
+
+test("fileReport: dirty files with per-file +/-, untracked marked, totals matching the footer", async () => {
+	const pi = fakePi({
+		[STATUS]: () => ok("## main...origin/main [ahead 2]\n M src/a.ts\nM  src/b.ts\n?? new.txt\n"),
+		[NS_AH]: () => ok("40\t2\tsrc/c.ts\n"),
+		[NS_WT]: () => ok("12\t3\tsrc/a.ts\n"),
+		[NS_IX]: () => ok("5\t1\tsrc/b.ts\n"),
+		[ORIGIN]: () => ok("https://github.com/acme/widget-engine.git\n"),
+		[REV_PARSE]: () => ok("true\n"),
+	});
+	const report = await fileReport(pi as never, "/ws/repo");
+	// header + dirty section: f:3 (porcelain), l: sums only the tracked files (+17/−4)
+	assert.ok(report.includes("widget-engine · ⎇ main"), `repo header: ${report}`);
+	assert.ok(report.includes("● dirty (f:3 l:+17/−4, untracked not counted in l:):"), `totals: ${report}`);
+	assert.ok(report.includes(" M src/a.ts · +12/−3"));
+	assert.ok(report.includes("M  src/b.ts · +5/−1"));
+	assert.ok(report.includes("?? new.txt · untracked"));
+	// ahead section: c:2 from the header, f:/l: from the @{u}..HEAD numstat
+	assert.ok(report.includes("↑ ahead of origin/main by 2 commits (f:1 l:+40/−2):"), `ahead: ${report}`);
+	assert.ok(report.includes("src/c.ts · +40/−2"));
+});
+
+test("fileReport: clean repo and vanished repo", async () => {
+	const clean = await fileReport(fakePi({ [STATUS]: () => ok("## main...origin/main\n"), [ORIGIN]: () => ok("https://x/acme.git\n") }) as never, "/ws/repo");
+	assert.ok(clean.includes("✓clean"), `clean: ${clean}`);
+	assert.ok(!clean.includes("ahead"), "no ahead section without ahead commits");
+	const gone = await fileReport(fakePi({ [STATUS]: () => fail }) as never, "/ws/repo");
+	assert.equal(gone, "", "a vanished repo yields an empty report");
+});
+
+test("fileReport: binary files show +?/−?; no-upstream repos skip the ahead section", async () => {
+	const pi = fakePi({
+		[STATUS]: () => ok("## main\n M img.png\n"),
+		[NS_WT]: () => ok("-\t-\timg.png\n"),
+		[NS_AH]: () => ok(""),
+		[ORIGIN]: () => ok("https://x/acme.git\n"),
+	});
+	const report = await fileReport(pi as never, "/ws/repo");
+	assert.ok(report.includes("img.png · +?/−?"), `binary: ${report}`);
+	assert.ok(!report.includes("ahead of"), "no upstream info in the header → no ahead section");
+});
+
+test("showFileReport: one report per tracked repo, joined; no repo → explicit message", async () => {
+	const notified: string[] = [];
+	const ctx = { hasUI: true, ui: { notify: (text: string) => notified.push(text) } };
+	_resetState();
+	const two = fakePi({
+		[TOPLEVEL]: () => ok("/ws/repo\n"),
+		[FIND]: () => ok(""),
+		[STATUS]: () => ok("## main\n"),
+		[ORIGIN]: () => ok("https://x/acme.git\n"),
+	});
+	await showFileReport(two as never, ctx as never);
+	assert.equal(notified.length, 1);
+	assert.ok(notified[0].includes("acme · ⎇ main") && notified[0].includes("✓clean"), `report: ${notified[0]}`);
+
+	_resetState();
+	const none = fakePi({ [TOPLEVEL]: () => fail, [FIND]: () => ok("") });
+	await showFileReport(none as never, ctx as never);
+	assert.ok(notified[1].includes("no git repository found"), `no-repo message: ${notified[1]}`);
 });

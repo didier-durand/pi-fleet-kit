@@ -92,6 +92,34 @@ What each part tells the operator, decision-wise:
 | Non-TUI modes | inert in `--print`/JSON mode (`ctx.hasUI` guard) |
 | Sits alongside | Pi's built-in footer info (model, context usage) — it adds an entry, does not replace the footer |
 
+## The `/git-status` command
+
+The footer shows **totals** (`f:` files, `l:` lines); the command attributes
+them — one entry per file, per section, for every tracked repo:
+
+```
+widget-engine · ⎇ main
+  ● dirty (f:3 l:+17/−4, untracked not counted in l:):
+   M src/a.ts · +12/−3
+  M  src/b.ts · +5/−1
+  ?? new.txt · untracked
+  ↑ ahead of origin/main by 2 commits (f:1 l:+40/−2):
+  src/c.ts · +40/−2
+```
+
+- **Dirty section** — every porcelain entry verbatim (`XY path`), with
+  per-file `+a/−d` from the merged worktree+staged `git diff --numstat`
+  (the same diff surfaces the footer's `l:` totals come from — so section
+  totals always match the footer). Untracked files are counted in `f:` but
+  never in `l:` — exactly the footer's semantics, now stated on the line.
+- **Ahead section** — the files the unpushed commits touch
+  (`git diff --numstat @{u}..HEAD`), the footer's `↑ c:/f:/l:` attributed.
+- Binary files show `+?/−?`; rename rows whose path form doesn't match the
+  porcelain line fall back the same way. More than 200 files per section
+  lists the first 200 with `… +N more`. The footer's cost guard is
+  respected: > 500 dirty files shows the guard line instead of diffing.
+- Output via `notify` in TUI/RPC, stdout in print/JSON mode. Zero tokens.
+
 ## Deliberate omissions
 
 Staged-vs-unstaged split, stash count, and remote name are **not** shown —
