@@ -247,13 +247,13 @@ export const PI_ATTRIBUTES: readonly AttributeSpec[] = [
 		name: "pi.tool.path",
 		type: "string",
 		hook: "tool_call",
-		meaning: "File path the tool acted on (R2: paths are the work being observed — captured).",
+		meaning: "File path the tool acted on (R2: paths are the work being observed — captured) — on the pi.tool.outcome event AND mirrored as a span attribute.",
 	},
 	{
 		name: "pi.tool.command",
 		type: "string",
 		hook: "user_bash",
-		meaning: "Command line observed (user bash or tool invocation).",
+		meaning: "Command line observed (user bash or tool invocation) — on the pi.tool.outcome event AND mirrored as a span attribute on the pi.tool span.",
 	},
 	{
 		name: "pi.tool.input",

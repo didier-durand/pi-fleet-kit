@@ -810,6 +810,11 @@ class LiveCapture {
 					if (this.captureToolIo && input !== undefined && Object.keys(input).length > 0) {
 						attrs["pi.tool.input"] = redact(JSON.stringify(input)); // R2: opt-in AND redacted before the queue
 					}
+					// attribute MIRROR (add-only, like pi.mailbox.session_ids): the command
+					// and path become span attributes too — the Tags panel and attribute
+					// filters see them without opening the pi.tool.outcome event
+					if (path !== undefined) tool.attributes["pi.tool.path"] = path;
+					if (command !== undefined) tool.attributes["pi.tool.command"] = command;
 					addEvent(tool, "pi.tool.outcome", attrs);
 					return undefined;
 				};

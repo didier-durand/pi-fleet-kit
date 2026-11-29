@@ -72,11 +72,11 @@ attributes:
   - key: pi.tool.path
     type: string
     stability: development
-    brief: "File path the tool acted on (R2: paths are the work being observed — captured)."
+    brief: "File path the tool acted on (R2: paths are the work being observed — captured) — on the pi.tool.outcome event AND mirrored as a span attribute."
   - key: pi.tool.command
     type: string
     stability: development
-    brief: "Command line observed (user bash or tool invocation)."
+    brief: "Command line observed (user bash or tool invocation) — on the pi.tool.outcome event AND mirrored as a span attribute on the pi.tool span."
   - key: pi.tool.input
     type: string
     stability: development

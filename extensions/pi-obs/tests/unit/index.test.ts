@@ -214,6 +214,10 @@ test("scripted sequence: exactly pi.session > pi.run > pi.turn > { pi.model, pi.
 	const toolAttrs = Object.fromEntries(tool.attributes.map((a) => [a.key, a.value]));
 	assert.equal(toolAttrs["pi.tool.name"].stringValue, "bash");
 	assert.ok(!("pi.tool.result" in toolAttrs), "tool result bodies omitted by default (R2)");
+	// the command MIRROR: queryable as a span attribute without opening the event
+	const outcomeEvent = tool.events.find((e) => e.name === "pi.tool.outcome");
+	const outcomeAttrs = Object.fromEntries(outcomeEvent!.attributes.map((a) => [a.key, a.value]));
+	assert.equal(toolAttrs["pi.tool.command"].stringValue, outcomeAttrs["pi.tool.command"].stringValue, "pi.tool.command mirrored on the span attributes");
 
 	// metrics from the sequence
 	assert.equal(metricPoints("pi.model.requests").length, 1);

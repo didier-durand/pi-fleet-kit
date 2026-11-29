@@ -377,7 +377,7 @@ subscribed (with a reason). Nothing is silently ignored.
 | `thinking_level_select` | span event `pi.session.thinking_level_change` (level) — parity with `thinking_level_change` entries |
 | `cache_warming_decision` | span event `pi.model.cache_warming` (decision observed) — the resulting `cache_warm` usage is a session entry, replayed by R3b |
 | `tool_execution_start` | start of span `pi.tool <name>` (child of `pi.turn`) |
-| `tool_call` | event on the tool span — carries `pi.tool.input` (the input JSON, redacted) ONLY under `PI_OBS_CAPTURE_TOOL_IO=1` (R2 opt-in) |
+| `tool_call` | event on the tool span — carries `pi.tool.input` (the input JSON, redacted) ONLY under `PI_OBS_CAPTURE_TOOL_IO=1` (R2 opt-in); `pi.tool.command` and `pi.tool.path` ride the event AND are mirrored as span attributes (queryable without opening the event, like the R13 `pi.mailbox.session_ids` mirror) |
 | `tool_result` / `tool_execution_end` | end of tool span (is-error, duration; result body per R2) |
 | `context` / `context_with_system` | span event `pi.context` (message count in/out) — read-only observation |
 

@@ -19,6 +19,12 @@
   `pi.turn.duration` (histogram, `ms` — emitted at `turn_end`, measured
   from `turn_start`). The hook inventory's metric lists now match what the
   live handlers actually emit.
+- `pi.tool.command` and `pi.tool.path` MIRRORED as span attributes on the
+  `pi.tool <name>` span (kept on the `pi.tool.outcome` event too — the
+  registry is add-only). Attributes are the queryable surface: Jaeger's
+  Tags panel, attribute filters and backend-native search see the full
+  command (`ls -alh /tmp`) without opening the event, the same
+  backend-proof pattern as the R13 `pi.mailbox.session_ids` mirror.
 
 ## [0.3.0] - 2026-12-01
 
