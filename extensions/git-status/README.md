@@ -100,12 +100,16 @@ them — one entry per file, per section, for every tracked repo:
 ```
 widget-engine · ⎇ main
   ● dirty (f:3 l:+17/−4, untracked not counted in l:):
-   M src/a.ts · +12/−3
-  M  src/b.ts · +5/−1
-  ?? new.txt · untracked
+   M src/a.ts   +12/−3
+  M  src/b.ts   +5/−1
+  ?? new.txt    untracked
   ↑ ahead of origin/main by 2 commits (f:1 l:+40/−2):
-  src/c.ts · +40/−2
+     src/c.ts   +40/−2
 ```
+
+Column-aligned: the status (2 chars), the path (padded to ONE shared width
+across both sections of the repo) and the counts column line up across every
+row, dirty and ahead alike.
 
 - **Dirty section** — every porcelain entry verbatim (`XY path`), with
   per-file `+a/−d` from the merged worktree+staged `git diff --numstat`

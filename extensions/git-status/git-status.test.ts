@@ -585,12 +585,16 @@ test("fileReport: dirty files with per-file +/-, untracked marked, totals matchi
 	// header + dirty section: f:3 (porcelain), l: sums only the tracked files (+17/−4)
 	assert.ok(report.includes("widget-engine · ⎇ main"), `repo header: ${report}`);
 	assert.ok(report.includes("● dirty (f:3 l:+17/−4, untracked not counted in l:):"), `totals: ${report}`);
-	assert.ok(report.includes(" M src/a.ts · +12/−3"));
-	assert.ok(report.includes("M  src/b.ts · +5/−1"));
-	assert.ok(report.includes("?? new.txt · untracked"));
+	assert.ok(report.includes("   M src/a.ts  +12/−3"));
+	assert.ok(report.includes("  M  src/b.ts  +5/−1"));
+	assert.ok(report.includes("  ?? new.txt   untracked"));
 	// ahead section: c:2 from the header, f:/l: from the @{u}..HEAD numstat
 	assert.ok(report.includes("↑ ahead of origin/main by 2 commits (f:1 l:+40/−2):"), `ahead: ${report}`);
-	assert.ok(report.includes("src/c.ts · +40/−2"));
+	assert.ok(report.includes("     src/c.ts  +40/−2"));
+	// column alignment: every counts value starts at the SAME offset on its line
+	const countLines = report.split("\n").filter((l) => l.includes("  +") || l.includes("  untracked")); // file rows only (two spaces before the counts column; headers have "l:"+… with no space)
+	const columns = countLines.map((l) => l.search(/(\+\d|untracked|\+\?)/));
+	assert.ok(columns.every((c) => c === columns[0]), `counts column aligned across lines: ${JSON.stringify(countLines.map((l, i) => [columns[i], l]))}`);
 });
 
 test("fileReport: clean repo and vanished repo", async () => {
@@ -609,7 +613,7 @@ test("fileReport: binary files show +?/−?; no-upstream repos skip the ahead se
 		[ORIGIN]: () => ok("https://x/acme.git\n"),
 	});
 	const report = await fileReport(pi as never, "/ws/repo");
-	assert.ok(report.includes("img.png · +?/−?"), `binary: ${report}`);
+	assert.ok(report.includes("   M img.png  +?/−?"), `binary: ${report}`);
 	assert.ok(!report.includes("ahead of"), "no upstream info in the header → no ahead section");
 });
 

@@ -302,9 +302,16 @@ export async function fileReport(pi: ExtensionAPI, root: string): Promise<string
 
 	const out: string[] = [`${name} · ⎇ ${branch}`];
 
+	// Column-aligned rows: status (2) + path (padded) + counts, one shared path
+	// width across BOTH sections of the repo so the +/- columns line up.
+	interface Row { status: string; path: string; lines: string }
+	const renderRows = (rows: Row[], width: number): string[] =>
+		rows.map((r) => `  ${r.status.padEnd(2)} ${r.path.padEnd(width)}  ${r.lines}`);
+
 	// dirty worktree+index: per-file +/- from the merged numstat maps (the same
 	// diff surfaces the footer's shortstat totals come from; untracked files are
 	// counted in f: but never in l: — footer parity, stated on the section line)
+	let dirtyBlock: { header: string; rows: Row[]; hidden: number } | null = null;
 	if (dirtyRows.length === 0) {
 		out.push("  ✓clean");
 	} else if (dirtyRows.length > DIFF_FILE_LIMIT) {
@@ -313,7 +320,7 @@ export async function fileReport(pi: ExtensionAPI, root: string): Promise<string
 		const [wt, ix] = await Promise.all([g("diff", "--numstat"), g("diff", "--cached", "--numstat")]);
 		const merged = mergeNumstat(parseNumstat(wt.stdout), parseNumstat(ix.stdout));
 		let totA = 0, totD = 0, untracked = 0;
-		const rendered: string[] = [];
+		const rows: Row[] = [];
 		for (const row of dirtyRows) {
 			const status = row.slice(0, 2);
 			const path = row.slice(3);
@@ -322,35 +329,45 @@ export async function fileReport(pi: ExtensionAPI, root: string): Promise<string
 			const counts = merged.get(path);
 			if (!isUntracked && counts?.added !== null && counts?.added !== undefined) totA += counts.added;
 			if (!isUntracked && counts?.deleted !== null && counts?.deleted !== undefined) totD += counts.deleted;
-			if (rendered.length < REPORT_ROW_CAP) rendered.push(`  ${status} ${path} · ${fileLines(counts, isUntracked)}`);
+			rows.push({ status, path, lines: fileLines(counts, isUntracked) });
 		}
-		const hidden = dirtyRows.length - rendered.length;
-		out.push(`  ● dirty (f:${dirtyRows.length} l:+${totA}/−${totD}${untracked > 0 ? `, untracked not counted in l:` : ""}):`);
-		out.push(...rendered);
-		if (hidden > 0) out.push(`  … +${hidden} more files`);
+		dirtyBlock = {
+			header: `  ● dirty (f:${dirtyRows.length} l:+${totA}/−${totD}${untracked > 0 ? `, untracked not counted in l:` : ""}):`,
+			rows: rows.slice(0, REPORT_ROW_CAP),
+			hidden: rows.length - Math.min(rows.length, REPORT_ROW_CAP),
+		};
 	}
 
 	// ahead range: the files the unpushed commits touch — the footer's ↑ f:/l: attributed
 	const ab = /\[ahead (\d+)(?:, behind (\d+))?|behind (\d+)\]/.exec(head);
 	const ahead = ab?.[1] ?? "";
+	let aheadBlock: { header: string; rows: Row[]; hidden: number } | null = null;
 	if (ahead && Number(ahead) > 0 && Number(ahead) <= DIFF_FILE_LIMIT) {
 		const upstream = head.split("...")[1]?.split(/[\s\]]/)[0] ?? "upstream";
 		const diff = await g("diff", "--numstat", "@{u}..HEAD");
 		if (diff.code === 0) {
-			const rows = parseNumstat(diff.stdout);
+			const rows: Row[] = [];
 			let totA = 0, totD = 0;
-			const rendered: string[] = [];
-			for (const [path, counts] of rows) {
+			for (const [path, counts] of parseNumstat(diff.stdout)) {
 				if (counts.added !== null) totA += counts.added;
 				if (counts.deleted !== null) totD += counts.deleted;
-				if (rendered.length < REPORT_ROW_CAP) rendered.push(`  ${path} · ${fileLines(counts, false)}`);
+				rows.push({ status: "", path, lines: fileLines(counts, false) });
 			}
-			const files = rows.size;
-			const hidden = files - rendered.length;
-			out.push(`  ↑ ahead of ${upstream} by ${ahead} commit${ahead === "1" ? "" : "s"} (f:${files} l:+${totA}/−${totD}):`);
-			out.push(...rendered);
-			if (hidden > 0) out.push(`  … +${hidden} more files`);
+			aheadBlock = {
+				header: `  ↑ ahead of ${upstream} by ${ahead} commit${ahead === "1" ? "" : "s"} (f:${rows.length} l:+${totA}/−${totD}):`,
+				rows: rows.slice(0, REPORT_ROW_CAP),
+				hidden: rows.length - Math.min(rows.length, REPORT_ROW_CAP),
+			};
 		}
+	}
+
+	// render both blocks with ONE shared path width so the counts column aligns
+	const width = Math.max(0, ...(dirtyBlock?.rows ?? []).map((r) => r.path.length), ...(aheadBlock?.rows ?? []).map((r) => r.path.length));
+	for (const block of [dirtyBlock, aheadBlock]) {
+		if (block === null) continue;
+		out.push(block.header);
+		out.push(...renderRows(block.rows, width));
+		if (block.hidden > 0) out.push(`  … +${block.hidden} more files`);
 	}
 	return out.join("\n");
 }
