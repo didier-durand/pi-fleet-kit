@@ -156,6 +156,8 @@ export function resolveConfig(env: NodeJS.ProcessEnv = process.env): ConfigResul
  *  waiting for the next hook (exporter faults, drops, handler faults). */
 interface StatusState {
 	ctx: CtxLike | null;
+	/** PI_OBS_STATUS_VISIBLE: permanent footer ("0 tok · $0" at zero usage) vs dynamic (empty until content). */
+	visible: boolean;
 	usageText: string;
 	errors: { exporter: number; dropped: number; handler: number };
 	/** Set by registerStatsFeature: re-render the footer from the current state. */
@@ -216,7 +218,9 @@ function registerStatsFeature(pi: ExtensionAPI, status: StatusState): void {
 		const errorsText = total > 0
 			? `errors: total: ${total} - faulted hooks: ${e.handler} - drop events: ${e.dropped} - exporter faults: ${e.exporter}`
 			: "";
-		ctx.ui.setStatus(STATUS_KEY, status.usageText === "" ? errorsText : (errorsText === "" ? status.usageText : status.usageText + " · " + errorsText));
+		// permanent mode (default): "0 tok · $0" from launch; dynamic mode: empty until content
+		const base = status.usageText !== "" ? status.usageText : (status.visible ? "0 tok · $0" : "");
+		ctx.ui.setStatus(STATUS_KEY, base === "" ? errorsText : (errorsText === "" ? base : base + " · " + errorsText));
 	};
 	const updateStatus = (ctx: CtxLike) => {
 		status.ctx = ctx; // faults refresh the footer between hooks — keep the context live
@@ -944,7 +948,7 @@ function wireTelemetry(pi: ExtensionAPI, result: ConfigResult, status: StatusSta
 /** The extension entry pi loads. */
 export default function piObs(pi: ExtensionAPI): void {
 	const result = resolveConfig();
-	const status: StatusState = { ctx: null, usageText: "", errors: { exporter: 0, dropped: 0, handler: 0 }, log: [] };
+	const status: StatusState = { ctx: null, visible: result.config.statusVisible, usageText: "", errors: { exporter: 0, dropped: 0, handler: 0 }, log: [] };
 	const telemetry: TelemetryState | null = result.config.active ? wireTelemetry(pi, result, status) : null; // R6 master rule: inactive until an exporter is configured
 	registerStatsFeature(pi, status); // the footer status hooks (R7, retained)
 	registerPiObsCommand(pi, telemetry, status); // stats subs byte-identical + status/flush/report

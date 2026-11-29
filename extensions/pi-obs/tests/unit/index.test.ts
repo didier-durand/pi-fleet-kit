@@ -390,11 +390,18 @@ test("stats retained: footer status with UI, /pi-obs json + all, print-mode stdo
 	assert.ok(stdout.some((l) => l.includes("duration: 3s")), `short duration format: ${stdout.join("|").slice(0, 160)}`);
 	assert.ok(stdout.some((l) => l.includes("$0.0002")), "sub-cent cost in the report");
 
-	// zero-usage branch: an empty branch clears the footer ("" — not stale text)
+	// zero-usage branch: the DEFAULT (permanent) footer shows "0 tok · $0" instead of going empty
 	const emptyCtx = mockContext({ mode: "tui", hasUI: true, branch: [], sessionId: "s2" });
 	await pi.emit("session_start", { reason: "startup" }, emptyCtx);
 	const cleared = (pi.lastContext as unknown as { uiLog: { status: { key: string; value: string }[] } }).uiLog.status;
-	assert.ok(cleared.some((s) => s.key === "pi-obs" && s.value === ""), `zero usage clears the footer: ${JSON.stringify(cleared)}`);
+	assert.ok(cleared.some((s) => s.key === "pi-obs" && s.value === "0 tok · $0"), `zero usage shows the permanent placeholder: ${JSON.stringify(cleared)}`);
+
+	// dynamic mode (PI_OBS_STATUS_VISIBLE=0): zero usage clears the footer ("")
+	pi = mockPi({ cwd: "/work/demo", sessionId: "sess-0001", sessionFile: "/work/demo/.pi/sessions/sess-0001.jsonl", sessionDir: dir, model: { provider: "openrouter", id: "nvidia/nemotron-3.5-lightning" } });
+	activate({ PI_OBS_STATUS_VISIBLE: "0" });
+	await pi.emit("session_start", { reason: "startup" }, emptyCtx);
+	const dynamic = (pi.lastContext as unknown as { uiLog: { status: { key: string; value: string }[] } }).uiLog.status;
+	assert.ok(dynamic.some((s) => s.key === "pi-obs" && s.value === ""), `dynamic mode clears the footer at zero usage: ${JSON.stringify(dynamic)}`);
 
 	// /pi-obs json in print mode → stdout
 	await pi.runCommand("pi-obs", "json");

@@ -6,10 +6,12 @@
   extension as a `mailbox` session entry) becomes an OTLP SPAN LINK on
   the receiver session span — `traceId = deriveTraceId(sender
   session_id)` + the `pi.mailbox.session_id` link attribute.
-- The footer status carries a LIVE error report — `errors: total: N -
-  faulted hooks: H - drop events: D - exporter faults: E` — updated
-  the moment a fault is detected; `/pi-obs status` carries the same
-  breakdown; zero faults keeps the footer clean.
+- The footer status is PERMANENT by default (`PI_OBS_STATUS_VISIBLE=1`):
+  "0 tok · $0" from launch; `0` restores the dynamic appearance. It
+  carries a LIVE error report — `errors: total: N - faulted hooks: H -
+  drop events: D - exporter faults: E` — updated the moment a fault is
+  detected; `/pi-obs status` carries the same breakdown; zero faults
+  keeps the footer clean.
 - `pi.tool.input` registered in the semconv table (R4 add-only) — the
   tool_call handler no longer disables itself under
   `PI_OBS_CAPTURE_TOOL_IO=1`.

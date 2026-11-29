@@ -74,6 +74,8 @@ export interface PiObsConfig {
 	capturePrompts: boolean;
 	/** R2 opt-in: tool result bodies. */
 	captureToolIo: boolean;
+	/** The footer status stays visible from launch (default): "0 tok · $0" instead of the dynamic empty-at-zero appearance. */
+	statusVisible: boolean;
 	/** Bounded queue size (R1/R5). */
 	queueMax: number;
 	/** OTel `service.name` resource attribute. */
@@ -99,6 +101,7 @@ export const DEFAULTS = {
 	resourceService: "pi-agent",
 	capturePrompts: false,
 	captureToolIo: false,
+	statusVisible: true,
 } as const;
 
 /** Settings-block keys (camelCase), one per variable — the typo-checked surface. */
@@ -114,6 +117,7 @@ const SETTINGS_KEYS = [
 	"fileMaxFiles",
 	"capturePrompts",
 	"captureToolIo",
+	"statusVisible",
 	"queueMax",
 	"resourceService",
 ] as const;
@@ -295,6 +299,7 @@ export function loadConfig(
 			file,
 			capturePrompts: bool("PI_OBS_CAPTURE_PROMPTS", "capturePrompts", DEFAULTS.capturePrompts),
 			captureToolIo: bool("PI_OBS_CAPTURE_TOOL_IO", "captureToolIo", DEFAULTS.captureToolIo),
+			statusVisible: bool("PI_OBS_STATUS_VISIBLE", "statusVisible", DEFAULTS.statusVisible),
 			queueMax: int("PI_OBS_QUEUE_MAX", "queueMax", DEFAULTS.queueMax, 1),
 			resourceService: str("PI_OBS_RESOURCE_SERVICE", "resourceService") ?? DEFAULTS.resourceService,
 			version: PI_OBS_VERSION,

@@ -49,7 +49,7 @@ test("defaults match the R6 table", () => {
 	assert.equal(DEFAULTS.fileMaxFiles, 5);
 });
 
-test("all 13 PI_OBS_* variables parse from the environment", () => {
+test("all 14 PI_OBS_* variables parse from the environment", () => {
 	const { config, errors } = loadConfig({
 		HOME: "/home/tester",
 		PI_OBS_ENABLED: "1",
@@ -65,7 +65,12 @@ test("all 13 PI_OBS_* variables parse from the environment", () => {
 		PI_OBS_CAPTURE_TOOL_IO: "true",
 		PI_OBS_QUEUE_MAX: "128",
 		PI_OBS_RESOURCE_SERVICE: "my-fleet",
+		PI_OBS_STATUS_VISIBLE: "0",
 	});
+	assert.equal(config.statusVisible, false, "PI_OBS_STATUS_VISIBLE=0 parsed");
+	// and the default stands when unset
+	const { config: dflt } = loadConfig({ HOME: "/home/tester" });
+	assert.equal(dflt.statusVisible, true, "the permanent footer is the default");
 	assert.deepEqual(errors, []);
 	assert.equal(config.active, true);
 	assert.equal(config.otlp?.endpoint, "http://collector:4318/v1/traces");

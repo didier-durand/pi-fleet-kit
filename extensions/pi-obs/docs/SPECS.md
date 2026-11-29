@@ -245,6 +245,9 @@ agent in any mode.
 - Mode behavior: telemetry is captured in all modes (`tui`, `rpc`,
   `json`, `print`); UI-facing features (footer status, notify) are
   guarded by `ctx.hasUI` as usual.
+- Footer visibility (R7): the footer is PERMANENT by default
+  (`PI_OBS_STATUS_VISIBLE=1` — "0 tok · $0" from launch instead of the
+  dynamic empty-at-zero appearance; `0` restores dynamic).
 - Footer error report (R7): the footer status line carries a LIVE error
   report (`… tok · $… · errors: total: N - faulted hooks: H - drop events: D
   - exporter faults: E`) — handler faults, drop events and exporter faults
