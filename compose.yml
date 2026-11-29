@@ -528,9 +528,11 @@ services:
       # The collector's own health check — CI polls it to prove the backend
       # RUNS (not just exists) before any agent is brought up.
       - "13133:13133"
-      # OTLP/HTTP — uncomment to expose to the host (e.g. for pi sessions
-      # running outside Docker that want the same telemetry backend):
-      # - "4318:4318"
+      # OTLP/HTTP — exposed to the host: pi sessions running OUTSIDE Docker
+      # (the Mac) export to the same backend — the Mac settings.json points
+      # pi-obs at http://localhost:4318. The fleet agents reach the same
+      # collector over the compose network and never use this mapping.
+      - "4318:4318"
     networks:
       default:
         aliases: [otlp-jaeger]
