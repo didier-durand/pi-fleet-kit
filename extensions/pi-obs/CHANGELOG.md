@@ -10,9 +10,9 @@
   "pi-obs: 0 tok · $0 · errors: total: 0 - …" from launch; `0` restores
   the dynamic usage-only appearance. The footer value names itself
   ("pi-obs: …") so the two footer extensions (pi-obs, git-status) are
-  distinguishable. The error breakdown is ALWAYS displayed (zeroed when
-  clean), updated live, and turns RED the moment at least one error is
-  detected. It
+  distinguishable. The WHOLE segment renders in the standard pi footer grey; the error
+  breakdown is ALWAYS displayed (zeroed when clean), updated live, and
+  turns RED the moment at least one error is detected. It
   carries a LIVE error report — `errors: total: N - faulted hooks: H -
   drop events: D - exporter faults: E` — updated the moment a fault is
   detected; `/pi-obs status` carries the same breakdown; zero faults

@@ -246,8 +246,10 @@ agent in any mode.
   `json`, `print`); UI-facing features (footer status, notify) are
   guarded by `ctx.hasUI` as usual.
 - Footer visibility (R7): the footer is PERMANENT by default
-  (`PI_OBS_STATUS_VISIBLE=1` — "pi-obs: 0 tok · $0" from launch instead of the
-  dynamic empty-at-zero appearance; `0` restores dynamic).
+  (`PI_OBS_STATUS_VISIBLE=1`) — the whole segment renders in the standard
+  pi footer grey (256-color 102, dark and light alike): label, usage and
+  the zeroed breakdown; `0` restores the dynamic usage-only appearance.
+  The error report switches to RED live the moment total > 0.
 - Footer semantics (R7): the usage figure is the ACTIVE branch total of
   input + output + cache read + cache write + reasoning tokens
   (provider-reported; with prompt caching the cache counters dominate —

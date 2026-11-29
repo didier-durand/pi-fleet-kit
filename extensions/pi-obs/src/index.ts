@@ -194,11 +194,11 @@ const errorTotal = (errors: StatusState["errors"]): number => errors.exporter + 
 /** Truecolor red: Warp maps BASE colors (31) through its theme palette, so the
  *  shade is theme-dependent; truecolor renders the same everywhere (Warp
  *  supports it), and stays close to pi theme error (okhsl(20 72% 67%)). */
-const ANSI_RED = "[38;2;255;59;48m";
-const ANSI_RESET = "[0m";
+const ANSI_RED = "\x1b[38;2;255;59;48m";
+const ANSI_RESET = "\x1b[0m";
 /** The label grey — byte-for-byte what theme.fg("dim", …) emits (256-color
  *  102; identical for the dark and light themes). */
-const ANSI_DIM_LABEL = "[38;5;102mpi-obs: [39m";
+        const ANSI_DIM_GREY = "\x1b[38;5;102m"; // the pi footer dim grey (theme.fg("dim") byte-for-byte, dark and light alike)
 
 /** Emit command output: notify with UI, plain stdout without (print/JSON modes). */
 const emit = (ctx: CtxLike, text: string) => {
@@ -227,16 +227,14 @@ function registerStatsFeature(pi: ExtensionAPI, status: StatusState): void {
 		if (ctx === null || ctx.hasUI !== true || ctx.ui?.setStatus === undefined) return;
 		const e = status.errors;
 		const total = errorTotal(e);
-		// ALWAYS present — zeroed when nothing was detected (the operator asked for the numbers on screen, always),
-		// and RED the moment at least one error is detected
-		const errorsText = total > 0
-			? `${ANSI_RED}errors: total: ${total} - faulted hooks: ${e.handler} - drop events: ${e.dropped} - exporter faults: ${e.exporter}${ANSI_RESET}`
-			: `errors: total: ${total} - faulted hooks: ${e.handler} - drop events: ${e.dropped} - exporter faults: ${e.exporter}`;
-		// permanent mode (default): "0 tok · $0" from launch; dynamic mode: empty until content
+		// ALWAYS present — zeroed when nothing was detected (the operator asked for the numbers on screen, always)
+		const errorsText = `errors: total: ${total} - faulted hooks: ${e.handler} - drop events: ${e.dropped} - exporter faults: ${e.exporter}`;
+		// permanent mode (default): "0 tok · $0" from launch; dynamic mode: no usage placeholder
 		const base = status.usageText !== "" ? status.usageText : (status.visible ? "0 tok · $0" : "");
-		const value = base === "" ? errorsText : (errorsText === "" ? base : base + " · " + errorsText);
-		// the footer value names itself — git-status shares the footer (R7); the label renders in the standard pi footer grey
-		ctx.ui.setStatus(STATUS_KEY, value === "" ? "" : ANSI_DIM_LABEL + value);
+		// the WHOLE segment renders in the standard pi footer grey (label + usage +
+		// zeroed breakdown); the error report switches to RED live the moment total > 0
+		const value = ANSI_DIM_GREY + "pi-obs: " + (base !== "" ? base + " · " : "") + (total > 0 ? ANSI_RED + errorsText + ANSI_RESET : errorsText) + ANSI_RESET;
+		ctx.ui.setStatus(STATUS_KEY, value);
 	};
 	const updateStatus = (ctx: CtxLike) => {
 		status.ctx = ctx; // faults refresh the footer between hooks — keep the context live
