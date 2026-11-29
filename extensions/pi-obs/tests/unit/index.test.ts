@@ -882,7 +882,7 @@ test("/pi-obs errors: unknown options fail with usage (fail-closed)", async () =
 
 test("the footer error report turns RED the moment at least one error is detected (R7)", async () => {
 	activate();
-	const RED = "\x1b[31m";
+	const RED = "\x1b[38;2;255;59;48m";
 	const RESET = "\x1b[0m";
 	// clean: plain zeros, no ANSI
 	const cleanCtx = mockContext({ hasUI: true, sessionId: "s-nocolor", sessionFile: "/x.jsonl" });

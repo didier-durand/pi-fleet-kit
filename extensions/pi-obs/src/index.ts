@@ -191,7 +191,10 @@ const errorTotal = (errors: StatusState["errors"]): number => errors.exporter + 
 /** Raw ANSI (theme-independent): the error report turns RED the moment
  *  total > 0. The footer pipeline is ANSI-safe (sanitizeStatusText keeps
  *  escapes; truncateToWidth computes width on visible chars). */
-const ANSI_RED = "[31m";
+/** Truecolor red: Warp maps BASE colors (31) through its theme palette, so the
+ *  shade is theme-dependent; truecolor renders the same everywhere (Warp
+ *  supports it), and stays close to pi theme error (okhsl(20 72% 67%)). */
+const ANSI_RED = "[38;2;255;59;48m";
 const ANSI_RESET = "[0m";
 
 /** Emit command output: notify with UI, plain stdout without (print/JSON modes). */
