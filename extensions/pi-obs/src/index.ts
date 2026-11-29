@@ -127,7 +127,7 @@ interface CtxLike {
 		getSessionId?(): string | null | undefined;
 	};
 	ui?: {
-		setStatus?(key: string, value: string): void;
+		setWidget?(key: string, lines: string[] | undefined, options?: { placement?: "aboveEditor" | "belowEditor" }): void;
 		notify?(text: string, level: string): void;
 	};
 	model?: { provider?: string; id?: string };
@@ -224,7 +224,7 @@ const readSessionEntries = (path: string): EntryLike[] => {
 function registerStatsFeature(pi: ExtensionAPI, status: StatusState): void {
 	const render = () => {
 		const ctx = status.ctx;
-		if (ctx === null || ctx.hasUI !== true || ctx.ui?.setStatus === undefined) return;
+		if (ctx === null || ctx.hasUI !== true || ctx.ui?.setWidget === undefined) return;
 		const e = status.errors;
 		const total = errorTotal(e);
 		// ALWAYS present — zeroed when nothing was detected (the operator asked for the numbers on screen, always)
@@ -234,11 +234,11 @@ function registerStatsFeature(pi: ExtensionAPI, status: StatusState): void {
 		// the WHOLE segment renders in the standard pi footer grey (label + usage +
 		// zeroed breakdown); the error report switches to RED live the moment total > 0
 		const value = ANSI_DIM_GREY + "pi-obs: " + (base !== "" ? base + " · " : "") + (total > 0 ? ANSI_RED + errorsText + ANSI_RESET : errorsText) + ANSI_RESET;
-		ctx.ui.setStatus(STATUS_KEY, value);
+		ctx.ui.setWidget(STATUS_KEY, [value], { placement: "belowEditor" });
 	};
 	const updateStatus = (ctx: CtxLike) => {
 		status.ctx = ctx; // faults refresh the footer between hooks — keep the context live
-		if (ctx.hasUI !== true || ctx.ui?.setStatus === undefined) return;
+		if (ctx.hasUI !== true || ctx.ui?.setWidget === undefined) return;
 		const stats = computeStats((ctx.sessionManager?.getBranch?.() ?? []) as EntryLike[]);
 		status.usageText = stats.usage.totalTokens > 0 ? `${formatTokens(stats.usage.totalTokens)} tok · ${formatCost(stats.cost)}` : "";
 		render();

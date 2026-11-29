@@ -55,6 +55,7 @@ export interface FakeEntry {
 /** Recorded UI interactions, attached to every mock context. */
 export interface UiLog {
 	status: Array<{ key: string; value: string }>;
+	widgets: Array<{ key: string; lines: string[] | undefined }>;
 	notify: Array<{ text: string; level: string }>;
 }
 
@@ -92,7 +93,7 @@ export interface MockContext {
 
 /** Build a mock ExtensionContext (fresh per emit — like pi's per-event ctx). */
 export function mockContext(opts: MockContextOptions = {}): MockContext {
-	const uiLog: UiLog = { status: [], notify: [] };
+	const uiLog: UiLog = { status: [], widgets: [], notify: [] };
 	return {
 		mode: opts.mode ?? "print",
 		hasUI: opts.hasUI ?? false,
@@ -107,6 +108,9 @@ export function mockContext(opts: MockContextOptions = {}): MockContext {
 		ui: {
 			setStatus(key: string, value: string) {
 				uiLog.status.push({ key, value });
+			},
+			setWidget(key: string, lines: string[] | undefined) {
+				uiLog.widgets.push({ key, lines });
 			},
 			notify(text: string, level: string) {
 				uiLog.notify.push({ text, level });

@@ -97,7 +97,7 @@ export async function refresh(pi: ExtensionAPI, ctx: ExtensionContext): Promise<
 	if (repos.length === 0) repos = await resolveRepos(pi);
 	if (repos.length === 0) {
 		// No repo anywhere in /workspace: clear any stale status
-		ctx.ui.setStatus(ID, undefined);
+		ctx.ui.setWidget(ID, undefined, { placement: "belowEditor" });
 		return;
 	}
 
@@ -115,7 +115,7 @@ export async function refreshSingle(pi: ExtensionAPI, ctx: ExtensionContext, rep
 	if (code !== 0) {
 		// Repo broke underneath us (deleted .git etc.): full rediscovery
 		repos = [];
-		ctx.ui.setStatus(ID, undefined);
+		ctx.ui.setWidget(ID, undefined, { placement: "belowEditor" });
 		return;
 	}
 
@@ -175,7 +175,7 @@ export async function refreshSingle(pi: ExtensionAPI, ctx: ExtensionContext, rep
 	else if (dirty > 0) parts.push(theme.fg("warning", addDel ? `● f:${dirty} l:${addDel}` : `● f:${dirty}`));
 	else parts.push(theme.fg("success", "✓clean"));
 
-	ctx.ui.setStatus(ID, PREFIX + parts.join(" "));
+	ctx.ui.setWidget(ID, [PREFIX + parts.join(" ")], { placement: "belowEditor" });
 }
 
 // Several repos: one compact segment per repo — repo name, branch,
@@ -215,12 +215,12 @@ export async function refreshMulti(pi: ExtensionAPI, ctx: ExtensionContext, list
 	if (segs.length === 0) {
 		// Every known repo went stale: rediscover from scratch next refresh
 		repos = [];
-		ctx.ui.setStatus(ID, undefined);
+		ctx.ui.setWidget(ID, undefined, { placement: "belowEditor" });
 		return;
 	}
 	const more = list.length - shown.length;
 	const extra = more > 0 ? ` +${more} more` : "";
-	ctx.ui.setStatus(ID, segs.join(" │ ") + extra);
+	ctx.ui.setWidget(ID, [PREFIX + segs.join(" │ ") + extra], { placement: "belowEditor" });
 }
 
 // " 3 files changed, 156 insertions(+), 89 deletions(-)" -> {files:"3", addDel:"+156/−89"}

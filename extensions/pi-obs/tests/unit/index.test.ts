@@ -380,8 +380,8 @@ test("stats retained: footer status with UI, /pi-obs json + all, print-mode stdo
 	const uiCtx = mockContext({ mode: "tui", hasUI: true, branch, sessionId: "s", sessionDir: dir });
 	await pi.emit("session_start", { reason: "startup" }, uiCtx);
 	await pi.emit("turn_end", {}, uiCtx);
-	const status = (pi.lastContext as unknown as { uiLog: { status: { key: string; value: string }[] } }).uiLog.status;
-	assert.ok(status.some((s) => s.key === "pi-obs" && s.value.includes("tok") && s.value.includes("$")), `footer status line: ${JSON.stringify(status)}`);
+	const status = (pi.lastContext as unknown as { uiLog: { widgets: { key: string; lines: string[] | undefined }[] } }).uiLog.widgets;
+	assert.ok(status.some((s) => s.key === "pi-obs" && (s.lines ?? []).join("\n").includes("tok") && (s.lines ?? []).join("\n").includes("$")), `footer status line: ${JSON.stringify(status)}`);
 
 	// a sub-minute session: bare report shows "3s" duration and sub-cent cost
 	pi.contextOptions = { cwd: "/work/demo", sessionId: "s3", sessionDir: dir, branch: shortBranch };
@@ -393,15 +393,15 @@ test("stats retained: footer status with UI, /pi-obs json + all, print-mode stdo
 	// zero-usage branch: the DEFAULT (permanent) footer shows "0 tok · $0" instead of going empty
 	const emptyCtx = mockContext({ mode: "tui", hasUI: true, branch: [], sessionId: "s2" });
 	await pi.emit("session_start", { reason: "startup" }, emptyCtx);
-	const cleared = (pi.lastContext as unknown as { uiLog: { status: { key: string; value: string }[] } }).uiLog.status;
-	assert.ok(cleared.some((s) => s.key === "pi-obs" && s.value === "[38;5;102mpi-obs: 0 tok · $0 · errors: total: 0 - faulted hooks: 0 - drop events: 0 - exporter faults: 0[0m"), `zero usage shows the permanent placeholder: ${JSON.stringify(cleared)}`);
+	const cleared = (pi.lastContext as unknown as { uiLog: { widgets: { key: string; lines: string[] | undefined }[] } }).uiLog.widgets;
+	assert.ok(cleared.some((s) => s.key === "pi-obs" && (s.lines ?? []).join("\n") === "[38;5;102mpi-obs: 0 tok · $0 · errors: total: 0 - faulted hooks: 0 - drop events: 0 - exporter faults: 0[0m"), `zero usage shows the permanent placeholder: ${JSON.stringify(cleared)}`);
 
 	// dynamic mode (PI_OBS_STATUS_VISIBLE=0): zero usage clears the footer ("")
 	pi = mockPi({ cwd: "/work/demo", sessionId: "sess-0001", sessionFile: "/work/demo/.pi/sessions/sess-0001.jsonl", sessionDir: dir, model: { provider: "openrouter", id: "nvidia/nemotron-3.5-lightning" } });
 	activate({ PI_OBS_STATUS_VISIBLE: "0" });
 	await pi.emit("session_start", { reason: "startup" }, emptyCtx);
-	const dynamic = (pi.lastContext as unknown as { uiLog: { status: { key: string; value: string }[] } }).uiLog.status;
-	const dynamicValue = dynamic.at(-1)?.value ?? "";
+	const dynamic = (pi.lastContext as unknown as { uiLog: { widgets: { key: string; lines: string[] | undefined }[] } }).uiLog.widgets;
+	const dynamicValue = (dynamic.at(-1)?.lines ?? []).join("\n");
 	assert.ok(!dynamicValue.includes("0 tok"), `dynamic mode drops the usage placeholder at zero usage: ${dynamicValue}`);
 	assert.ok(dynamicValue.includes("errors: total: 0"), `the always-on breakdown remains in dynamic mode: ${dynamicValue}`);
 
@@ -468,7 +468,7 @@ test("stats depth: rich branch drives computeStats/reportSession/format paths", 
 	const uiCtx = mockContext({ mode: "tui", hasUI: true, branch: rich, sessionId: "s" });
 	await pi.emit("session_start", { reason: "startup" }, uiCtx);
 	const uiLog = (pi.lastContext as unknown as { uiLog: { status: { key: string; value: string }[] } }).uiLog;
-	const footer = uiLog.status.find((st) => st.key === "pi-obs")?.value ?? "";
+	const footer = uiLog.widgets.find((st) => st.key === "pi-obs")?.lines?.join("\n") ?? "";
 	assert.match(footer, /M tok/, `K/M formatting: "${footer}"`);
 	assert.match(footer, /\$/);
 
@@ -755,9 +755,9 @@ test("the footer status carries a live error counter: queue drops update it imme
 });
 
 const statusValues = (ctx: unknown): string[] =>
-	((ctx as { uiLog?: { status?: Array<{ key: string; value: string }> } }).uiLog?.status ?? [])
+	((ctx as { uiLog?: { widgets?: Array<{ key: string; lines?: string[] }> } }).uiLog?.widgets ?? [])
 		.filter((e) => e.key === "pi-obs")
-		.map((e) => e.value);
+		.map((e) => (e.lines ?? []).join("\n"));
 
 test("the footer status shows the ⚠ counter when faults were detected (and stays clean without)", async () => {
 	activate();

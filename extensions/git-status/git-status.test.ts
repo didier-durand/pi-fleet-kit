@@ -42,10 +42,11 @@ function fakePi(routes: Record<string, Route>, calls: string[] = []) {
 }
 
 function fakeCtx() {
-	const statuses: Array<string | undefined> = [];
+	const statuses: Array<string | undefined> = []; // one entry per widget line (the setWidget value array joined for convenience)
 	return {
 		hasUI: true,
 		ui: {
+			setWidget: (_id: string, lines: string[] | undefined) => statuses.push(lines === undefined ? undefined : lines.join("\n")),
 			setStatus: (_id: string, value: string | undefined) => statuses.push(value),
 			theme: { fg: (_color: string, text: string) => text }, // passthrough
 		},
@@ -319,7 +320,7 @@ test("refreshMulti renders one compact segment per repo", async () => {
 	});
 	const ctx = fakeCtx();
 	await refreshMulti(pi as never, ctx as never, ["/ws/api", "/ws/web", "/ws/docs"]);
-	assert.equal(ctx.statuses[0], "api: ⎇ main ↑2 ●1 │ web: ⎇ feat/ui ✓ │ docs: ⎇ main ↓1 ●3");
+	assert.equal(ctx.statuses[0], "\x1b[38;5;102mgit-status: \x1b[39mapi: ⎇ main ↑2 ●1 │ web: ⎇ feat/ui ✓ │ docs: ⎇ main ↓1 ●3");
 });
 
 test("refreshMulti caps segments at 5 and reports '+N more'", async () => {
@@ -327,7 +328,7 @@ test("refreshMulti caps segments at 5 and reports '+N more'", async () => {
 	const pi = fakePi({ [STATUS]: () => multiRoute(CLEAN_STATUS)() });
 	const ctx = fakeCtx();
 	await refreshMulti(pi as never, ctx as never, ["/ws/r1", "/ws/r2", "/ws/r3", "/ws/r4", "/ws/r5", "/ws/r6", "/ws/r7"]);
-	assert.equal(ctx.statuses[0], "r1: ⎇ main ✓ │ r2: ⎇ main ✓ │ r3: ⎇ main ✓ │ r4: ⎇ main ✓ │ r5: ⎇ main ✓ +2 more");
+	assert.equal(ctx.statuses[0], "\x1b[38;5;102mgit-status: \x1b[39mr1: ⎇ main ✓ │ r2: ⎇ main ✓ │ r3: ⎇ main ✓ │ r4: ⎇ main ✓ │ r5: ⎇ main ✓ +2 more");
 });
 
 test("refreshMulti: all repos stale triggers a state reset and clears the status", async () => {
@@ -345,7 +346,7 @@ test("refreshMulti: a single stale repo is skipped, others still render", async 
 	});
 	const ctx = fakeCtx();
 	await refreshMulti(pi as never, ctx as never, ["/ws/dead", "/ws/live"]);
-	assert.equal(ctx.statuses[0], "live: ⎇ main ✓");
+	assert.equal(ctx.statuses[0], "\x1b[38;5;102mgit-status: \x1b[39mlive: ⎇ main ✓");
 });
 
 test("refreshMulti: oversized dirty repo shows the f: guard", async () => {
@@ -354,7 +355,7 @@ test("refreshMulti: oversized dirty repo shows the f: guard", async () => {
 	const pi = fakePi({ [STATUS]: (args: string[]) => (args[1] === "/ws/big" ? multiRoute(dirty)() : multiRoute(CLEAN_STATUS)()) });
 	const ctx = fakeCtx();
 	await refreshMulti(pi as never, ctx as never, ["/ws/big", "/ws/small"]);
-	assert.equal(ctx.statuses[0], "big: ⎇ main ●f:501 │ small: ⎇ main ✓");
+	assert.equal(ctx.statuses[0], "\x1b[38;5;102mgit-status: \x1b[39mbig: ⎇ main ●f:501 │ small: ⎇ main ✓");
 });
 
 test("refreshMulti: empty status output renders detached + clean", async () => {
@@ -362,7 +363,7 @@ test("refreshMulti: empty status output renders detached + clean", async () => {
 	const pi = fakePi({ [STATUS]: () => multiRoute("")() });
 	const ctx = fakeCtx();
 	await refreshMulti(pi as never, ctx as never, ["/ws/odd"]);
-	assert.equal(ctx.statuses[0], "odd: ⎇ detached ✓");
+	assert.equal(ctx.statuses[0], "\x1b[38;5;102mgit-status: \x1b[39modd: ⎇ detached ✓");
 });
 
 // --- refresh (dispatch + rediscovery) ----------------------------------------
@@ -407,7 +408,7 @@ test("refresh: exactly one repo takes the rich path, several take the compact pa
 		}) as never,
 		ctx2 as never,
 	);
-	assert.equal(ctx2.statuses[0], "a: ⎇ main ✓ │ b: ⎇ main ✓");
+	assert.equal(ctx2.statuses[0], "\x1b[38;5;102mgit-status: \x1b[39ma: ⎇ main ✓ │ b: ⎇ main ✓");
 });
 
 test("refresh: a tracked repo vanishing triggers full rediscovery in the same tick", async () => {
