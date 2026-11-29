@@ -20,6 +20,10 @@
   buried in untracked output stays at zero diff cost. The /git-status
   report header uses the same split vocabulary (f:2 u:1 l:+17/−4). A
   finer M/A/D/R split stays a deliberate omission (footer glancability).
+- Coverage gate enforced: the unit script now runs Node's threshold flags
+  at 95% lines AND branches (the suite sits at 100% lines / 95.9%
+  branches / 97.6% funcs across 54 tests — the /git-status command, its
+  report builder, and the fallback arms are all covered).
 
 ## [0.2.0] - 2026-11-24
 

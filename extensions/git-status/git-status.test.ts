@@ -504,6 +504,12 @@ test("factory runtime: throttling coalesces bursts, poll ticks refresh, shutdown
 	activate(pi as never);
 	const ctx = fakeCtx();
 	assert.ok(commands["git-status"], "the /git-status command is registered");
+	// invoking the registered handler covers the wiring end-to-end
+	const notified: string[] = [];
+	const cmdCtx = { hasUI: true, ui: { notify: (text: string) => notified.push(text), setWidget: () => {}, setStatus: () => {}, theme: { fg: (_c: string, t: string) => t } } };
+	await commands["git-status"].handler("", cmdCtx);
+	assert.equal(notified.length, 1);
+	assert.ok(notified[0].includes("no git repository found"), "the handler reaches showFileReport (empty workspace path)");
 	process.env.PI_GIT_POLL_MS = "10000";
 	const settle = () => new Promise((r) => setImmediate(r));
 	try {
@@ -659,4 +665,80 @@ test("refreshSingle: all-untracked changes show u: alone, no diffing, no l:", as
 	await refreshSingle(pi as never, ctx as never, "/ws/widget");
 	assert.equal(ctx.statuses[0], "\x1b[38;5;102mgit-status: \x1b[39mwidget: ⎇ main ● u:2");
 	assert.equal(calls.filter((c) => c.includes("diff")).length, 0, "no diffs: untracked files never enter one");
+});
+
+test("fileReport: the >500-file guard line (report side, footer parity)", async () => {
+	_resetState();
+	const dirty = ["## main...origin/main", ...Array.from({ length: 501 }, (_, i) => ` M f${i}`)].join("\n");
+	const calls: string[] = [];
+	const pi = fakePi({ [STATUS]: () => ok(dirty), [ORIGIN]: () => ok("https://x/acme.git\n") }, calls);
+	const report = await fileReport(pi as never, "/ws/repo");
+	assert.ok(report.includes("● f:501 l:>500 — too many changed files to diff (footer guard)"), `guard: ${report}`);
+	assert.equal(calls.filter((c) => c.includes("numstat")).length, 0, "no numstat runs under the guard");
+});
+
+test("fileReport: exactly 1 commit ahead renders the singular form with the upstream name", async () => {
+	_resetState();
+	const pi = fakePi({
+		[STATUS]: () => ok("## main...origin/main [ahead 1]\n"),
+		[NS_AH]: () => ok("2\t0\tcompose.yml\n"),
+		[ORIGIN]: () => ok("https://x/acme.git\n"),
+	});
+	const report = await fileReport(pi as never, "/ws/repo");
+	assert.ok(report.includes("↑ ahead of origin/main by 1 commit (f:1 l:+2/−0):"), `singular: ${report}`);
+});
+
+test("showFileReport: print mode (hasUI false) emits to stdout", async () => {
+	_resetState();
+	const logs: string[] = [];
+	const realLog = console.log;
+	console.log = (line?: unknown) => logs.push(String(line));
+	try {
+		const pi = fakePi({ [TOPLEVEL]: () => fail, [FIND]: () => ok("") });
+		await showFileReport(pi as never, { hasUI: false, ui: {} } as never);
+	} finally {
+		console.log = realLog;
+	}
+	assert.equal(logs.length, 1);
+	assert.ok(logs[0].includes("no git repository found"), `stdout emit: ${logs[0]}`);
+});
+
+// --- branch-completion edges (the fallback arms) --------------------------------
+
+test("parseNumstat: a row with a single tab (garbage) is skipped too", () => {
+	const map = parseNumstat("12\tsrc/only-one-tab");
+	assert.equal(map.size, 0);
+});
+
+test("mergeNumstat: empty inputs merge to empty", () => {
+	assert.equal(mergeNumstat(new Map(), new Map()).size, 0);
+});
+
+test("fileReport: an ahead header without an upstream segment falls back to the generic label", async () => {
+	_resetState();
+	const pi = fakePi({
+		[STATUS]: () => ok("## main [ahead 1]\n"),
+		[NS_AH]: () => ok("2\t0\tcompose.yml\n"),
+		[ORIGIN]: () => ok("https://x/acme.git\n"),
+	});
+	const report = await fileReport(pi as never, "/ws/repo");
+	assert.ok(report.includes("↑ ahead of upstream by 1 commit"), `fallback label: ${report}`);
+});
+
+test("showFileReport: uses the already-discovered repos without re-resolving", async () => {
+	_resetState();
+	const notified: string[] = [];
+	const ctx = { hasUI: true, ui: { notify: (text: string) => notified.push(text), setWidget: () => {}, theme: { fg: (_c: string, t: string) => t } } };
+	const pi = fakePi({
+		[TOPLEVEL]: () => ok("/ws/repo\n"),
+		[FIND]: () => ok(""),
+		[ORIGIN]: () => ok("https://x/acme.git\n"),
+		[STATUS]: () => ok("## main\n"),
+	});
+	// refresh populates the module-level repo list (the same state the footer uses)
+	await refresh(pi as never, ctx as never);
+	const resolveCalls = notified.length;
+	await showFileReport(pi as never, ctx as never);
+	assert.ok(notified.length > resolveCalls, "the report was emitted");
+	assert.ok(notified.at(-1)?.includes("acme · ⎇ main"), `uses cached repos: ${notified.at(-1)}`);
 });
