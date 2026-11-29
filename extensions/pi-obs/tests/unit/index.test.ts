@@ -329,6 +329,51 @@ test("print-mode synthesis without capture: length + hash present, no verbatim t
 	assert.ok(!("pi.content.text" in attrs), "no verbatim text by default (R2)");
 });
 
+test("per-call LLM prompt facts: the model span carries counts + the request tail (opt-in text, R2)", async () => {
+	activate({ PI_OBS_CAPTURE_PROMPTS: "1" });
+	const ctx = mockContext({ sessionId: "sess-0001", sessionFile: "/work/demo/.pi/sessions/sess-0001.jsonl" });
+	await pi.emit("session_start", { reason: "startup" }, ctx);
+	await pi.emit("before_agent_start", { messageType: "user" }, ctx);
+	await pi.emit("turn_start", { turnIndex: 0 }, ctx);
+	await pi.emit("before_provider_request", {
+		payload: { messages: [
+			{ role: "user", content: "how much is 3+2 ?" },
+			{ role: "assistant", content: "3 + 2 = 5" },
+		] },
+	}, ctx);
+	await pi.emit("message_end", { message: { role: "assistant", provider: "openrouter", model: "m", content: "3 + 2 = 5", stopReason: "stop", usage: { input: 1, output: 1, totalTokens: 2 } } }, ctx);
+	await pi.emit("turn_end", { turnIndex: 0 }, ctx);
+	await pi.emit("agent_settled", { aborted: false }, ctx); // print mode: root closes here
+	await pi.emit("session_shutdown", { reason: "quit" }, ctx);
+	const model = spans().find((s) => s.name === "pi.model");
+	assert.ok(model !== undefined);
+	const attrs = Object.fromEntries(model.attributes.map((a) => [a.key, a.value]));
+	assert.equal(attrs["pi.prompt.messages"].intValue, "2");
+	assert.equal(attrs["pi.prompt.characters"].intValue, "26");
+	assert.equal(attrs["pi.prompt.last_role"].stringValue, "assistant");
+	assert.match(String(attrs["pi.prompt.hash"].stringValue), /^[0-9a-f]{12}$/);
+	assert.equal(attrs["pi.prompt.text"].stringValue, "3 + 2 = 5", "the request tail, redacted (no credential-shaped content here)");
+});
+
+test("per-call LLM prompt facts without capture: counts + hash present, no verbatim text (R2)", async () => {
+	activate();
+	const ctx = mockContext({ sessionId: "sess-0001", sessionFile: "/work/demo/.pi/sessions/sess-0001.jsonl" });
+	await pi.emit("session_start", { reason: "startup" }, ctx);
+	await pi.emit("before_agent_start", { messageType: "user" }, ctx);
+	await pi.emit("turn_start", { turnIndex: 0 }, ctx);
+	await pi.emit("before_provider_request", { payload: { messages: [{ role: "user", content: "quiet tail" }] } }, ctx);
+	await pi.emit("turn_end", { turnIndex: 0 }, ctx);
+	await pi.emit("agent_settled", { aborted: false }, ctx);
+	await pi.emit("session_shutdown", { reason: "quit" }, ctx);
+	const model = spans().find((s) => s.name === "pi.model");
+	assert.ok(model !== undefined);
+	const attrs = Object.fromEntries(model.attributes.map((a) => [a.key, a.value]));
+	assert.equal(attrs["pi.prompt.messages"].intValue, "1");
+	assert.equal(attrs["pi.prompt.last_role"].stringValue, "user");
+	assert.match(String(attrs["pi.prompt.hash"].stringValue), /^[0-9a-f]{12}$/);
+	assert.ok(!("pi.prompt.text" in attrs), "no verbatim text by default (R2)");
+});
+
 test("category C: every inert hook's handler returns undefined (observe only)", async () => {
 	activate();
 	const payloads: Record<string, unknown> = {

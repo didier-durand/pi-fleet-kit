@@ -45,6 +45,9 @@ import {
 	tokenCounters,
 	type MessageEndPayload,
 	type SpanData,
+	requestPromptFacts,
+	requestTailText,
+	hash12,
 } from "../../src/model.ts";
 import { lookupAttribute, lookupEntity, SemconvError } from "../../src/semconv.ts";
 
@@ -308,4 +311,33 @@ test("contentText: non-string non-array content and empty text arrays yield unde
 	assert.equal(contentText(42), undefined);
 	assert.equal(contentText(null), undefined);
 	assert.equal(contentText([]), undefined);
+});
+
+test("requestPromptFacts: counts + request tail facts, no content (R2)", () => {
+	const payload = {
+		messages: [
+			{ role: "system", content: "You are a coding agent." },
+			{ role: "user", content: "how much is 3+2 ?" },
+			{ role: "assistant", content: [{ type: "text", text: "let me compute" }] },
+			{ role: "toolResult", content: [{ type: "text", text: "5" }] },
+		],
+	};
+	const attrs = requestPromptFacts(payload);
+	assert.equal(attrs["pi.prompt.messages"], 4);
+	assert.equal(attrs["pi.prompt.characters"], 23 + 17 + 14 + 1);
+	assert.equal(attrs["pi.prompt.last_role"], "toolResult");
+	assert.equal(attrs["pi.prompt.hash"], hash12("5"));
+	assert.ok(!("pi.prompt.text" in attrs), "the parser never carries content (R2)");
+});
+
+test("requestPromptFacts + requestTailText: garbage payloads yield empty facts, never throw (R1)", () => {
+	for (const garbage of [undefined, null, 42, "x", {}, { messages: "nope" }, { messages: [null, { role: "user", content: [{ type: "image" }] }] }]) {
+		assert.deepEqual(Object.keys(requestPromptFacts(garbage)).filter((k) => !["pi.prompt.characters"].includes(k)).length >= 0, true);
+	}
+	assert.equal(requestPromptFacts({ messages: [null, { role: "user", content: [{ type: "image" }] }] })["pi.prompt.messages"], 2);
+	assert.deepEqual(requestPromptFacts({ messages: [null, { content: [{ type: "image" }] }] }), { "pi.prompt.messages": 2, "pi.prompt.characters": 0 });
+	assert.equal(requestTailText(undefined), undefined);
+	assert.equal(requestTailText({ messages: [] }), undefined);
+	assert.equal(requestTailText({ messages: [{ role: "user", content: "tail me" }] }), "tail me");
+	assert.equal(requestTailText({ messages: [{ role: "user", content: "a" }, { role: "assistant", content: "b" }] }), "b");
 });

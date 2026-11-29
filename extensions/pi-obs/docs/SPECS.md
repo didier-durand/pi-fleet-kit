@@ -508,6 +508,11 @@ a documented `pi.*` custom namespace.
   cryptographically adequate RNG; span parent/child relations follow the
   R3 hierarchy. Spans carry OTel `status` (`error` on failed tool
   results, aborted runs, provider errors) and end timestamps.
+- **Per-call LLM prompt facts (R4-registered):** on `pi.model` spans —
+  `pi.prompt.messages`/`characters`/`last_role`/`hash` (always,
+  content-free) and `pi.prompt.text` (opt-in, redacted): the request
+  TAIL is the message that triggered the call; the re-sent history is
+  never duplicated per span.
 - **GenAI semconv (MUST where applicable):** on `pi.model` spans —
   `gen_ai.system` (pi provider name), `gen_ai.operation.name`
   (`generate_content`), `gen_ai.request.model` and

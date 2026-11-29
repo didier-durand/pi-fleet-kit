@@ -52,6 +52,9 @@ import {
 	startTurnSpan,
 	tokenCounters,
 	contentText,
+	hash12,
+	requestPromptFacts,
+	requestTailText,
 	type AttrValue,
 	type MetricData,
 	type SpanData,
@@ -138,7 +141,6 @@ const str = (value: unknown): string | undefined => (typeof value === "string" &
 /** A usable finite number, or undefined. */
 const num = (value: unknown): number | undefined => (typeof value === "number" && Number.isFinite(value) ? value : undefined);
 /** SHA-256 of the text, first 12 hex chars (R2 default in place of text). */
-const hash12 = (text: string): string => createHash("sha256").update(text).digest("hex").slice(0, 12);
 
 /** Resolve telemetry configuration; report (never throw on) invalid values. */
 export function resolveConfig(env: NodeJS.ProcessEnv = process.env): ConfigResult {
@@ -679,12 +681,20 @@ class LiveCapture {
 					return undefined;
 				};
 			case "before_provider_request":
-				return (_event, ctx) => {
+				return (event, ctx) => {
 					if (this.turn === null) return undefined;
 					this.closeModel();
 					this.model = startModelSpan(this.turn, genaiAttributes({ provider: ctx?.model?.provider, model: ctx?.model?.id }));
 					this.#modelStartMs = Date.now();
 					this.#firstDelta = false;
+					// per-call LLM prompt facts (R4-registered): counts + request tail,
+					// always content-free; the verbatim tail is opt-in (R2, redacted)
+					const payload = (event as { payload?: unknown }).payload;
+					for (const [key, value] of Object.entries(requestPromptFacts(payload))) this.model.attributes[key] = value;
+					if (this.capturePrompts) {
+						const tail = requestTailText(payload);
+						if (tail !== undefined) this.model.attributes["pi.prompt.text"] = redact(tail);
+					}
 					if (this.#pendingHeaderNames !== null) {
 						addEvent(this.model, "pi.model.headers", { "pi.header.names": this.#pendingHeaderNames });
 						this.#pendingHeaderNames = null;

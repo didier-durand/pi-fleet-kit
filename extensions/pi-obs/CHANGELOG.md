@@ -11,6 +11,15 @@
   prompts in later runs record again (pi carries only the run's own
   messages in `agent_end`). Semconv `pi.source` gains the `print`
   value.
+- Per-call LLM prompt facts on every `pi.model` span (before_provider_
+  request): `pi.prompt.messages` (message count, re-sent history
+  included), `pi.prompt.characters`, `pi.prompt.last_role` and
+  `pi.prompt.hash` (content hash of the request TAIL — the message
+  that triggered this call — joinable to the `pi.user.input` event
+  hash on the session span). The tail verbatim,
+  `pi.prompt.text`, is opt-in (PI_OBS_CAPTURE_PROMPTS=1, R2
+  redacted). The full conversation history is re-sent by every call
+  and is deliberately NOT duplicated per span.
 - Root span survives killed print-mode runs: the `pi.session` root was
   enqueued only at `session_shutdown`, so a run ended uncleanly
   (timeout, signal, exit race) exported its children but lost the root

@@ -358,11 +358,59 @@ function usableString(value: unknown): string | undefined {
 	return typeof value === "string" && value.length > 0 ? value : undefined;
 }
 
+/** The request TAIL: the last text-bearing message of the outgoing provider
+ * payload — the delta that triggered THIS call (the user prompt on the first
+ * call; a tool result or steer on later ones). The full conversation history
+ * is re-sent by every call and is deliberately NOT duplicated per span. */
+export function requestTailText(payload: unknown): string | undefined {
+	if (typeof payload !== "object" || payload === null) return undefined;
+	const messages = (payload as { messages?: unknown }).messages;
+	if (!Array.isArray(messages)) return undefined;
+	for (let i = messages.length - 1; i >= 0; i--) {
+		const text = contentText((messages[i] as { content?: unknown } | undefined)?.content);
+		if (text !== undefined) return text;
+	}
+	return undefined;
+}
+
+/** Per-call LLM request facts from the outgoing provider payload
+ * (`before_provider_request`) — always-on, NO content (R2): message count,
+ * total text characters, the request tail's role and content hash. The hash
+ * joins to the `pi.user.input` event hash on the session span. The verbatim
+ * tail is opt-in (`capturePrompts`, redacted at the call site). Never throws
+ * (R1: external data is not trusted). */
+export function requestPromptFacts(payload: unknown): Record<string, AttrValue> {
+	const attrs: Record<string, AttrValue> = {};
+	if (typeof payload !== "object" || payload === null) return attrs;
+	const messages = (payload as { messages?: unknown }).messages;
+	if (!Array.isArray(messages)) return attrs;
+	attrs["pi.prompt.messages"] = messages.length;
+	let characters = 0;
+	let tail: { role?: string; text: string } | undefined;
+	for (const m of messages) {
+		const msg = (m ?? {}) as { role?: unknown; content?: unknown };
+		const text = contentText(msg.content);
+		if (text !== undefined) characters += text.length;
+		if (text !== undefined) tail = { role: typeof msg.role === "string" ? msg.role : undefined, text };
+	}
+	attrs["pi.prompt.characters"] = characters;
+	if (tail !== undefined) {
+		if (tail.role !== undefined) attrs["pi.prompt.last_role"] = tail.role;
+		attrs["pi.prompt.hash"] = createHash("sha256").update(tail.text).digest("hex").slice(0, 12);
+	}
+	return attrs;
+}
+
 /**
  * GenAI + custom attributes for a `pi.model` span from a pi
  * `message_end`-shaped payload (R4). Malformed fields are skipped —
  * this function NEVER throws (R1: external data is not trusted).
  */
+/** Stable content hash — SHA-256, first 12 hex chars (R2: identifies content without carrying it). */
+export function hash12(text: string): string {
+	return createHash("sha256").update(text).digest("hex").slice(0, 12);
+}
+
 /** Extract readable text from a pi message content field (string or array of typed blocks). */
 export function contentText(content: unknown): string | undefined {
 	if (typeof content === "string") return content || undefined;

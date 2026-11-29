@@ -340,6 +340,36 @@ export const PI_ATTRIBUTES: readonly AttributeSpec[] = [
 		meaning: "Verbatim prompt/completion text — ONLY under PI_OBS_CAPTURE_PROMPTS=1 (R2 opt-in).",
 	},
 	{
+		name: "pi.prompt.messages",
+		type: "number",
+		hook: "before_provider_request",
+		meaning: "Messages in the outgoing LLM request (the re-sent conversation history included).",
+	},
+	{
+		name: "pi.prompt.characters",
+		type: "number",
+		hook: "before_provider_request",
+		meaning: "Total text characters across the request's messages.",
+	},
+	{
+		name: "pi.prompt.last_role",
+		type: "string",
+		hook: "before_provider_request",
+		meaning: "Role of the request tail: the message that triggered this call (user, toolResult, ...).",
+	},
+	{
+		name: "pi.prompt.hash",
+		type: "string",
+		hook: "before_provider_request",
+		meaning: "Content hash of the request tail (R2 default in place of text) - joins to the pi.user.input event hash on the session span.",
+	},
+	{
+		name: "pi.prompt.text",
+		type: "string",
+		hook: "before_provider_request",
+		meaning: "Request tail verbatim - ONLY under PI_OBS_CAPTURE_PROMPTS=1 (R2 opt-in, redacted).",
+	},
+	{
 		name: "pi.kind",
 		type: "string",
 		hook: "ui_prompt_start",
