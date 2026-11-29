@@ -886,8 +886,9 @@ test("mailbox links are mirrored as the pi.mailbox.session_ids attribute (backen
 	await pi.emit("session_shutdown", { reason: "quit" }, ctx);
 	const root = spans().find((s) => s.name === "pi.session");
 	assert.ok(root !== undefined);
-	assert.ok((root.links ?? []).length === 2, "native links still present");
-	assert.equal(root.links?.[0].traceId, (await import("../../src/model.ts")).deriveTraceId("sess-sender-9"));
+	const links = (root as unknown as { links?: Array<{ traceId: string; attributes: { key: string; value: Record<string, unknown> }[] }> }).links ?? [];
+	assert.ok(links.length === 2, "native links still present");
+	assert.equal(links[0].traceId, (await import("../../src/model.ts")).deriveTraceId("sess-sender-9"));
 	const attrs = Object.fromEntries(root.attributes.map((a) => [a.key, a.value]));
 	assert.equal(attrs["pi.mailbox.session_ids"].stringValue, "sess-sender-9,sess-sender-7", "comma-joined mirror in span order");
 });
