@@ -205,7 +205,7 @@ Matched bytes are replaced by `[REDACTED]`.
 | Variable | Default | Description |
 |---|---|---|
 | `PI_OBS_QUEUE_MAX` | `4096` | Bounded queue size. When full, the oldest records are dropped (drop-oldest backpressure — the agent is never blocked). |
-| `PI_OBS_STATUS_VISIBLE` | `1` | The footer status line is PERMANENT by default — it shows `0 tok · $0` from launch instead of appearing only after the first turn. Set `0` for the dynamic appearance (empty until content; the error report still forces visibility when a fault is detected). |
+| `PI_OBS_STATUS_VISIBLE` | `1` | The footer status line is PERMANENT by default — it shows `0 tok · $0 · spans: N · errors: …` from launch instead of appearing only after the first turn (`spans:` is the live enqueued-span count, only when telemetry is active). Set `0` for the dynamic appearance (empty until content; the error report still forces visibility when a fault is detected). |
 | `PI_OBS_RESOURCE_SERVICE` | `pi-agent` | OTel `service.name` resource attribute. Set per-agent (e.g. `pi-agent-pi-coding-1`) to distinguish agents in the Jaeger UI. |
 
 ## Fleet integration (compose.yml)

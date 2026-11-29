@@ -606,7 +606,7 @@ test("stats retained: footer status with UI, /pi-obs json + all, print-mode stdo
 	const emptyCtx = mockContext({ mode: "tui", hasUI: true, branch: [], sessionId: "s2" });
 	await pi.emit("session_start", { reason: "startup" }, emptyCtx);
 	const cleared = (pi.lastContext as unknown as { uiLog: { widgets: { key: string; lines: string[] | undefined }[] } }).uiLog.widgets;
-	assert.ok(cleared.some((s) => s.key === "pi-obs" && (s.lines ?? []).join("\n") === "[38;5;102mpi-obs: 0 tok · $0 · errors: total: 0 - faulted hooks: 0 - drop events: 0 - exporter faults: 0[0m"), `zero usage shows the permanent placeholder: ${JSON.stringify(cleared)}`);
+	assert.ok(cleared.some((s) => s.key === "pi-obs" && (s.lines ?? []).join("\n") === "[38;5;102mpi-obs: 0 tok · $0 · spans: 1 · errors: total: 0 - faulted hooks: 0 - drop events: 0 - exporter faults: 0[0m"), `zero usage shows the permanent placeholder + the live span count: ${JSON.stringify(cleared)}`);
 
 	// dynamic mode (PI_OBS_STATUS_VISIBLE=0): zero usage clears the footer ("")
 	pi = mockPi({ cwd: "/work/demo", sessionId: "sess-0001", sessionFile: "/work/demo/.pi/sessions/sess-0001.jsonl", sessionDir: dir, model: { provider: "openrouter", id: "nvidia/nemotron-3.5-lightning" } });

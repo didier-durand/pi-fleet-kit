@@ -25,6 +25,11 @@
   Tags panel, attribute filters and backend-native search see the full
   command (`ls -alh /tmp`) without opening the event, the same
   backend-proof pattern as the R13 `pi.mailbox.session_ids` mirror.
+- Footer span counter: the status line now reads `pi-obs: … tok · $… ·
+  spans: N · errors: …` — a live count of enqueued spans (the telemetry
+  pipeline's per-signal counter, refreshed on turn_end and agent_settled),
+  shown only when telemetry is active; absent when no exporter is
+  configured so the inactive footer keeps its exact previous shape.
 
 ## [0.3.0] - 2026-12-01
 

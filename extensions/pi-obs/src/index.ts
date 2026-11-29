@@ -240,7 +240,7 @@ const readSessionEntries = (path: string): EntryLike[] => {
 };
 
 /** Register the footer status line hooks (R7, retained). The command lives in registerPiObsCommand. */
-function registerStatsFeature(pi: ExtensionAPI, status: StatusState): void {
+function registerStatsFeature(pi: ExtensionAPI, status: StatusState, telemetry: TelemetryState | null): void {
 	const render = () => {
 		const ctx = status.ctx;
 		if (ctx === null || ctx.hasUI !== true || ctx.ui?.setWidget === undefined) return;
@@ -248,11 +248,15 @@ function registerStatsFeature(pi: ExtensionAPI, status: StatusState): void {
 		const total = errorTotal(e);
 		// ALWAYS present — zeroed when nothing was detected (the operator asked for the numbers on screen, always)
 		const errorsText = `errors: total: ${total} - faulted hooks: ${e.handler} - drop events: ${e.dropped} - exporter faults: ${e.exporter}`;
+		// live span count (telemetry active only — no pipeline, no spans to count); the
+		// enqueue counter ticks as spans CLOSE (turn_end refreshes, so it tracks live)
+		const spansText = telemetry !== null ? `spans: ${telemetry.signalCounts.span.toLocaleString("en-US")}` : "";
 		// permanent mode (default): "0 tok · $0" from launch; dynamic mode: no usage placeholder
 		const base = status.usageText !== "" ? status.usageText : (status.visible ? "0 tok · $0" : "");
 		// the WHOLE segment renders in the standard pi footer grey (label + usage +
 		// zeroed breakdown); the error report switches to RED live the moment total > 0
-		const value = ANSI_DIM_GREY + "pi-obs: " + (base !== "" ? base + " · " : "") + (total > 0 ? ANSI_RED + errorsText + ANSI_RESET : errorsText) + ANSI_RESET;
+		const middle = [base, spansText].filter((part) => part !== "").join(" · ");
+		const value = ANSI_DIM_GREY + "pi-obs: " + (middle !== "" ? middle + " · " : "") + (total > 0 ? ANSI_RED + errorsText + ANSI_RESET : errorsText) + ANSI_RESET;
 		ctx.ui.setWidget(STATUS_KEY, [value], { placement: "belowEditor" });
 	};
 	const updateStatus = (ctx: CtxLike) => {
@@ -1081,6 +1085,6 @@ export default function piObs(pi: ExtensionAPI): void {
 	const result = resolveConfig();
 	const status: StatusState = { ctx: null, visible: result.config.statusVisible, usageText: "", errors: { exporter: 0, dropped: 0, handler: 0 }, log: [] };
 	const telemetry: TelemetryState | null = result.config.active ? wireTelemetry(pi, result, status) : null; // R6 master rule: inactive until an exporter is configured
-	registerStatsFeature(pi, status); // the footer status hooks (R7, retained)
+	registerStatsFeature(pi, status, telemetry); // the footer status hooks (R7, retained)
 	registerPiObsCommand(pi, telemetry, status); // stats subs byte-identical + status/flush/report
 }
