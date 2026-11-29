@@ -7,7 +7,9 @@
   the receiver session span — `traceId = deriveTraceId(sender
   session_id)` + the `pi.mailbox.session_id` link attribute.
 - The footer status is PERMANENT by default (`PI_OBS_STATUS_VISIBLE=1`):
-  "0 tok · $0" from launch; `0` restores the dynamic appearance. It
+  "pi-obs: 0 tok · $0" from launch; `0` restores the dynamic
+  appearance. The footer value names itself ("pi-obs: …") so the two
+  footer extensions (pi-obs, git-status) are distinguishable. It
   carries a LIVE error report — `errors: total: N - faulted hooks: H -
   drop events: D - exporter faults: E` — updated the moment a fault is
   detected; `/pi-obs status` carries the same breakdown; zero faults

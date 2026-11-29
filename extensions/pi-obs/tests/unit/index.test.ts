@@ -394,7 +394,7 @@ test("stats retained: footer status with UI, /pi-obs json + all, print-mode stdo
 	const emptyCtx = mockContext({ mode: "tui", hasUI: true, branch: [], sessionId: "s2" });
 	await pi.emit("session_start", { reason: "startup" }, emptyCtx);
 	const cleared = (pi.lastContext as unknown as { uiLog: { status: { key: string; value: string }[] } }).uiLog.status;
-	assert.ok(cleared.some((s) => s.key === "pi-obs" && s.value === "0 tok · $0"), `zero usage shows the permanent placeholder: ${JSON.stringify(cleared)}`);
+	assert.ok(cleared.some((s) => s.key === "pi-obs" && s.value === "pi-obs: 0 tok · $0"), `zero usage shows the permanent placeholder: ${JSON.stringify(cleared)}`);
 
 	// dynamic mode (PI_OBS_STATUS_VISIBLE=0): zero usage clears the footer ("")
 	pi = mockPi({ cwd: "/work/demo", sessionId: "sess-0001", sessionFile: "/work/demo/.pi/sessions/sess-0001.jsonl", sessionDir: dir, model: { provider: "openrouter", id: "nvidia/nemotron-3.5-lightning" } });

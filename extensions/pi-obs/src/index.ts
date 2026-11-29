@@ -220,7 +220,9 @@ function registerStatsFeature(pi: ExtensionAPI, status: StatusState): void {
 			: "";
 		// permanent mode (default): "0 tok · $0" from launch; dynamic mode: empty until content
 		const base = status.usageText !== "" ? status.usageText : (status.visible ? "0 tok · $0" : "");
-		ctx.ui.setStatus(STATUS_KEY, base === "" ? errorsText : (errorsText === "" ? base : base + " · " + errorsText));
+		const value = base === "" ? errorsText : (errorsText === "" ? base : base + " · " + errorsText);
+		// the footer value names itself — git-status shares the footer (R7)
+		ctx.ui.setStatus(STATUS_KEY, value === "" ? "" : "pi-obs: " + value);
 	};
 	const updateStatus = (ctx: CtxLike) => {
 		status.ctx = ctx; // faults refresh the footer between hooks — keep the context live

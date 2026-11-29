@@ -27,7 +27,9 @@ in the pi footer.
 
 ## The information it delivers
 
-One footer status line (status entry ID `git-status`), composed of up to
+One footer status line (status entry ID `git-status`; the rendered value is
+prefixed `git-status: ` so it is distinguishable from other footer
+extensions — e.g. `pi-obs: 12.4k tok · $0.09` sits alongside), composed of up to
 six parts, left to right:
 
 | Part | Color | Meaning | When shown |
@@ -85,7 +87,7 @@ What each part tells the operator, decision-wise:
 | Data source | `git status --porcelain=v1 -b` (stable plumbing format, portable), run with `git -C` against the discovered repo root |
 | Repo discovery | at session start: /workspace if it is (or is inside) a repo, plus every nested clone (bounded scan, maxdepth 3, node_modules excluded), retried while none exist — a workspace cloned after launch is picked up within one poll interval. A vanished repo triggers full re-discovery |
 | Single repo | the rich footer below (ahead/behind + line stats) |
-| Multiple repos | one compact segment per repo, `│`-separated: `api: ⎇ main ↑2 ●3 │ web: ⎇ feat/ui ✓` — up to 5 shown, `+N more` beyond; line stats withheld to keep the refresh cheap |
+| Multiple repos | one compact segment per repo, `│`-separated: `git-status: api: ⎇ main ↑2 ●3 │ web: ⎇ feat/ui ✓` — up to 5 shown, `+N more` beyond; line stats withheld to keep the refresh cheap |
 | No repo found | the status entry clears itself entirely — and re-discovery keeps retrying, so the footer appears as soon as a repo shows up |
 | Non-TUI modes | inert in `--print`/JSON mode (`ctx.hasUI` guard) |
 | Sits alongside | Pi's built-in footer info (model, context usage) — it adds an entry, does not replace the footer |

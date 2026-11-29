@@ -246,11 +246,11 @@ agent in any mode.
   `json`, `print`); UI-facing features (footer status, notify) are
   guarded by `ctx.hasUI` as usual.
 - Footer visibility (R7): the footer is PERMANENT by default
-  (`PI_OBS_STATUS_VISIBLE=1` — "0 tok · $0" from launch instead of the
+  (`PI_OBS_STATUS_VISIBLE=1` — "pi-obs: 0 tok · $0" from launch instead of the
   dynamic empty-at-zero appearance; `0` restores dynamic).
 - Footer error report (R7): the footer status line carries a LIVE error
-  report (`… tok · $… · errors: total: N - faulted hooks: H - drop events: D
-  - exporter faults: E`) — handler faults, drop events and exporter faults
+  report (`pi-obs: … tok · $… · errors: total: N - faulted hooks: H - drop
+  events: D - exporter faults: E` — the footer value names itself; git-status does the same) — handler faults, drop events and exporter faults
   increment it the moment they are detected (no waiting for the next hook);
   `/pi-obs status` carries the same breakdown. Zero faults: the footer
   stays clean. `/pi-obs errors` lists the detected error events (a bounded in-session

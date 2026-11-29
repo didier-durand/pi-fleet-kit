@@ -15,6 +15,7 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
 const ID = "git-status";
+const PREFIX = ID + ": "; // the footer value names itself — several extensions share the footer
 const MIN_INTERVAL_MS = 500; // throttle: git runs at most ~2x/second
 const DIFF_FILE_LIMIT = 500; // per-repo dirty-file cap before diffing is skipped
 const LINE_LIMIT = 500;      // changed-lines guard for the +/- display
@@ -172,7 +173,7 @@ export async function refreshSingle(pi: ExtensionAPI, ctx: ExtensionContext, rep
 	else if (dirty > 0) parts.push(theme.fg("warning", addDel ? `● f:${dirty} l:${addDel}` : `● f:${dirty}`));
 	else parts.push(theme.fg("success", "✓clean"));
 
-	ctx.ui.setStatus(ID, parts.join(" "));
+	ctx.ui.setStatus(ID, PREFIX + parts.join(" "));
 }
 
 // Several repos: one compact segment per repo — repo name, branch,

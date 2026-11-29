@@ -66,7 +66,7 @@ mode (output on stdout — scriptable).
 ## Footer status line
 
 ```
-12.4k tok · $0.09
+pi-obs: 12.4k tok · $0.09
 ```
 
 Live, refreshed on `session_start`, `session_tree`, `turn_end`, and
@@ -77,7 +77,7 @@ token count and cost for the current session's active branch.
 updated the moment a fault is detected (no waiting for the next turn):
 
 ```
-12.4k tok · $0.09 · errors: total: 3 - faulted hooks: 1 - drop events: 1 - exporter faults: 1
+pi-obs: 12.4k tok · $0.09 · errors: total: 3 - faulted hooks: 1 - drop events: 1 - exporter faults: 1
 ```
 
 - `faulted hooks` — hooks whose handler threw (one per hook — a faulted
