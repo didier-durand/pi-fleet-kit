@@ -70,86 +70,15 @@ pi-obs: 12.4k tok · $0.09
 ```
 
 Live, refreshed on `session_start`, `session_tree`, `turn_end`, and
-`agent_settled`. TUI only; absent in print/JSON mode. Shows cumulative
+agent_settled. TUI only; absent in print/JSON mode. Shows cumulative
 token count and cost for the current session's active branch.
 
 ### What the numbers mean
 
 | Part | Meaning |
 |---|---|
-| `<n> tok` | Cumulative TOTAL tokens of the active branch: input + output + **cache read + cache write** + reasoning, summed over every turn (from the provider-reported usage). With prompt caching on, cache reads dominate — long cached sessions reach millions of counted tokens quickly. That is context scale, not billable scale. |
-| `# pi-obs — session observability for the pi coding agent
-
-`pi-obs` is a pi extension that turns the agent's own activity into two
-independent observability surfaces:
-
-1. **Live stats** — a footer status line showing token count and cost,
-   refreshed after every turn, plus a live error report (faulted hooks /
-   drop events / exporter faults, updated the moment a fault is
-   detected) and `/pi-obs` commands for detailed reports (current
-   session, all sessions, JSON export).
-2. **OpenTelemetry telemetry** — when an exporter is configured, every
-   pi lifecycle event (session start, turn start/end, tool calls, model
-   calls) becomes standards-compliant OTel spans, metrics, and log
-   records, exported via OTLP/HTTP (e.g. to Jaeger) and/or a rotating
-   local file.
-
-It is observation only: pi-obs never mutates the session, never writes
-to git, never alters agent behavior, and never degrades the interactive
-experience.
-
-## In the fleet
-
-The fleet's `compose.yml` wires pi-obs into every agent and exports to
-a Jaeger v2 container:
-
-| Compose env var | Value | Effect |
-|---|---|---|
-| `PI_OBS_OTLP_ENDPOINT` | `http://otlp-jaeger:4318` | Enables OTLP/HTTP export to the fleet telemetry backend |
-| `PI_OBS_RESOURCE_SERVICE` | `pi-agent-<agent>` | Each agent appears as a separate service in the Jaeger UI |
-| `PI_OBS_CAPTURE_PROMPTS` | `1` | Verbatim prompt/completion text in traces (see [Capture options](#capture-options)) |
-
-`otlp-jaeger` is a NETWORK ALIAS owned by the fleet telemetry
-collector (the first-level backend — it also keeps a permanent raw
-OTLP/JSONL archive and a watchdog that tails it); Jaeger v2 (service
-`jaeger`) sits downstream and receives from the collector via OTLP/gRPC.
-Agents keep the same endpoint byte-identically.
-
-**Start the stack:** `docker compose up -d` (collector + Jaeger + watchdog)
-**Open the UI:** http://localhost:16686
-
-In Jaeger you can browse traces per agent (each is a separate service),
-drill into `pi.session` → `pi.run` → `pi.turn` → `{pi.model, pi.tool}`
-hierarchies, see token counts and costs per turn, and read the verbatim
-prompt/response text (with capture enabled). Cross-agent mailbox
-exchanges are DISTRIBUTED TRACES: an envelope carries the sending
-session id, and the receiver session span carries an OTLP span link
-resolving the sender trace (deterministic from the session id).
-
-## Commands
-
-All commands work in TUI mode (output in the chat) and in print/JSON
-mode (output on stdout — scriptable).
-
-| Command | What it does |
-|---|---|
-| `/pi-obs` | Report of the current session's active branch: message counts, duration, token breakdown (in / out / cache read / reasoning), cost, and per-model totals with turn counts. |
-| `/pi-obs json` | The same stats as raw JSON (for scripts and RPC consumers). |
-| `/pi-obs all` | Aggregate across every session file of this project's session directory: grand totals plus the 15 most recent sessions (when · tokens · cost · file). |
-| `/pi-obs status` | Telemetry health: active exporters, queue depth, counters, last export times, last error — and the live error breakdown (faulted hooks / drop events / exporter faults) when anything was detected. |
-| `/pi-obs flush` | Drain the telemetry queue now (bounded, with a timeout notice when a backend is dead). |
-| `/pi-obs errors` | List the detected error events of this session (bounded in-session log) — each line: category (faulted hooks / drop events / exporter faults) @ time — detail. `--reverse` lists newest first. The durable copy lives in the OTel log records (Jaeger / the archive). |
-| `/pi-obs reset-errors` | Zero the footer error counters (faulted hooks / drop events / exporter faults) and clean the footer; new faults are detected fresh. Faulted hooks stay disabled for the session (R1). |
-| `/pi-obs report <id\|path>` | Post-mortem replay of a finished session → deterministic OTLP/JSON report (stdout, one body per line), options `--otlp`, `--file=<path>`, `--branch=<entry-id>`. |
-| `/pi-obs help` | The in-session usage surface: every subcommand with a one-line description, the telemetry env vars, and a pointer to the standalone `piobs --help`. |
-
-## Footer status line
-
-```
-pi-obs: 12.4k tok · $0.09
-```
-
- | Cumulative cost in USD for the same branch, summed from the provider-reported cost records (pi-obs never invents prices). Cache reads bill at a fraction of input price, so a `12.4M tok` session can cost well under a dollar. |
+| `<n> tok` | Cumulative TOTAL tokens of the active branch: input + output + **cache read + cache write** + reasoning, summed over every turn (provider-reported usage). With prompt caching on, cache reads dominate — long cached sessions reach millions of counted tokens quickly. That is context scale, not billable scale. |
+| `$…` | Cumulative cost in USD for the same branch, summed from the provider-reported cost records (pi-obs never invents prices). Cache reads bill at a fraction of input price, so a `12.4M tok` session can cost well under a dollar. |
 
 Formatting: tokens plain below 1,000, then `12.4k`, then `12.4M`; cost
 `$0` when zero, `<$0.0001` below a hundredth of a cent, 4 decimals below
@@ -158,25 +87,25 @@ $0.01, then 2 decimals.
 Scope: the ACTIVE branch of the current session — after a fork or
 branch switch the numbers follow the current head, not the whole file.
 
-**With detected issues**, the footer carries a live error report,
-updated the moment a fault is detected (no waiting for the next turn):
+### The error report
+
+**The error breakdown is ALWAYS displayed**, zeroed when nothing was
+detected (`errors: total: 0 - faulted hooks: 0 - …`), and updated live
+the moment a fault is detected (no waiting for the next turn):
 
 ```
 pi-obs: 12.4k tok · $0.09 · errors: total: 3 - faulted hooks: 1 - drop events: 1 - exporter faults: 1
 ```
-
-The breakdown is ALWAYS displayed, zeroed when nothing was detected
-(`errors: total: 0 - faulted hooks: 0 - …`) — the numbers are on
-screen whether or not the session had faults.`
 
 - `faulted hooks` — hooks whose handler threw (one per hook — a faulted
   handler is disabled for the rest of the session)
 - `drop events` — telemetry items dropped (queue overflow / closed queue)
 - `exporter faults` — export attempts that exhausted their retries
 
-`/pi-obs status` carries the same breakdown. Zero faults: the footer
-stays plain. The moment at least one error is detected, the report turns
-RED (live, before the next refresh cycle):
+The report turns RED at that instant (raw ANSI; the footer pipeline is
+ANSI-safe). `/pi-obs status` carries the same breakdown;
+`/pi-obs errors` lists the events themselves; `/pi-obs reset-errors`
+zeroes the counters. Zero faults: the numbers stay at zero.
 
 ## How it works
 
