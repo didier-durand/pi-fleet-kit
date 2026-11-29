@@ -1,6 +1,6 @@
 # pi-fleet-kit
 
-> 🏠 **LIVED-IN, NOT A DEMO** — this repository is the fleet I run on my own machine, continuously, every day. It is not a reference example maintained for readers: it is my actual working setup, kept in working order because it is in daily use. As my requirements grow, the repo is updated to always match them — new capabilities land here because the fleet needs them, not to chase trends.
+> 🏠 **LIVED-IN, NOT A DEMO** — this repository is the fleet I run continuously every day on my own machine or servers — on-prem or in the cloud. It is not a reference example maintained for readers: it is my actual working setup, kept in working order because it is in daily use. As my requirements grow, the repo is updated to always match them — new capabilities land here because the fleet needs them, not to chase trends.
 >
 > 🤖 **Note:** every artifact of this repo — code, docs included — is 100% automatically produced by a pair of (Pi Agent, GLM 5.3 Flash) running in the `pi-fleet-kit` container of the fleet itself. The repository is its own dogfood: the agent you get by running this solution wrote the solution.
 
