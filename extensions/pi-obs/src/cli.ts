@@ -169,7 +169,8 @@ export interface CliIo {
 	stderr(line: string): void;
 }
 
-const defaultIo: CliIo = {
+/** The process-stream IO (exported for unit coverage; tests inject their own CliIo). */
+export const defaultIo: CliIo = {
 	stdout: (line) => process.stdout.write(`${line}\n`),
 	stderr: (line) => process.stderr.write(`${line}\n`),
 };

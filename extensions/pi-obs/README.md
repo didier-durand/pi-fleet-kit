@@ -294,9 +294,10 @@ measure against overwriting pi's own data).
 
 ## Testing
 
-- **Unit level**: `npm test` (coverage gate — every module ≥ 90% lines
-  AND branches, enforced by Node's threshold flags over `tests/unit/**`).
-  114 tests, hermetic and model-free. In this repo, the
+- **Unit level**: `npm test` (coverage gate — 95% lines AND branches
+  across all files, enforced by Node's threshold flags over
+  `tests/unit/**`; per-module the suite sits at ~99%+).
+  Hermetic and model-free. In this repo, the
   `pi-obs-unit-tests` workflow runs the same suite under c8 on every push
   and reports per-file coverage in the job summary.
 - **Typecheck**: `npm run typecheck` (`tsc --noEmit`, strict).

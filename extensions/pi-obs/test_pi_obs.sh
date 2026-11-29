@@ -94,11 +94,11 @@ printf '  node=%s pi=%s model-key=%s otelcol=%s weaver=%s\n\n' \
 printf 'unit level (node module suites + coverage gate)\n'
 if [ "$NODE_OK" = true ]; then
   if node --test --experimental-test-coverage \
-        --test-coverage-lines=90 --test-coverage-branches=90 \
+        --test-coverage-lines=95 --test-coverage-branches=95 \
         tests/unit/*.test.ts tests/unit/exporters/*.test.ts > "$WORK/unit.log" 2>&1; then
     TESTS=$(grep -m1 '^ℹ tests ' "$WORK/unit.log" | awk '{print $3}')
     PASSN=$(grep -m1 '^ℹ pass ' "$WORK/unit.log" | awk '{print $3}')
-    pass "U1 module suites: $PASSN/$TESTS tests, coverage gate >= 90% enforced by the runner"
+    pass "U1 module suites: $PASSN/$TESTS tests, coverage gate >= 95% enforced by the runner"
   else
     fail "U1 module suites + coverage gate (see $WORK/unit.log; kept on failure)"
     cp "$WORK/unit.log" "$PI_OBS_DIR/unit-failure.log" 2>/dev/null || true

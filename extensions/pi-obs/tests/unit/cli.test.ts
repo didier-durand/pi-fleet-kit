@@ -18,7 +18,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
 import { startReceiver, type OtlpReceiver } from "../otlp_receiver.ts";
-import { CliUsageError, HELP, parseArgs, runCli, type CliIo } from "../../src/cli.ts";
+import { CliUsageError, defaultIo, HELP, parseArgs, runCli, type CliIo } from "../../src/cli.ts";
 
 const FIXTURES = join(import.meta.dirname, "..", "fixtures", "sessions");
 const dirs: string[] = [];
@@ -35,6 +35,31 @@ const io = (): { out: string[]; err: string[]; io: CliIo } => {
 };
 
 const cleanEnv = (): Record<string, string | undefined> => ({ PI_HOME: "/nonexistent-pi-home", HOME: "/nonexistent-home" });
+
+test("defaultIo: the process-stream IO writes lines to stdout/stderr (unit-covered without spawning)", () => {
+	const writes: { stream: "out" | "err"; text: string }[] = [];
+	const realOut = process.stdout.write.bind(process.stdout);
+	const realErr = process.stderr.write.bind(process.stderr);
+	(process.stdout as unknown as { write: (chunk: string) => boolean }).write = (chunk: string) => {
+		writes.push({ stream: "out", text: chunk });
+		return true;
+	};
+	(process.stderr as unknown as { write: (chunk: string) => boolean }).write = (chunk: string) => {
+		writes.push({ stream: "err", text: chunk });
+		return true;
+	};
+	try {
+		defaultIo.stdout("to-stdout");
+		defaultIo.stderr("to-stderr");
+	} finally {
+		process.stdout.write = realOut;
+		process.stderr.write = realErr;
+	}
+	assert.deepEqual(writes, [
+		{ stream: "out", text: "to-stdout\n" },
+		{ stream: "err", text: "to-stderr\n" },
+	]);
+});
 
 test("grammar: commands, flags, and positionals parse", () => {
 	assert.deepEqual(parseArgs([]), { command: "help" });
