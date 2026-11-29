@@ -248,6 +248,11 @@ agent in any mode.
 - Footer visibility (R7): the footer is PERMANENT by default
   (`PI_OBS_STATUS_VISIBLE=1` — "pi-obs: 0 tok · $0" from launch instead of the
   dynamic empty-at-zero appearance; `0` restores dynamic).
+- Footer semantics (R7): the usage figure is the ACTIVE branch total of
+  input + output + cache read + cache write + reasoning tokens
+  (provider-reported; with prompt caching the cache counters dominate —
+  a "12.4M tok" footer is context scale, not billable scale), and the
+  cost is the sum of provider-reported cost records (never computed).
 - Footer error report (R7): the footer status line carries a LIVE error
   report (`pi-obs: … tok · $… · errors: total: N - faulted hooks: H - drop
   events: D - exporter faults: E` — the footer value names itself; git-status does the same) — handler faults, drop events and exporter faults
