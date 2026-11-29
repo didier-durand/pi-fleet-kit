@@ -237,10 +237,12 @@ test("print-mode prompt synthesis: a piped run records pi.user.input with pi.sou
 	await pi.emit("turn_start", { turnIndex: 0 }, ctx);
 	await pi.emit("message_end", { message: { role: "assistant", provider: "openrouter", model: "m", content: "3 + 2 = 5", stopReason: "stop", usage: { input: 1, output: 1, totalTokens: 2 } } }, ctx);
 	await pi.emit("turn_end", { turnIndex: 0 }, ctx);
-	await pi.emit("agent_settled", { aborted: false }, ctx);
 	await pi.emit("agent_end", { messages: [{ role: "user", content: "how much is 3+2 ?" }, { role: "assistant", content: "3 + 2 = 5" }] }, ctx);
-	await pi.emit("session_shutdown", { reason: "quit" }, ctx);
-	const session = spans().find((s) => s.name === "pi.session");
+	await pi.emit("agent_settled", { aborted: false }, ctx); // print mode: the root span closes HERE, not at shutdown
+	await pi.emit("session_shutdown", { reason: "quit" }, ctx); // session already closed: must NOT double-export
+	const sessions = spans().filter((s) => s.name === "pi.session");
+	assert.equal(sessions.length, 1, "the root span exports exactly once (early close, shutdown skips)");
+	const session = sessions[0];
 	assert.ok(session !== undefined);
 	const inputs = session.events.filter((e) => e.name === "pi.user.input");
 	assert.equal(inputs.length, 1, "exactly the user message; the assistant message is never recorded");
@@ -261,7 +263,9 @@ test("print-mode synthesis dedupes against the input hook and re-records a repea
 	await pi.emit("before_agent_start", { messageType: "user" }, ctx);
 	await pi.emit("agent_end", { messages: [{ role: "user", content: "run the checks" }] }, ctx); // real order: end THEN settled
 	await pi.emit("agent_settled", { aborted: false }, ctx);
-	// run 2: the SAME text, print-mode (no input event) -> must record again (run-scoped dedup)
+	// run 2: a FRESH session (real print mode: one run per process) with the SAME
+	// text, print-mode (no input event) -> must record again (run-scoped dedup)
+	await pi.emit("session_start", { reason: "startup" }, ctx);
 	await pi.emit("before_agent_start", { messageType: "user" }, ctx);
 	await pi.emit("agent_end", { messages: [{ role: "user", content: "run the checks" }] }, ctx);
 	await pi.emit("agent_settled", { aborted: false }, ctx);
@@ -271,13 +275,39 @@ test("print-mode synthesis dedupes against the input hook and re-records a repea
 	await pi.emit("agent_end", { messages: [{ role: "user", content: "first steer" }, { role: "user", content: "second steer" }] }, ctx);
 	await pi.emit("agent_settled", { aborted: false }, ctx);
 	await pi.emit("session_shutdown", { reason: "quit" }, ctx);
-	const session = spans().find((s) => s.name === "pi.session");
-	assert.ok(session !== undefined);
-	const inputs = session.events.filter((e) => e.name === "pi.user.input");
-	const sources = inputs.map((e) => Object.fromEntries(e.attributes.map((a) => [a.key, a.value]))["pi.source"].stringValue);
-	assert.equal(inputs.length, 4, "interactive run1 + print run2 + two steers - no duplicates");
-	assert.equal(sources.filter((s) => s === "print").length, 1, "only run 2 is synthesized");
-	assert.equal(sources.filter((s) => s === "interactive").length, 3);
+	const sessions = spans().filter((s) => s.name === "pi.session");
+	assert.equal(sessions.length, 2, "two sessions, each with its own root span");
+	const sources = sessions.map((sess) => {
+		const inputs = sess.events.filter((e) => e.name === "pi.user.input");
+		assert.equal(inputs.length, 1, "each session records exactly one prompt event");
+		return Object.fromEntries(inputs[0].attributes.map((a) => [a.key, a.value]))["pi.source"].stringValue;
+	});
+	sources.sort();
+	assert.deepEqual(sources, ["interactive", "print"], "run 1 interactive, run 2 synthesized (fresh session, same text)");
+});
+
+test("killed print-mode run: the root span exports at agent_settled, without any session_shutdown", async () => {
+	// the bug this closes: the root span was enqueued only at session_shutdown —
+	// a run killed before a clean exit (timeout, signal) exported its children
+	// but lost the root, leaving orphaned pi.run spans in Jaeger. Print mode
+	// closes the root at settle, so it rides an earlier, successful drain.
+	activate({ PI_OBS_CAPTURE_PROMPTS: "1" });
+	const ctx = mockContext({ sessionId: "sess-0001", sessionFile: "/work/demo/.pi/sessions/sess-0001.jsonl" });
+	await pi.emit("session_start", { reason: "startup" }, ctx);
+	await pi.emit("before_agent_start", { messageType: "user" }, ctx);
+	await pi.emit("turn_start", { turnIndex: 0 }, ctx);
+	await pi.emit("before_provider_request", { payload: {} }, ctx);
+	await pi.emit("message_end", { message: { role: "assistant", provider: "openrouter", model: "m", content: "3 + 2 = 5", stopReason: "stop", usage: { input: 1, output: 1, totalTokens: 2 } } }, ctx);
+	await pi.emit("turn_end", { turnIndex: 0 }, ctx);
+	await pi.emit("agent_end", { messages: [{ role: "user", content: "how much is 3+2 ?" }] }, ctx);
+	await pi.emit("agent_settled", { aborted: false }, ctx);
+	// NO session_shutdown — the process is "killed" here. Force a drain the way
+	// an operator would (/pi-obs flush) and assert the ROOT is already out:
+	await pi.runCommand("pi-obs", "flush");
+	const sessions = spans().filter((s) => s.name === "pi.session");
+	assert.equal(sessions.length, 1, "the root span exported without any shutdown event");
+	assert.ok(sessions[0].events.some((e) => e.name === "pi.user.input"), "the prompt rode along");
+	assert.ok(spans().some((s) => s.name === "pi.model"), "children exported as before");
 });
 
 test("print-mode synthesis without capture: length + hash present, no verbatim text (R2)", async () => {
@@ -285,8 +315,8 @@ test("print-mode synthesis without capture: length + hash present, no verbatim t
 	const ctx = mockContext({ sessionId: "sess-0001", sessionFile: "/work/demo/.pi/sessions/sess-0001.jsonl" });
 	await pi.emit("session_start", { reason: "startup" }, ctx);
 	await pi.emit("before_agent_start", { messageType: "user" }, ctx);
-	await pi.emit("agent_settled", { aborted: false }, ctx);
 	await pi.emit("agent_end", { messages: [{ role: "user", content: "quiet prompt" }] }, ctx);
+	await pi.emit("agent_settled", { aborted: false }, ctx);
 	await pi.emit("session_shutdown", { reason: "quit" }, ctx);
 	const session = spans().find((s) => s.name === "pi.session");
 	assert.ok(session !== undefined);

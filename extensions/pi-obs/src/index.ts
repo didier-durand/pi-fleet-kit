@@ -640,11 +640,23 @@ class LiveCapture {
 					return undefined;
 				};
 			case "agent_settled":
-				return (event) => {
+				return (event, ctx) => {
 					if ((event as { aborted?: unknown }).aborted === true && this.run !== null) {
 						addEvent(this.run, "pi.run.aborted", { "pi.aborted": true });
 					}
 					this.closeRun();
+					// Print mode (piped kicks): the session IS the run — close and export
+					// the root span NOW so it rides an already-drained batch. A root span
+					// left to session_shutdown is the one span lost when a run is killed
+					// before a clean exit (timeout, signal) or when the final flush races
+					// process exit. Interactive/RPC sessions keep the whole-session root
+					// (closed at shutdown). session_shutdown skips: session is null.
+					if (this.session !== null && ctx.mode === "print" && ctx.hasUI !== true) {
+						this.session.links = mailboxLinks(ctx);
+						endSpan(this.session);
+						this.enqueue({ kind: "span", span: this.session });
+						this.session = null;
+					}
 					this.#inputHashes.clear(); // the input-dedup set is run-scoped; agent_end synthesis already ran
 					return undefined;
 				};

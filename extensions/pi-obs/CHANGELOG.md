@@ -11,6 +11,14 @@
   prompts in later runs record again (pi carries only the run's own
   messages in `agent_end`). Semconv `pi.source` gains the `print`
   value.
+- Root span survives killed print-mode runs: the `pi.session` root was
+  enqueued only at `session_shutdown`, so a run ended uncleanly
+  (timeout, signal, exit race) exported its children but lost the root
+  — orphaned `pi.run` spans in Jaeger. In print mode (`ctx.mode` with
+  no UI) the root now closes and exports at `agent_settled` (the
+  session IS the run there), riding an already-drained batch; R13
+  mailbox links attach there too. Interactive/RPC sessions keep the
+  whole-session root closed at shutdown.
 ## [0.2.0] - 2026-11-27
 
 - Distributed traces across agents (R13): live session traces derive
