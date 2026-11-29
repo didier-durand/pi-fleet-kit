@@ -133,10 +133,11 @@ test("span hierarchy names: the five R3 spans exist as span-kind rows", () => {
 	for (const spec of EVENT_NAMES) assert.equal(spec.kind, "event");
 });
 
-test("R3's 17 span events are registered with their producing hooks", () => {
+test("R3's 18 span events are registered with their producing hooks", () => {
 	const events = new Map(EVENT_NAMES.map((e) => [e.name, e.hook]));
 	const expected: Record<string, string> = {
 		"pi.session.renamed": "session_info_changed",
+		"pi.session.rotated": "agent_settled",
 		"pi.session.switch": "session_before_switch",
 		"pi.session.fork": "session_before_fork",
 		"pi.session.compact": "session_before_compact",

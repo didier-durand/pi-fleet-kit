@@ -41,7 +41,11 @@ Agents keep the same endpoint byte-identically.
 In Jaeger you can browse traces per agent (each is a separate service),
 drill into `pi.session` → `pi.run` → `pi.turn` → `{pi.model, pi.tool}`
 hierarchies, see token counts and costs per turn, and read the verbatim
-prompt/response text (with capture enabled). Cross-agent mailbox
+prompt/response text (with capture enabled). The `pi.session` root is
+re-minted after every settled run (same derived trace id, marked with a
+`pi.session.rotated` event), so a live session's trace is fully parented
+within seconds — no root-less orphan spans while you watch. Cross-agent
+mailbox
 exchanges are DISTRIBUTED TRACES: an envelope carries the sending
 session id, and the receiver session span carries an OTLP span link
 resolving the sender trace (deterministic from the session id).

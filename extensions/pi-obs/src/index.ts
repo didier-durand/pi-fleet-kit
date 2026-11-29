@@ -663,17 +663,24 @@ class LiveCapture {
 						addEvent(this.run, "pi.run.aborted", { "pi.aborted": true });
 					}
 					this.closeRun();
-					// Print mode (piped kicks): the session IS the run — close and export
-					// the root span NOW so it rides an already-drained batch. A root span
-					// left to session_shutdown is the one span lost when a run is killed
-					// before a clean exit (timeout, signal) or when the final flush races
-					// process exit. Interactive/RPC sessions keep the whole-session root
-					// (closed at shutdown). session_shutdown skips: session is null.
-					if (this.session !== null && ctx.mode === "print" && ctx.hasUI !== true) {
-						mirrorMailboxLinks(this.session, mailboxLinks(ctx));
-						endSpan(this.session);
-						this.enqueue({ kind: "span", span: this.session });
-						this.session = null;
+					// Per-run root rotation: after EVERY settled run the session root is
+					// exported and a fresh one minted (same session id → same derived trace
+					// id), so the backend holds a completed root within the collector's
+					// batch window — never only at session_shutdown. A run killed before a
+					// clean exit can no longer orphan its session's spans, and interactive
+					// traces are fully parented while the session is still open. Print mode
+					// (piped kicks) keeps closing WITHOUT re-minting: the session IS the
+					// run there, session_shutdown follows immediately, and a fresh root
+					// would be a guaranteed-empty span (0.3.0 behavior preserved).
+					if (this.session !== null) {
+						if (ctx.mode === "print" && ctx.hasUI !== true) {
+							mirrorMailboxLinks(this.session, mailboxLinks(ctx));
+							endSpan(this.session);
+							this.enqueue({ kind: "span", span: this.session });
+							this.session = null;
+						} else {
+							this.rotateSessionRoot(ctx);
+						}
 					}
 					this.#inputHashes.clear(); // the input-dedup set is run-scoped; agent_end synthesis already ran
 					return undefined;
@@ -886,14 +893,23 @@ class LiveCapture {
 		return undefined;
 	}
 
+	#sessionReason = "unknown"; // the original session_start reason, carried onto every rotated root
+
 	private onSessionStart(event: unknown, ctx: CtxLike): undefined {
 		if (this.session !== null) {
 			endSpan(this.session); // stale (defensive): close and flush before minting a new trace
 			this.enqueue({ kind: "span", span: this.session });
 			this.session = null;
 		}
+		this.#sessionReason = str((event as { reason?: unknown }).reason) ?? "unknown";
+		this.mintSessionRoot(ctx);
+		return undefined;
+	}
+
+	/** Mint a fresh session root from live ctx (same session id → same DERIVED trace id). */
+	private mintSessionRoot(ctx: CtxLike): undefined {
 		const sessionId = str(ctx.sessionManager?.getSessionId?.());
-		const attrs: Record<string, AttrValue> = { "pi.session.reason": str((event as { reason?: unknown }).reason) ?? "unknown", "pi.cwd": ctx.cwd ?? "" };
+		const attrs: Record<string, AttrValue> = { "pi.session.reason": this.#sessionReason, "pi.cwd": ctx.cwd ?? "" };
 		if (sessionId !== undefined) attrs["pi.session.id"] = sessionId;
 		const sessionFile = ctx.sessionManager?.getSessionFile?.();
 		if (sessionFile !== undefined && sessionFile !== null) attrs["pi.session.file"] = sessionFile;
@@ -902,6 +918,18 @@ class LiveCapture {
 		// resolve the trace, which is what makes cross-agent distributed
 		// tracing possible without a shared registry
 		this.session = startSessionSpan(attrs, { traceId: sessionId !== undefined ? deriveTraceId(sessionId) : undefined });
+		return undefined;
+	}
+
+	/** Export the current root and mint a fresh one (per-run root rotation): the backend
+	 * holds a completed root for every settled run instead of waiting for session_shutdown. */
+	private rotateSessionRoot(ctx: CtxLike): undefined {
+		if (this.session === null) return undefined;
+		mirrorMailboxLinks(this.session, mailboxLinks(ctx));
+		endSpan(this.session);
+		this.enqueue({ kind: "span", span: this.session });
+		this.mintSessionRoot(ctx);
+		addEvent(this.session, "pi.session.rotated");
 		return undefined;
 	}
 

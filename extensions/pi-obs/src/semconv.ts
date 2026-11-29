@@ -449,7 +449,8 @@ export const SPAN_NAMES: readonly EntityNameSpec[] = [
 		name: "pi.session",
 		kind: "span",
 		hook: "session_start",
-		meaning: "Root span of a session's single trace; opened at session_start, closed at session_shutdown.",
+		meaning:
+			"Root span of a session's trace; opened at session_start, re-minted after every settled run (see pi.session.rotated), closed at session_shutdown.",
 	},
 	{
 		name: "pi.run",
@@ -490,6 +491,7 @@ export const EVENT_NAMES: readonly EntityNameSpec[] = [
 	{ name: "pi.ui.prompt", kind: "event", hook: "ui_prompt_start", meaning: "UI prompt — kind, duration." },
 	{ name: "pi.model.headers", kind: "event", hook: "before_provider_headers", meaning: "Provider request header NAMES only (R2)." },
 	{ name: "pi.model.response_status", kind: "event", hook: "after_provider_response", meaning: "Provider response status." },
+	{ name: "pi.session.rotated", kind: "event", hook: "agent_settled", meaning: "Fresh root minted on the same derived trace after a settled run (per-run root rotation) — the prior root was exported with its events; the next run's spans parent here." },
 	{ name: "pi.session.model_change", kind: "event", hook: "model_select", meaning: "Model change — provider, model id (parity with session model_change entries)." },
 	{ name: "pi.session.thinking_level_change", kind: "event", hook: "thinking_level_select", meaning: "Thinking-level change (parity with session entries)." },
 	{ name: "pi.model.cache_warming", kind: "event", hook: "cache_warming_decision", meaning: "Cache-warming decision observed." },

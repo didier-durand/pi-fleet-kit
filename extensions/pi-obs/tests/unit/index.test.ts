@@ -310,6 +310,64 @@ test("killed print-mode run: the root span exports at agent_settled, without any
 	assert.ok(spans().some((s) => s.name === "pi.model"), "children exported as before");
 });
 
+test("interactive root rotation: every settled run exports its root; the next run parents to a fresh root on the SAME trace", async () => {
+	// per-run root rotation: the backend holds a completed pi.session root for
+	// every settled run (within the collector's batch window) instead of only
+	// at session_shutdown — a killed run can no longer orphan its session's
+	// spans, and a live trace is fully parented while the session is open.
+	activate();
+	const ctx = mockContext({ mode: "tui", hasUI: true, sessionId: "sess-0001", sessionFile: "/work/demo/.pi/sessions/sess-0001.jsonl" });
+	await pi.emit("session_start", { reason: "startup" }, ctx);
+	// run 1
+	await pi.emit("input", { text: "first prompt", source: "interactive" }, ctx);
+	await pi.emit("before_agent_start", { messageType: "user" }, ctx);
+	await pi.emit("turn_start", { turnIndex: 0 }, ctx);
+	await pi.emit("turn_end", { turnIndex: 0 }, ctx);
+	await pi.emit("agent_settled", { aborted: false }, ctx);
+	// run 2 — the session CONTINUES (no shutdown in between)
+	await pi.emit("input", { text: "second prompt", source: "interactive" }, ctx);
+	await pi.emit("before_agent_start", { messageType: "user" }, ctx);
+	await pi.emit("agent_settled", { aborted: false }, ctx);
+	await pi.emit("session_shutdown", { reason: "quit" }, ctx);
+
+	const roots = spans().filter((s) => s.name === "pi.session");
+	assert.equal(roots.length, 3, "two settled runs rotate two roots; the tail root exports at shutdown");
+	const [first, second, tail] = roots;
+	const attrsOf = (s: (typeof roots)[number]) => Object.fromEntries(s.attributes.map((a) => [a.key, a.value]));
+	// every root carries the session identity on the SAME derived trace
+	for (const root of roots) {
+		assert.equal(attrsOf(root)["pi.session.id"].stringValue, "sess-0001");
+		assert.equal(root.parentSpanId, undefined, "each rotated root is a root");
+		assert.equal(root.traceId, first.traceId, "rotation stays on the session's derived trace");
+	}
+	// run 1's events ride the first root; each fresh root marks its rotation point
+	assert.ok(first.events.some((e) => e.name === "pi.user.input"));
+	assert.equal(first.events.some((e) => e.name === "pi.session.rotated"), false, "the original root was minted, not rotated");
+	assert.ok(second.events.some((e) => e.name === "pi.session.rotated"));
+	assert.ok(tail.events.some((e) => e.name === "pi.session.rotated"));
+	// run 2's run span hooks to the SECOND root (the fresh one)
+	const runs = spans().filter((s) => s.name === "pi.run");
+	assert.equal(runs.length, 2);
+	assert.equal(runs[0].parentSpanId, first.spanId);
+	assert.equal(runs[1].parentSpanId, second.spanId, "the continued run hooks to the fresh root");
+	assert.equal(runs[1].traceId, first.traceId);
+});
+
+test("interactive root rotation: root-level events between runs land on the fresh root, not nowhere", async () => {
+	activate();
+	const ctx = mockContext({ mode: "tui", hasUI: true, sessionId: "sess-0001", sessionFile: "/work/demo/.pi/sessions/sess-0001.jsonl" });
+	await pi.emit("session_start", { reason: "startup" }, ctx);
+	await pi.emit("before_agent_start", { messageType: "user" }, ctx);
+	await pi.emit("agent_settled", { aborted: false }, ctx); // rotate
+	await pi.emit("user_bash", { command: "ls -la" }, ctx); // between runs: must land on the fresh root
+	await pi.emit("session_shutdown", { reason: "quit" }, ctx);
+	const roots = spans().filter((s) => s.name === "pi.session");
+	assert.equal(roots.length, 2);
+	assert.equal(roots[0].events.some((e) => e.name === "pi.session.rotated"), false, "roots[0] is the original root (minted, not rotated)");
+	assert.ok(roots[1].events.some((e) => e.name === "pi.session.rotated"), "roots[1] is the fresh root minted at settle");
+	assert.ok(roots[1].events.some((e) => e.name === "pi.user.bash"), "the fresh root captured the between-runs event");
+});
+
 test("print-mode synthesis without capture: length + hash present, no verbatim text (R2)", async () => {
 	activate();
 	const ctx = mockContext({ sessionId: "sess-0001", sessionFile: "/work/demo/.pi/sessions/sess-0001.jsonl" });

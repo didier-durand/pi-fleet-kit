@@ -338,10 +338,15 @@ subscribed (with a reason). Nothing is silently ignored.
     only — list below.
   - **D — not subscribed** (3 hooks): reasons stated per hook.
 - `session_start` mints the trace (W3C trace ID) and opens the root
-  `pi.session` span; `session_shutdown` closes it and flushes. `/tree`
-  navigation, compaction, forks, switches, renames, and model/thinking
-  level changes are span events on the root span, keeping one trace per
-  session lifetime.
+  `pi.session` span; after EVERY settled run the root is closed, exported,
+  and a fresh one minted on the same derived trace (`pi.session.rotated`
+  event — per-run root rotation, so the backend holds a completed root
+  within the collector's batch window, never only at shutdown);
+  `session_shutdown` closes the last root and flushes. Print mode closes
+  the root at `agent_settled` without re-minting (the session IS the run).
+  `/tree` navigation, compaction, forks, switches, renames, and
+  model/thinking level changes are span events on the root span, keeping
+  one trace per session lifetime.
 - Streaming deltas MUST NOT become individual spans or events; they
   feed category-B metrics (counters, time-to-first-token).
 
@@ -351,7 +356,8 @@ subscribed (with a reason). Nothing is silently ignored.
 |---|---|
 | `session_start` | start of root span `pi.session` (attrs: `pi.session.id`, `pi.session.file`, `pi.session.reason`, `pi.cwd`) — the trace id is DERIVED from the session id (`deriveTraceId(sessionId)`, R3b parity), so any component holding a session id can resolve the trace |
 | mailbox deliveries | a `mailbox` session entry (appended by the prompt-trigger extension on delivery) becomes a span LINK on the receiver's `pi.session` span: `traceId = deriveTraceId(sender session_id)` + the `pi.mailbox.session_id` link attribute — distributed traces across agents |
-| `session_shutdown` | end of root span; flush |
+| `agent_settled` | per-run root rotation (interactive/RPC): close + export the current root, mint a fresh one (same derived trace id, `pi.session.rotated` event); print mode closes WITHOUT re-minting |
+| `session_shutdown` | end of the (last) root span; flush |
 | `session_info_changed` | span event `pi.session.renamed` |
 | `session_before_switch` / `session_before_fork` | span event `pi.session.switch` / `pi.session.fork` (with cancellation outcome) |
 | `session_before_compact` / `session_compact` / `session_compact_failed` | span event `pi.session.compact` (reason, outcome, tokens before) |

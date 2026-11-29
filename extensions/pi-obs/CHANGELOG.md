@@ -1,3 +1,19 @@
+## [0.4.0] - 2026-12-02
+
+- Per-run root rotation (interactive/RPC): the `pi.session` root used to
+  export only at `session_shutdown`, so a running session's trace lived in
+  Jaeger as orphaned `pi.run`/`pi.turn`/`pi.model` spans with no root and
+  no `pi.session.id` anywhere — and a run killed before a clean exit lost
+  the root forever. After EVERY settled run the root is now closed,
+  exported (riding the collector's ~2s batch window) and a fresh root is
+  minted with the same session attributes and the SAME derived trace id —
+  the next run's spans parent to a root the backend already holds, while
+  the session is still open. The fresh root records a `pi.session.rotated`
+  event (semconv add-only) marking the rotation point; `pi.session.reason`
+  keeps the original session_start reason on every root. Print mode keeps
+  the 0.3.0 close-without-re-minting behavior (the session IS the run
+  there; a fresh root would be guaranteed-empty).
+
 ## [0.3.0] - 2026-12-01
 
 - Print-mode prompt capture: pi only fires the `input` hook for

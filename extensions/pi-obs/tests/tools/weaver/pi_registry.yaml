@@ -77,10 +77,22 @@ attributes:
     type: string
     stability: development
     brief: "Command line observed (user bash or tool invocation)."
+  - key: pi.tool.input
+    type: string
+    stability: development
+    brief: "Tool input JSON — ONLY under PI_OBS_CAPTURE_TOOL_IO=1 (R2 opt-in, redacted before the queue)."
   - key: pi.tool.result
     type: string
     stability: development
     brief: "Tool result body — ONLY under PI_OBS_CAPTURE_TOOL_IO=1 (R2 opt-in)."
+  - key: pi.mailbox.session_id
+    type: string
+    stability: development
+    brief: "The sender pi session id of a mailbox delivery — link attribute on the receiver's session span, tying the two traces together (distributed tracing, R13)."
+  - key: pi.mailbox.session_ids
+    type: string
+    stability: development
+    brief: "Comma-joined sender pi session ids of the mailbox deliveries - attribute MIRROR of the span links (backend-proof correlation: some backends drop link-bearing spans)."
   - key: pi.tool.is_error
     type: boolean
     stability: development
@@ -108,7 +120,7 @@ attributes:
   - key: pi.source
     type: string
     stability: development
-    brief: "Where the input came from: interactive | rpc | extension."
+    brief: "Where the input came from: interactive | rpc | extension | print (synthesized from the run's messages when pi's input hook does not fire — piped/print-mode prompts)."
   - key: pi.streaming
     type: boolean
     stability: development
@@ -125,6 +137,26 @@ attributes:
     type: string
     stability: development
     brief: "Verbatim prompt/completion text — ONLY under PI_OBS_CAPTURE_PROMPTS=1 (R2 opt-in)."
+  - key: pi.prompt.messages
+    type: double
+    stability: development
+    brief: "Messages in the outgoing LLM request (the re-sent conversation history included)."
+  - key: pi.prompt.characters
+    type: double
+    stability: development
+    brief: "Total text characters across the request's messages."
+  - key: pi.prompt.last_role
+    type: string
+    stability: development
+    brief: "Role of the request tail: the message that triggered this call (user, toolResult, ...)."
+  - key: pi.prompt.hash
+    type: string
+    stability: development
+    brief: "Content hash of the request tail (R2 default in place of text) - joins to the pi.user.input event hash on the session span."
+  - key: pi.prompt.text
+    type: string
+    stability: development
+    brief: "Request tail verbatim - ONLY under PI_OBS_CAPTURE_PROMPTS=1 (R2 opt-in, redacted)."
   - key: pi.kind
     type: string
     stability: development
@@ -248,7 +280,7 @@ spans:
       note: "The constant `pi.session`."
     kind: internal
     stability: development
-    brief: "Root span of a session's single trace; opened at session_start, closed at session_shutdown."
+    brief: "Root span of a session's trace; opened at session_start, re-minted after every settled run (see pi.session.rotated), closed at session_shutdown."
     attributes:
       - ref: pi.session.id
         requirement_level: recommended
@@ -402,6 +434,9 @@ events:
     attributes:
       - ref: pi.status
         requirement_level: recommended
+  - name: pi.session.rotated
+    stability: development
+    brief: "Fresh root minted on the same derived trace after a settled run (per-run root rotation) — the prior root was exported with its events; the next run's spans parent here."
   - name: pi.session.model_change
     stability: development
     brief: "Model change — provider, model id (parity with session model_change entries)."
