@@ -196,6 +196,9 @@ const errorTotal = (errors: StatusState["errors"]): number => errors.exporter + 
  *  supports it), and stays close to pi theme error (okhsl(20 72% 67%)). */
 const ANSI_RED = "[38;2;255;59;48m";
 const ANSI_RESET = "[0m";
+/** The label grey — byte-for-byte what theme.fg("dim", …) emits (256-color
+ *  102; identical for the dark and light themes). */
+const ANSI_DIM_LABEL = "[38;5;102mpi-obs: [39m";
 
 /** Emit command output: notify with UI, plain stdout without (print/JSON modes). */
 const emit = (ctx: CtxLike, text: string) => {
@@ -232,8 +235,8 @@ function registerStatsFeature(pi: ExtensionAPI, status: StatusState): void {
 		// permanent mode (default): "0 tok · $0" from launch; dynamic mode: empty until content
 		const base = status.usageText !== "" ? status.usageText : (status.visible ? "0 tok · $0" : "");
 		const value = base === "" ? errorsText : (errorsText === "" ? base : base + " · " + errorsText);
-		// the footer value names itself — git-status shares the footer (R7)
-		ctx.ui.setStatus(STATUS_KEY, value === "" ? "" : "pi-obs: " + value);
+		// the footer value names itself — git-status shares the footer (R7); the label renders in the standard pi footer grey
+		ctx.ui.setStatus(STATUS_KEY, value === "" ? "" : ANSI_DIM_LABEL + value);
 	};
 	const updateStatus = (ctx: CtxLike) => {
 		status.ctx = ctx; // faults refresh the footer between hooks — keep the context live

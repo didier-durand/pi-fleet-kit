@@ -195,7 +195,7 @@ test("refreshSingle renders the rich footer (name, branch, ahead/behind, dirty l
 	assert.equal(ctx.statuses.length, 1);
 	assert.equal(
 		ctx.statuses[0],
-		"git-status: widget: ⎇ main ↑ c:2 f:2 l:+41/−12 ↓ c:1 ● f:2 l:+11/−4",
+		"\x1b[38;5;102mgit-status: \x1b[39mwidget: ⎇ main ↑ c:2 f:2 l:+41/−12 ↓ c:1 ● f:2 l:+11/−4",
 	);
 });
 
@@ -204,7 +204,7 @@ test("refreshSingle shows a clean repo as ✓clean with no counts", async () => 
 	const pi = fakePi(singleRoutes({ status: CLEAN_STATUS }));
 	const ctx = fakeCtx();
 	await refreshSingle(pi as never, ctx as never, "/ws/widget");
-	assert.equal(ctx.statuses[0], "git-status: widget: ⎇ main ✓clean");
+	assert.equal(ctx.statuses[0], "\x1b[38;5;102mgit-status: \x1b[39mwidget: ⎇ main ✓clean");
 });
 
 test("refreshSingle hides the ↑ segment for behind-only divergence", async () => {
@@ -212,19 +212,19 @@ test("refreshSingle hides the ↑ segment for behind-only divergence", async () 
 	const pi = fakePi(singleRoutes({ status: "## main...origin/main [behind 5]\n" }));
 	const ctx = fakeCtx();
 	await refreshSingle(pi as never, ctx as never, "/ws/widget");
-	assert.equal(ctx.statuses[0], "git-status: widget: ⎇ main ↓ c:5 ✓clean");
+	assert.equal(ctx.statuses[0], "\x1b[38;5;102mgit-status: \x1b[39mwidget: ⎇ main ↓ c:5 ✓clean");
 });
 
 test("refreshSingle: detached head and no-commits-yet render sanely", async () => {
 	_resetState();
 	const ctx = fakeCtx();
 	await refreshSingle(fakePi(singleRoutes({ status: "## HEAD (no branch)\n" })) as never, ctx as never, "/ws/widget");
-	assert.equal(ctx.statuses[0], "git-status: widget: ⎇ HEAD (no branch) ✓clean");
+	assert.equal(ctx.statuses[0], "\x1b[38;5;102mgit-status: \x1b[39mwidget: ⎇ HEAD (no branch) ✓clean");
 
 	_resetState();
 	const ctx2 = fakeCtx();
 	await refreshSingle(fakePi(singleRoutes({ status: "## No commits yet on main\n" })) as never, ctx2 as never, "/ws/widget");
-	assert.equal(ctx2.statuses[0], "git-status: widget: ⎇ main ✓clean");
+	assert.equal(ctx2.statuses[0], "\x1b[38;5;102mgit-status: \x1b[39mwidget: ⎇ main ✓clean");
 });
 
 test("refreshSingle: line counts beyond the guard render as >500", async () => {
@@ -261,7 +261,7 @@ test("refreshSingle: no upstream configured — no ahead/behind, no ahead diff",
 	const pi = fakePi(singleRoutes({ status: "## main\n M a.txt\n" }), calls);
 	const ctx = fakeCtx();
 	await refreshSingle(pi as never, ctx as never, "/ws/widget");
-	assert.equal(ctx.statuses[0], "git-status: widget: ⎇ main ● f:1 l:+11/−4");
+	assert.equal(ctx.statuses[0], "\x1b[38;5;102mgit-status: \x1b[39mwidget: ⎇ main ● f:1 l:+11/−4");
 	assert.equal(calls.filter((c) => c.includes("@{u}")).length, 0);
 });
 
@@ -277,7 +277,7 @@ test("refreshSingle: diff output unparseable — dirty file still shown without 
 	const pi = fakePi(singleRoutes({ wt: "", ix: "" }));
 	const ctx = fakeCtx();
 	await refreshSingle(pi as never, ctx as never, "/ws/widget");
-	assert.equal(ctx.statuses[0], "git-status: widget: ⎇ main ↑ c:2 f:2 l:+41/−12 ↓ c:1 ● f:2");
+	assert.equal(ctx.statuses[0], "\x1b[38;5;102mgit-status: \x1b[39mwidget: ⎇ main ↑ c:2 f:2 l:+41/−12 ↓ c:1 ● f:2");
 });
 
 test("refreshSingle: empty status output renders detached + clean", async () => {
@@ -285,7 +285,7 @@ test("refreshSingle: empty status output renders detached + clean", async () => 
 	const pi = fakePi(singleRoutes({ status: "" })); // git succeeded, no output
 	const ctx = fakeCtx();
 	await refreshSingle(pi as never, ctx as never, "/ws/widget");
-	assert.equal(ctx.statuses[0], "git-status: widget: ⎇ detached ✓clean");
+	assert.equal(ctx.statuses[0], "\x1b[38;5;102mgit-status: \x1b[39mwidget: ⎇ detached ✓clean");
 });
 
 test("refreshSingle: ahead commits but unparseable ahead diff — count without line stats", async () => {
@@ -293,7 +293,7 @@ test("refreshSingle: ahead commits but unparseable ahead diff — count without 
 	const pi = fakePi(singleRoutes({ status: "## main...origin/main [ahead 2]\n", ahead: "" }));
 	const ctx = fakeCtx();
 	await refreshSingle(pi as never, ctx as never, "/ws/widget");
-	assert.equal(ctx.statuses[0], "git-status: widget: ⎇ main ↑ c:2 ✓clean");
+	assert.equal(ctx.statuses[0], "\x1b[38;5;102mgit-status: \x1b[39mwidget: ⎇ main ↑ c:2 ✓clean");
 });
 
 test("refreshSingle: ahead diff beyond the line guard renders >500", async () => {
@@ -301,7 +301,7 @@ test("refreshSingle: ahead diff beyond the line guard renders >500", async () =>
 	const pi = fakePi(singleRoutes({ status: "## main...origin/main [ahead 3]\n", ahead: " 2 files changed, 900 insertions(+)" }));
 	const ctx = fakeCtx();
 	await refreshSingle(pi as never, ctx as never, "/ws/widget");
-	assert.equal(ctx.statuses[0], "git-status: widget: ⎇ main ↑ c:3 f:2 l:>500L ✓clean");
+	assert.equal(ctx.statuses[0], "\x1b[38;5;102mgit-status: \x1b[39mwidget: ⎇ main ↑ c:3 f:2 l:>500L ✓clean");
 });
 
 // --- refreshMulti ------------------------------------------------------------
@@ -395,7 +395,7 @@ test("refresh: exactly one repo takes the rich path, several take the compact pa
 		}) as never,
 		ctx as never,
 	);
-	assert.equal(ctx.statuses[0], "git-status: widget: ⎇ main ✓clean");
+	assert.equal(ctx.statuses[0], "\x1b[38;5;102mgit-status: \x1b[39mwidget: ⎇ main ✓clean");
 
 	_resetState();
 	const ctx2 = fakeCtx();
@@ -422,7 +422,7 @@ test("refresh: a tracked repo vanishing triggers full rediscovery in the same ti
 	});
 	const ctx = fakeCtx();
 	await refresh(pi as never, ctx as never); // seeds repos = ["/workspace"]
-	assert.match(ctx.statuses[0] as string, /^git-status: widget:/);
+	assert.match(ctx.statuses[0] as string, /^\x1b\[38;5;102mgit-status: \x1b\[39mwidget:/);
 
 	alive.on = false; // repo disappears...
 	await refresh(pi as never, ctx as never); // ...rediscovery finds nothing
@@ -430,7 +430,7 @@ test("refresh: a tracked repo vanishing triggers full rediscovery in the same ti
 
 	alive.on = true; // ...and reappears (replacement clone)
 	await refresh(pi as never, ctx as never);
-	assert.match(ctx.statuses[2] as string, /^git-status: widget:/);
+	assert.match(ctx.statuses[2] as string, /^\x1b\[38;5;102mgit-status: \x1b\[39mwidget:/);
 });
 
 // --- extension factory (event wiring) ----------------------------------------

@@ -15,7 +15,9 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
 const ID = "git-status";
-const PREFIX = ID + ": "; // the footer value names itself — several extensions share the footer
+// the label renders in the STANDARD pi footer grey: exactly what theme.fg("dim", …)
+// emits (256-color 102; identical for the dark and light themes)
+const PREFIX = "\x1b[38;5;102m" + ID + ": " + "\x1b[39m"; // label dim, content untouched
 const MIN_INTERVAL_MS = 500; // throttle: git runs at most ~2x/second
 const DIFF_FILE_LIMIT = 500; // per-repo dirty-file cap before diffing is skipped
 const LINE_LIMIT = 500;      // changed-lines guard for the +/- display
