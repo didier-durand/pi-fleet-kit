@@ -11,6 +11,15 @@
   parity, stated on the line); binary/unmatched rows show +?/−?; 200-row
   listing cap with "… +N more"; the >500-file guard is respected (no
   diffing). Output via notify (TUI/RPC) or stdout (print/JSON).
+- Footer f:/u: split: `f:` now measures TRACKED changes only — the same
+  surface `l:` diffs — and untracked files get their own `u:<n>` count
+  (appended to the dirty segment only when present; an all-untracked dirty
+  state renders as `● u:<n>` alone, no meaningless l:). Untracked noise
+  (build output, scratch) no longer inflates the edit signal, never
+  triggers diffing and never counts toward the >500-file guard — a repo
+  buried in untracked output stays at zero diff cost. The /git-status
+  report header uses the same split vocabulary (f:2 u:1 l:+17/−4). A
+  finer M/A/D/R split stays a deliberate omission (footer glancability).
 
 ## [0.2.0] - 2026-11-24
 
