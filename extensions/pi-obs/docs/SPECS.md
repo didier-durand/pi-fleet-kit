@@ -252,8 +252,9 @@ agent in any mode.
   report (`pi-obs: … tok · $… · errors: total: N - faulted hooks: H - drop
   events: D - exporter faults: E` — the footer value names itself; git-status does the same) — handler faults, drop events and exporter faults
   increment it the moment they are detected (no waiting for the next hook);
-  `/pi-obs status` carries the same breakdown. Zero faults: the footer
-  stays clean. `/pi-obs errors` lists the detected error events (a bounded in-session
+  `/pi-obs status` carries the same breakdown. Zero faults: the breakdown
+  stays on the footer, zeroed (`errors: total: 0 - …`). `/pi-obs errors`
+  lists the detected error events (a bounded in-session
   ring; each line: category in the status-line vocabulary @ time —
   detail; `--reverse` lists newest first with the chronological index
   preserved; the durable copy lives in the OTel log records). `/pi-obs reset-errors`

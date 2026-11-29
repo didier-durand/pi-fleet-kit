@@ -80,6 +80,10 @@ updated the moment a fault is detected (no waiting for the next turn):
 pi-obs: 12.4k tok · $0.09 · errors: total: 3 - faulted hooks: 1 - drop events: 1 - exporter faults: 1
 ```
 
+The breakdown is ALWAYS displayed, zeroed when nothing was detected
+(`errors: total: 0 - faulted hooks: 0 - …`) — the numbers are on
+screen whether or not the session had faults.`
+
 - `faulted hooks` — hooks whose handler threw (one per hook — a faulted
   handler is disabled for the rest of the session)
 - `drop events` — telemetry items dropped (queue overflow / closed queue)

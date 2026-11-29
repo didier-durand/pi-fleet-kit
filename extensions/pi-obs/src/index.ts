@@ -215,9 +215,8 @@ function registerStatsFeature(pi: ExtensionAPI, status: StatusState): void {
 		if (ctx === null || ctx.hasUI !== true || ctx.ui?.setStatus === undefined) return;
 		const e = status.errors;
 		const total = errorTotal(e);
-		const errorsText = total > 0
-			? `errors: total: ${total} - faulted hooks: ${e.handler} - drop events: ${e.dropped} - exporter faults: ${e.exporter}`
-			: "";
+		// ALWAYS present — zeroed when nothing was detected (the operator asked for the numbers on screen, always)
+		const errorsText = `errors: total: ${total} - faulted hooks: ${e.handler} - drop events: ${e.dropped} - exporter faults: ${e.exporter}`;
 		// permanent mode (default): "0 tok · $0" from launch; dynamic mode: empty until content
 		const base = status.usageText !== "" ? status.usageText : (status.visible ? "0 tok · $0" : "");
 		const value = base === "" ? errorsText : (errorsText === "" ? base : base + " · " + errorsText);
@@ -428,7 +427,7 @@ function statusView(ctx: CtxLike, telemetry: TelemetryState | null, status: Stat
 	lines.push(`  signals: ${fmt(total)} total — spans ${fmt(sc.span)} · metrics ${fmt(sc.metric)} · logs ${fmt(sc.log)}`);
 	const e = status.errors;
 	const errors = errorTotal(e);
-	if (errors > 0) lines.push(`  errors: total: ${fmt(errors)} - faulted hooks: ${fmt(e.handler)} - drop events: ${fmt(e.dropped)} - exporter faults: ${fmt(e.exporter)}`);
+	lines.push(`  errors: total: ${fmt(errors)} - faulted hooks: ${fmt(e.handler)} - drop events: ${fmt(e.dropped)} - exporter faults: ${fmt(e.exporter)}`);
 	emit(ctx, lines.join("\n"));
 }
 

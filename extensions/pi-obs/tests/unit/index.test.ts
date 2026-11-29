@@ -394,14 +394,16 @@ test("stats retained: footer status with UI, /pi-obs json + all, print-mode stdo
 	const emptyCtx = mockContext({ mode: "tui", hasUI: true, branch: [], sessionId: "s2" });
 	await pi.emit("session_start", { reason: "startup" }, emptyCtx);
 	const cleared = (pi.lastContext as unknown as { uiLog: { status: { key: string; value: string }[] } }).uiLog.status;
-	assert.ok(cleared.some((s) => s.key === "pi-obs" && s.value === "pi-obs: 0 tok · $0"), `zero usage shows the permanent placeholder: ${JSON.stringify(cleared)}`);
+	assert.ok(cleared.some((s) => s.key === "pi-obs" && s.value === "pi-obs: 0 tok · $0 · errors: total: 0 - faulted hooks: 0 - drop events: 0 - exporter faults: 0"), `zero usage shows the permanent placeholder: ${JSON.stringify(cleared)}`);
 
 	// dynamic mode (PI_OBS_STATUS_VISIBLE=0): zero usage clears the footer ("")
 	pi = mockPi({ cwd: "/work/demo", sessionId: "sess-0001", sessionFile: "/work/demo/.pi/sessions/sess-0001.jsonl", sessionDir: dir, model: { provider: "openrouter", id: "nvidia/nemotron-3.5-lightning" } });
 	activate({ PI_OBS_STATUS_VISIBLE: "0" });
 	await pi.emit("session_start", { reason: "startup" }, emptyCtx);
 	const dynamic = (pi.lastContext as unknown as { uiLog: { status: { key: string; value: string }[] } }).uiLog.status;
-	assert.ok(dynamic.some((s) => s.key === "pi-obs" && s.value === ""), `dynamic mode clears the footer at zero usage: ${JSON.stringify(dynamic)}`);
+	const dynamicValue = dynamic.at(-1)?.value ?? "";
+	assert.ok(!dynamicValue.includes("0 tok"), `dynamic mode drops the usage placeholder at zero usage: ${dynamicValue}`);
+	assert.ok(dynamicValue.includes("errors: total: 0"), `the always-on breakdown remains in dynamic mode: ${dynamicValue}`);
 
 	// /pi-obs json in print mode → stdout
 	await pi.runCommand("pi-obs", "json");
@@ -764,7 +766,7 @@ test("the footer status shows the ⚠ counter when faults were detected (and sta
 	await pi.emit("session_start", { reason: "startup" }, cleanCtx);
 	const cleanEntries = statusValues(cleanCtx);
 	assert.ok(cleanEntries.length > 0, "the status line was set");
-	assert.ok(!cleanEntries.some((v) => v.includes("errors: total:")), `clean: ${JSON.stringify(cleanEntries)}`);
+	assert.ok(cleanEntries.at(-1)?.includes("errors: total: 0"), `the clean footer still carries the zeroed breakdown: ${cleanEntries.at(-1)}`);
 
 	// handler fault: the counter appears on the footer, live — a clean
 	// session_start first stores the context, the poisoned one then faults
@@ -795,7 +797,7 @@ test("/pi-obs reset-errors zeroes the counters, cleans the footer, and re-arms d
 	await pi.runCommand("pi-obs", "reset-errors");
 	console.log = () => {};
 	assert.ok(out.some((l) => l.includes("error counters reset to zero")), `reset output: ${out.join(" | ")}`);
-	assert.ok(!(statusValues(ctx).at(-1) ?? "").includes("errors: total:"), `current footer clean after reset: ${statusValues(ctx).at(-1)}`);
+	assert.ok((statusValues(ctx).at(-1) ?? "").includes("errors: total: 0 - faulted hooks: 0 - drop events: 0 - exporter faults: 0"), `current footer zeroed after reset: ${statusValues(ctx).at(-1)}`);
 
 	// re-armed: a SECOND burst detects drop events fresh (counter counts again)
 	await pi.emit("message_end", { message: { role: "assistant", provider: "openrouter", model: "m", content: "y", usage: { input: 2, output: 2, cacheRead: 2, cacheWrite: 2, reasoning: 2, totalTokens: 10 }, stopReason: "stop" } }, ctx);
