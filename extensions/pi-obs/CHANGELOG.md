@@ -20,6 +20,14 @@
   `pi.prompt.text`, is opt-in (PI_OBS_CAPTURE_PROMPTS=1, R2
   redacted). The full conversation history is re-sent by every call
   and is deliberately NOT duplicated per span.
+- R13 links mirrored as a span attribute: Jaeger's OTLP leg was
+  observed DROPPING link-bearing session spans entirely (orphaned
+  children, 9 runs / 0 roots in a trace whose root existed in the
+  archive). `pi.mailbox.session_ids` (comma-joined sender session
+  ids) now mirrors the links on the session span — attributes are
+  never rejected, so the cross-agent correlation survives in every
+  backend; native links remain for backends that support them and in
+  the archive.
 - Root span survives killed print-mode runs: the `pi.session` root was
   enqueued only at `session_shutdown`, so a run ended uncleanly
   (timeout, signal, exit race) exported its children but lost the root

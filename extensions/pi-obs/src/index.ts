@@ -92,6 +92,22 @@ const onAny = (pi: ExtensionAPI, hook: string, handler: (event: unknown, ctx: Ct
  * id resolves deterministically from the sender session id (R3b). Deduped:
  * several deliveries from one sender share one link.
  */
+/** Mirror the R13 mailbox links as a plain span attribute (backend-proof
+ * correlation): some backends mishandle foreign-trace span links — Jaeger's
+ * OTLP leg was observed dropping link-bearing session spans ENTIRELY, orphaning
+ * every child. Attributes are never rejected, so `pi.mailbox.session_ids`
+ * (comma-joined sender session ids) keeps the cross-agent correlation readable
+ * in every backend; the native links remain on the span for the ones that
+ * support them (the archive always does). */
+function mirrorMailboxLinks(session: SpanData, links: SpanLink[] | undefined): void {
+	session.links = links;
+	if (!links || links.length === 0) return;
+	const ids = links
+		.map((l) => l.attributes?.["pi.mailbox.session_id"])
+		.filter((v): v is string => typeof v === "string");
+	if (ids.length > 0) session.attributes["pi.mailbox.session_ids"] = ids.join(",");
+}
+
 function mailboxLinks(ctx: CtxLike | undefined): SpanLink[] | undefined {
 	try {
 		// pi stores custom entries as { type: "custom", customType, data }
@@ -565,7 +581,7 @@ class LiveCapture {
 					if (this.session !== null) {
 						// distributed traces (R13): mailbox deliveries recorded by the
 						// prompt-trigger extension become links to the senders' traces
-						this.session.links = mailboxLinks(ctx);
+						mirrorMailboxLinks(this.session, mailboxLinks(ctx));
 						endSpan(this.session);
 						this.enqueue({ kind: "span", span: this.session });
 						this.session = null;
@@ -654,7 +670,7 @@ class LiveCapture {
 					// process exit. Interactive/RPC sessions keep the whole-session root
 					// (closed at shutdown). session_shutdown skips: session is null.
 					if (this.session !== null && ctx.mode === "print" && ctx.hasUI !== true) {
-						this.session.links = mailboxLinks(ctx);
+						mirrorMailboxLinks(this.session, mailboxLinks(ctx));
 						endSpan(this.session);
 						this.enqueue({ kind: "span", span: this.session });
 						this.session = null;

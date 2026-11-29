@@ -274,6 +274,12 @@ export const PI_ATTRIBUTES: readonly AttributeSpec[] = [
 		meaning: "The sender pi session id of a mailbox delivery — link attribute on the receiver's session span, tying the two traces together (distributed tracing, R13).",
 	},
 	{
+		name: "pi.mailbox.session_ids",
+		type: "string",
+		hook: "mailbox",
+		meaning: "Comma-joined sender pi session ids of the mailbox deliveries - attribute MIRROR of the span links (backend-proof correlation: some backends drop link-bearing spans).",
+	},
+	{
 		name: "pi.tool.is_error",
 		type: "boolean",
 		hook: "tool_result",

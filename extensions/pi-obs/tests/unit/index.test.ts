@@ -877,6 +877,21 @@ test("mailbox deliveries become span links to the senders' traces (R13 distribut
 	}
 });
 
+test("mailbox links are mirrored as the pi.mailbox.session_ids attribute (backend-proof correlation)", async () => {
+	activate();
+	const mb = (id: string, sessionId: string) => ({ type: "custom", customType: "mailbox", data: { id, from: "pi-a", session_id: sessionId } });
+	const branch = [mb("m1", "sess-sender-9"), mb("m2", "sess-sender-7")];
+	const ctx = mockContext({ sessionId: "sess-mine", sessionFile: "/x.jsonl", branch });
+	await pi.emit("session_start", { reason: "startup" }, ctx);
+	await pi.emit("session_shutdown", { reason: "quit" }, ctx);
+	const root = spans().find((s) => s.name === "pi.session");
+	assert.ok(root !== undefined);
+	assert.ok((root.links ?? []).length === 2, "native links still present");
+	assert.equal(root.links?.[0].traceId, (await import("../../src/model.ts")).deriveTraceId("sess-sender-9"));
+	const attrs = Object.fromEntries(root.attributes.map((a) => [a.key, a.value]));
+	assert.equal(attrs["pi.mailbox.session_ids"].stringValue, "sess-sender-9,sess-sender-7", "comma-joined mirror in span order");
+});
+
 test("a session without mailbox deliveries carries no links (no noise)", async () => {
 	activate();
 	const ctx = mockContext({ sessionId: "sess-plain", sessionFile: "/x.jsonl" });
