@@ -468,7 +468,7 @@ test("stats depth: rich branch drives computeStats/reportSession/format paths", 
 	const uiCtx = mockContext({ mode: "tui", hasUI: true, branch: rich, sessionId: "s" });
 	await pi.emit("session_start", { reason: "startup" }, uiCtx);
 	const uiLog = (pi.lastContext as unknown as { uiLog: { status: { key: string; value: string }[] } }).uiLog;
-	const footer = uiLog.widgets.find((st) => st.key === "pi-obs")?.lines?.join("\n") ?? "";
+	const footer = (uiLog.widgets as Array<{ key: string; lines?: string[] }>).find((st) => st.key === "pi-obs")?.lines?.join("\n") ?? "";
 	assert.match(footer, /M tok/, `K/M formatting: "${footer}"`);
 	assert.match(footer, /\$/);
 
