@@ -33,10 +33,28 @@
 #   docker compose -f $PI_FLEET_KIT_HOME/pi-fleet-kit/compose.yml run --rm pi-research
 #   docker compose -f $PI_FLEET_KIT_HOME/pi-fleet-kit/compose.yml run --rm pi-personal
 #
-# Teardown (also deletes volumes / ALL agent state):
+# Teardown (deletes volumes / ALL agent state AND the permanent OTLP
+# archive + watchdog state — never run it casually):
 #   docker compose -f $PI_FLEET_KIT_HOME/pi-fleet-kit/compose.yml down -v
 
 name: pi-agents
+
+# x-otlp-depends: the telemetry coupling for every agent. By declaring it
+# once (and aliasing it in each agent's depends_on below), ANY agent run —
+# `compose run --rm <agent>` or `compose up <agent>` — pulls the whole
+# observability backend up first: the first-level collector (owner of the
+# `otlp-jaeger` network alias the agents export to), the Jaeger UI and the
+# archive watchdog. Without it, agents started alone ran against a dead
+# endpoint (every span export faulted). service_started (not healthy): the
+# collector boots in ~1s, agents take 2.5s+ to start, and the OTLP exporter
+# retries transient races — presence, not readiness, is the protection here.
+x-otlp-depends: &otlp-depends
+  otlp-collector:
+    condition: service_started
+  jaeger:
+    condition: service_started
+  otel-watchdog:
+    condition: service_started
 
 services:
   # pi-fleet-kit: configuration-management agent. Identical image and credential
@@ -77,6 +95,10 @@ services:
       - PI_OBS_ENABLED=0
       # Default model (adjust the model ID to taste), and --continue to resume
       # the most recent session automatically (fresh start: /new inside pi):
+    # Telemetry coupling (see x-otlp-depends): any agent run brings the
+    # collector, Jaeger and the archive watchdog up first.
+    depends_on: *otlp-depends
+
     command:
       ["--model", "openrouter/z-ai/glm-5.3-flash", "--continue",
        "--extension", "/repo-extensions/pi-obs/index.ts",
@@ -126,6 +148,10 @@ services:
       - PI_OBS_CAPTURE_TOOL_IO=1
     # Default model (adjust the model ID to taste), and --continue to resume
     # the most recent session automatically (fresh start: /new inside pi):
+    # Telemetry coupling (see x-otlp-depends): any agent run brings the
+    # collector, Jaeger and the archive watchdog up first.
+    depends_on: *otlp-depends
+
     command:
       ["--model", "openrouter/z-ai/glm-5.3-flash", "--continue",
        "--extension", "/repo-extensions/pi-obs/index.ts",
@@ -171,6 +197,10 @@ services:
       - PI_OBS_CAPTURE_TOOL_IO=1
     # Default model (adjust the model ID to taste), and --continue to resume
     # the most recent session automatically (fresh start: /new inside pi):
+    # Telemetry coupling (see x-otlp-depends): any agent run brings the
+    # collector, Jaeger and the archive watchdog up first.
+    depends_on: *otlp-depends
+
     command:
       ["--model", "openrouter/z-ai/glm-5.3-flash", "--continue",
        "--extension", "/repo-extensions/pi-obs/index.ts",
@@ -219,6 +249,10 @@ services:
       - PI_OBS_CAPTURE_TOOL_IO=1
     # Default model (adjust the model ID to taste), and --continue to resume
     # the most recent session automatically (fresh start: /new inside pi):
+    # Telemetry coupling (see x-otlp-depends): any agent run brings the
+    # collector, Jaeger and the archive watchdog up first.
+    depends_on: *otlp-depends
+
     command:
       ["--model", "openrouter/z-ai/glm-5.3-flash", "--continue",
        "--extension", "/repo-extensions/pi-obs/index.ts",
@@ -263,6 +297,10 @@ services:
       - PI_OBS_CAPTURE_TOOL_IO=1
     # Default model (adjust the model ID to taste), and --continue to resume
     # the most recent session automatically (fresh start: /new inside pi):
+    # Telemetry coupling (see x-otlp-depends): any agent run brings the
+    # collector, Jaeger and the archive watchdog up first.
+    depends_on: *otlp-depends
+
     command:
       ["--model", "openrouter/z-ai/glm-5.3-flash", "--continue",
        "--extension", "/repo-extensions/pi-obs/index.ts",
@@ -306,6 +344,10 @@ services:
       - PI_OBS_CAPTURE_TOOL_IO=1
     # Default model (adjust the model ID to taste), and --continue to resume
     # the most recent session automatically (fresh start: /new inside pi):
+    # Telemetry coupling (see x-otlp-depends): any agent run brings the
+    # collector, Jaeger and the archive watchdog up first.
+    depends_on: *otlp-depends
+
     command:
       ["--model", "openrouter/z-ai/glm-5.3-flash", "--continue",
        "--extension", "/repo-extensions/pi-obs/index.ts",
@@ -354,6 +396,10 @@ services:
       - PI_OBS_CAPTURE_TOOL_IO=1
     # Default model (adjust the model ID to taste), and --continue to resume
     # the most recent session automatically (fresh start: /new inside pi):
+    # Telemetry coupling (see x-otlp-depends): any agent run brings the
+    # collector, Jaeger and the archive watchdog up first.
+    depends_on: *otlp-depends
+
     command:
       ["--model", "openrouter/z-ai/glm-5.3-flash", "--continue",
        "--extension", "/repo-extensions/pi-obs/index.ts",
@@ -402,6 +448,10 @@ services:
       - PI_OBS_CAPTURE_TOOL_IO=1
     # Default model (adjust the model ID to taste), and --continue to resume
     # the most recent session automatically (fresh start: /new inside pi):
+    # Telemetry coupling (see x-otlp-depends): any agent run brings the
+    # collector, Jaeger and the archive watchdog up first.
+    depends_on: *otlp-depends
+
     command:
       ["--model", "openrouter/z-ai/glm-5.3-flash", "--continue",
        "--extension", "/repo-extensions/pi-obs/index.ts",
@@ -496,9 +546,10 @@ services:
   # stream silence (collector up but nothing flowing). Alerts go to stdout
   # (docker compose logs -f otel-watchdog) and durably to
   # /data/watchdog-alerts.jsonl. Dependency-free (fs + timers only).
-  # Not started in CI: nothing `compose up`s default-profile services there
-  # (the fleet test runs agents via `compose run`, which starts only the
-  # target service), so the watchdog only ever lives on the host.
+  # Starts automatically with any agent run (the agents' depends_on aliases
+  # x-otlp-depends), including in CI — where it idles quietly: the CI capture
+  # config writes otel-capture.jsonl, and a not-yet-created archive file is
+  # simply "nothing to watch" (the tailer retries).
   otel-watchdog:
     image: node:24-alpine
     container_name: otel-watchdog
