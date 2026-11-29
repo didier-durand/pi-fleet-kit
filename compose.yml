@@ -87,12 +87,14 @@ services:
       - GITHUB_USER_EMAIL
       # Pi Packages auto-installed into the agent home on first launch:
       - PI_PACKAGES=npm:pi-web-access
-      # pi-obs telemetry DISABLED for this agent: the config manager writes
-      # the fleet's own code (compose, extensions, skills) — its turns contain
-      # sensitive config content that should not be mirrored to the tracing
-      # backend. The pi-obs extension is still loaded (stats commands work);
-      # PI_OBS_ENABLED=0 only disables the export pipeline.
-      - PI_OBS_ENABLED=0
+      # pi-obs telemetry ENABLED fleet-wide (owner's decision: every fleet
+      # container exports — no exceptions). The config manager writes the
+      # fleet's own code, so its turns may contain fleet config content;
+      # that is accepted: the backend (Jaeger + permanent archive + watchdog)
+      # is private to the operator. Same wiring as the other agents:
+      - PI_OBS_ENABLED=1
+      - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
+      - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-fleet-kit
       # Default model (adjust the model ID to taste), and --continue to resume
       # the most recent session automatically (fresh start: /new inside pi):
     # Telemetry coupling (see x-otlp-depends): any agent run brings the

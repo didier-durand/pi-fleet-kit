@@ -20,12 +20,11 @@
 # processed,failed}) is created by setupMaildir at session start; only the
 # agent dirs must pre-exist for the bind mounts.
 #
-# pi-fleet-kit's base config disables telemetry export (PI_OBS_ENABLED=0 —
-# the config manager sees sensitive fleet content). The simple-exchange
-# scenario needs its spans (the OTLP proof that the LLM called the bash
-# tool to run send.sh), so the override re-enables it with the same
-# capture flags the other agents carry. Compose merges `environment`
-# per key: the override value wins over the base value.
+# Every fleet container exports to OTel — the base compose.yml enables
+# telemetry on all agents (PI_OBS_ENABLED=1 + endpoint + resource service),
+# including pi-fleet-kit. The override adds only what the dormant base
+# cannot express: the mailbox bridge wiring and, for the exchange pair,
+# the pi-obs capture flags (prompts + tool I/O) the OTLP assertions read.
 
 services:
   pi-coding-1:
@@ -62,10 +61,8 @@ services:
     volumes:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-exchange:/exchange
     environment:
-      # base sets PI_OBS_ENABLED=0 — this scenario needs the spans:
-      - PI_OBS_ENABLED=1
-      - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
-      - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-fleet-kit
+      # base compose.yml already enables telemetry; the exchange scenario
+      # additionally captures prompts + tool I/O for the OTLP assertions:
       - PI_OBS_CAPTURE_PROMPTS=1
       - PI_OBS_CAPTURE_TOOL_IO=1
       - PI_TRIGGER_DIR=/exchange/pi-fleet-kit
