@@ -90,7 +90,8 @@ screen whether or not the session had faults.`
 - `exporter faults` — export attempts that exhausted their retries
 
 `/pi-obs status` carries the same breakdown. Zero faults: the footer
-stays clean.
+stays plain. The moment at least one error is detected, the report turns
+RED (live, before the next refresh cycle):
 
 ## How it works
 

@@ -11,7 +11,8 @@
   the dynamic usage-only appearance. The footer value names itself
   ("pi-obs: …") so the two footer extensions (pi-obs, git-status) are
   distinguishable. The error breakdown is ALWAYS displayed (zeroed when
-  clean) and updated live. It
+  clean), updated live, and turns RED the moment at least one error is
+  detected. It
   carries a LIVE error report — `errors: total: N - faulted hooks: H -
   drop events: D - exporter faults: E` — updated the moment a fault is
   detected; `/pi-obs status` carries the same breakdown; zero faults

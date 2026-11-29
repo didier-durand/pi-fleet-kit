@@ -879,3 +879,26 @@ test("/pi-obs errors: unknown options fail with usage (fail-closed)", async () =
 	console.log = () => {};
 	assert.match(out.join("\n"), /unknown option "--wat" \(usage: \/pi-obs errors \[--reverse\]\)/);
 });
+
+test("the footer error report turns RED the moment at least one error is detected (R7)", async () => {
+	activate();
+	const RED = "\x1b[31m";
+	const RESET = "\x1b[0m";
+	// clean: plain zeros, no ANSI
+	const cleanCtx = mockContext({ hasUI: true, sessionId: "s-nocolor", sessionFile: "/x.jsonl" });
+	await pi.emit("session_start", { reason: "startup" }, cleanCtx);
+	const clean = statusValues(cleanCtx);
+	assert.ok(!clean.at(-1)?.includes(RED), `zeroed report is uncolored: ${JSON.stringify(clean.at(-1))}`);
+
+	// handler fault: the report goes red, live
+	const ctx = mockContext({ hasUI: true, sessionId: "s-red", sessionFile: "/x.jsonl" });
+	await pi.emit("session_start", { reason: "startup" }, ctx);
+	(ctx.sessionManager as unknown as { getSessionId: () => string }).getSessionId = () => {
+		throw "fault" as never;
+	};
+	await pi.emit("session_start", { reason: "startup" }, ctx);
+	const values = statusValues(ctx);
+	const redEntry = values.find((v) => v.includes("faulted hooks: 1"));
+	assert.ok(redEntry !== undefined, `fault footer: ${JSON.stringify(values)}`);
+	assert.ok(redEntry.includes(`${RED}errors: total: 1`) && redEntry.includes(`${RESET}`), `the report is wrapped in red: ${JSON.stringify(redEntry)}`);
+});

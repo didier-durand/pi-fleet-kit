@@ -188,6 +188,12 @@ const recordError = (status: StatusState, kind: ErrorEvent["kind"], detail: stri
 
 const errorTotal = (errors: StatusState["errors"]): number => errors.exporter + errors.dropped + errors.handler;
 
+/** Raw ANSI (theme-independent): the error report turns RED the moment
+ *  total > 0. The footer pipeline is ANSI-safe (sanitizeStatusText keeps
+ *  escapes; truncateToWidth computes width on visible chars). */
+const ANSI_RED = "[31m";
+const ANSI_RESET = "[0m";
+
 /** Emit command output: notify with UI, plain stdout without (print/JSON modes). */
 const emit = (ctx: CtxLike, text: string) => {
 	if (ctx.hasUI === true && ctx.ui?.notify !== undefined) ctx.ui.notify(text, "info");
@@ -215,8 +221,11 @@ function registerStatsFeature(pi: ExtensionAPI, status: StatusState): void {
 		if (ctx === null || ctx.hasUI !== true || ctx.ui?.setStatus === undefined) return;
 		const e = status.errors;
 		const total = errorTotal(e);
-		// ALWAYS present — zeroed when nothing was detected (the operator asked for the numbers on screen, always)
-		const errorsText = `errors: total: ${total} - faulted hooks: ${e.handler} - drop events: ${e.dropped} - exporter faults: ${e.exporter}`;
+		// ALWAYS present — zeroed when nothing was detected (the operator asked for the numbers on screen, always),
+		// and RED the moment at least one error is detected
+		const errorsText = total > 0
+			? `${ANSI_RED}errors: total: ${total} - faulted hooks: ${e.handler} - drop events: ${e.dropped} - exporter faults: ${e.exporter}${ANSI_RESET}`
+			: `errors: total: ${total} - faulted hooks: ${e.handler} - drop events: ${e.dropped} - exporter faults: ${e.exporter}`;
 		// permanent mode (default): "0 tok · $0" from launch; dynamic mode: empty until content
 		const base = status.usageText !== "" ? status.usageText : (status.visible ? "0 tok · $0" : "");
 		const value = base === "" ? errorsText : (errorsText === "" ? base : base + " · " + errorsText);
