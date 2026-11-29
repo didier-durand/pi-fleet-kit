@@ -228,6 +228,77 @@ test("scripted sequence: exactly pi.session > pi.run > pi.turn > { pi.model, pi.
 	assert.ok(pi.appendEntryCalls.length === 0, "R1: appendEntry never called");
 });
 
+test("print-mode prompt synthesis: a piped run records pi.user.input with pi.source=print (input hook never fired)", async () => {
+	activate({ PI_OBS_CAPTURE_PROMPTS: "1" });
+	const ctx = mockContext({ sessionId: "sess-0001", sessionFile: "/work/demo/.pi/sessions/sess-0001.jsonl" });
+	await pi.emit("session_start", { reason: "startup" }, ctx);
+	// NO input event — print mode (piped stdin) never fires pi's input hook
+	await pi.emit("before_agent_start", { messageType: "user" }, ctx);
+	await pi.emit("turn_start", { turnIndex: 0 }, ctx);
+	await pi.emit("message_end", { message: { role: "assistant", provider: "openrouter", model: "m", content: "3 + 2 = 5", stopReason: "stop", usage: { input: 1, output: 1, totalTokens: 2 } } }, ctx);
+	await pi.emit("turn_end", { turnIndex: 0 }, ctx);
+	await pi.emit("agent_settled", { aborted: false }, ctx);
+	await pi.emit("agent_end", { messages: [{ role: "user", content: "how much is 3+2 ?" }, { role: "assistant", content: "3 + 2 = 5" }] }, ctx);
+	await pi.emit("session_shutdown", { reason: "quit" }, ctx);
+	const session = spans().find((s) => s.name === "pi.session");
+	assert.ok(session !== undefined);
+	const inputs = session.events.filter((e) => e.name === "pi.user.input");
+	assert.equal(inputs.length, 1, "exactly the user message; the assistant message is never recorded");
+	const attrs = Object.fromEntries(inputs[0].attributes.map((a) => [a.key, a.value]));
+	assert.equal(attrs["pi.source"].stringValue, "print");
+	assert.equal(attrs["pi.content.text"].stringValue, "how much is 3+2 ?");
+	assert.equal(attrs["pi.content.length"].intValue, "17");
+	assert.match(String(attrs["pi.content.hash"].stringValue), /^[0-9a-f]{12}$/);
+	assert.equal(attrs["pi.streaming"].boolValue, false);
+});
+
+test("print-mode synthesis dedupes against the input hook and re-records a repeated prompt in a later run", async () => {
+	activate({ PI_OBS_CAPTURE_PROMPTS: "1" });
+	const ctx = mockContext({ sessionId: "sess-0001", sessionFile: "/work/demo/.pi/sessions/sess-0001.jsonl" });
+	await pi.emit("session_start", { reason: "startup" }, ctx);
+	// run 1: INTERACTIVE input + agent_end carrying the same text -> no duplicate
+	await pi.emit("input", { text: "run the checks", source: "interactive" }, ctx);
+	await pi.emit("before_agent_start", { messageType: "user" }, ctx);
+	await pi.emit("agent_end", { messages: [{ role: "user", content: "run the checks" }] }, ctx); // real order: end THEN settled
+	await pi.emit("agent_settled", { aborted: false }, ctx);
+	// run 2: the SAME text, print-mode (no input event) -> must record again (run-scoped dedup)
+	await pi.emit("before_agent_start", { messageType: "user" }, ctx);
+	await pi.emit("agent_end", { messages: [{ role: "user", content: "run the checks" }] }, ctx);
+	await pi.emit("agent_settled", { aborted: false }, ctx);
+	// run 3: steering shape - two interactive inputs, both already recorded via the hook
+	await pi.emit("input", { text: "first steer", source: "interactive", streamingBehavior: "steer" }, ctx);
+	await pi.emit("input", { text: "second steer", source: "interactive", streamingBehavior: "followUp" }, ctx);
+	await pi.emit("agent_end", { messages: [{ role: "user", content: "first steer" }, { role: "user", content: "second steer" }] }, ctx);
+	await pi.emit("agent_settled", { aborted: false }, ctx);
+	await pi.emit("session_shutdown", { reason: "quit" }, ctx);
+	const session = spans().find((s) => s.name === "pi.session");
+	assert.ok(session !== undefined);
+	const inputs = session.events.filter((e) => e.name === "pi.user.input");
+	const sources = inputs.map((e) => Object.fromEntries(e.attributes.map((a) => [a.key, a.value]))["pi.source"].stringValue);
+	assert.equal(inputs.length, 4, "interactive run1 + print run2 + two steers - no duplicates");
+	assert.equal(sources.filter((s) => s === "print").length, 1, "only run 2 is synthesized");
+	assert.equal(sources.filter((s) => s === "interactive").length, 3);
+});
+
+test("print-mode synthesis without capture: length + hash present, no verbatim text (R2)", async () => {
+	activate();
+	const ctx = mockContext({ sessionId: "sess-0001", sessionFile: "/work/demo/.pi/sessions/sess-0001.jsonl" });
+	await pi.emit("session_start", { reason: "startup" }, ctx);
+	await pi.emit("before_agent_start", { messageType: "user" }, ctx);
+	await pi.emit("agent_settled", { aborted: false }, ctx);
+	await pi.emit("agent_end", { messages: [{ role: "user", content: "quiet prompt" }] }, ctx);
+	await pi.emit("session_shutdown", { reason: "quit" }, ctx);
+	const session = spans().find((s) => s.name === "pi.session");
+	assert.ok(session !== undefined);
+	const input = session.events.find((e) => e.name === "pi.user.input");
+	assert.ok(input !== undefined, "the event exists even with capture off");
+	const attrs = Object.fromEntries(input.attributes.map((a) => [a.key, a.value]));
+	assert.equal(attrs["pi.source"].stringValue, "print");
+	assert.equal(attrs["pi.content.length"].intValue, "12");
+	assert.match(String(attrs["pi.content.hash"].stringValue), /^[0-9a-f]{12}$/);
+	assert.ok(!("pi.content.text" in attrs), "no verbatim text by default (R2)");
+});
+
 test("category C: every inert hook's handler returns undefined (observe only)", async () => {
 	activate();
 	const payloads: Record<string, unknown> = {

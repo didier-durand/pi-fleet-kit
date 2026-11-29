@@ -313,7 +313,7 @@ export const PI_ATTRIBUTES: readonly AttributeSpec[] = [
 		name: "pi.source",
 		type: "string",
 		hook: "input",
-		meaning: "Where the input came from: interactive | rpc | extension.",
+		meaning: "Where the input came from: interactive | rpc | extension | print (synthesized from the run's messages when pi's input hook does not fire — piped/print-mode prompts).",
 	},
 	{
 		name: "pi.streaming",

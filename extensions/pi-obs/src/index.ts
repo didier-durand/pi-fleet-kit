@@ -539,6 +539,7 @@ class LiveCapture {
 	#pendingHeaderNames: string | null = null;
 	#tools = new Map<string, SpanData>();
 	#promptStarts = new Map<string, number>();
+	#inputHashes = new Set<string>(); // user-input texts already recorded THIS RUN (dedup for the print-mode synthesis)
 
 	private readonly capturePrompts: boolean;
 	private readonly captureToolIo: boolean;
@@ -603,6 +604,7 @@ class LiveCapture {
 						"pi.content.hash": hash12(text),
 					};
 					if (this.capturePrompts) attrs["pi.content.text"] = redact(text); // R2: opt-in AND redacted before the queue
+					this.#inputHashes.add(hash12(text));
 					return this.rootEvent("pi.user.input", attrs);
 				};
 			case "user_bash":
@@ -630,15 +632,20 @@ class LiveCapture {
 					return undefined;
 				};
 			case "agent_start":
-			case "agent_end":
 			case "agent_before_settle":
 				return () => undefined; // the run span IS the entity; lifecycle detail is below
+			case "agent_end":
+				return (event) => {
+					this.synthesizePrintInputs((event as { messages?: unknown }).messages);
+					return undefined;
+				};
 			case "agent_settled":
 				return (event) => {
 					if ((event as { aborted?: unknown }).aborted === true && this.run !== null) {
 						addEvent(this.run, "pi.run.aborted", { "pi.aborted": true });
 					}
 					this.closeRun();
+					this.#inputHashes.clear(); // the input-dedup set is run-scoped; agent_end synthesis already ran
 					return undefined;
 				};
 			case "turn_start":
@@ -797,6 +804,39 @@ class LiveCapture {
 	/** Enqueue one metric point (wrapped as a queue item). */
 	private metric(point: MetricData): void {
 		this.enqueue({ kind: "metric", metric: point });
+	}
+
+	/** Print mode: pi's input hook does not fire for piped prompts, so the run's
+	 * user messages never produced pi.user.input — synthesize the missing ones
+	 * from agent_end's message list. Dedup is RUN-scoped (by content hash,
+	 * against the interactive/rpc/extension input events of the same run):
+	 * agent_end carries only the run's own messages (pi: newMessages), so a
+	 * repeated identical prompt in a LATER run records again. The set clears
+	 * at agent_settled. */
+	private synthesizePrintInputs(messages: unknown): undefined {
+		if (!Array.isArray(messages)) return undefined;
+		const missing: Array<{ text: string }> = [];
+		for (const m of messages) {
+			const msg = m as { role?: unknown; content?: unknown };
+			if (msg?.role !== "user") continue;
+			const text = contentText(msg.content);
+			if (text === undefined) continue; // image-only or non-text: nothing to record
+			const hash = hash12(text);
+			if (this.#inputHashes.has(hash)) continue; // already recorded via the input hook
+			this.#inputHashes.add(hash);
+			missing.push({ text });
+		}
+		for (const { text } of missing) {
+			const attrs: Record<string, AttrValue> = {
+				"pi.source": "print",
+				"pi.streaming": false,
+				"pi.content.length": text.length,
+				"pi.content.hash": hash12(text),
+			};
+			if (this.capturePrompts) attrs["pi.content.text"] = redact(text); // R2: opt-in AND redacted before the queue
+			this.rootEvent("pi.user.input", attrs);
+		}
+		return undefined;
 	}
 
 	/** Add an event to the root span (dropped when no session is open — defensive). */

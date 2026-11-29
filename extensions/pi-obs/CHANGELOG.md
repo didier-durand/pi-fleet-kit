@@ -1,3 +1,16 @@
+## [0.3.0] - 2026-12-01
+
+- Print-mode prompt capture: pi only fires the `input` hook for
+  interactive typed input, so piped runs (print mode — scripts, CI
+  kicks, `docker compose run -T`) recorded the LLM answer but never
+  the prompt. pi-obs now synthesizes the missing `pi.user.input`
+  events from `agent_end`'s message list (`pi.source: "print"`),
+  deduped per run against the interactive/rpc/extension input events
+  by content hash — every prompt of every run lands on the session
+  span regardless of how the agent was driven. Repeated identical
+  prompts in later runs record again (pi carries only the run's own
+  messages in `agent_end`). Semconv `pi.source` gains the `print`
+  value.
 ## [0.2.0] - 2026-11-27
 
 - Distributed traces across agents (R13): live session traces derive

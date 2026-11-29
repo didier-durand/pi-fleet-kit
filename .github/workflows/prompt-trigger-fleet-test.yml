@@ -416,8 +416,10 @@ jobs:
           # the 2-way exchange, proven in the spans: pi-coding-2's model span
           # carries the LLM-generated PONG (its answer to the delivered
           # request); pi-coding-1 has model spans for its turn on the
-          # delivered reply. (print mode emits no pi.user.input spans — the
-          # model spans ARE the LLM-interaction record.)
+          # delivered reply. (the piped KICKS are print mode: since pi-obs
+          # 0.3.0 the missing pi.user.input events are SYNTHESIZED from the
+          # run's messages at agent_end, pi.source=print — every prompt of
+          # every run is on the session span regardless of how it was driven.)
           node -e '
           const fs = require("fs");
           const lines = fs.readFileSync(process.argv[1], "utf8").split("\n").filter(Boolean);
@@ -487,6 +489,9 @@ jobs:
           const row = (ok, label, detail) => console.log(`| ${ok ? "✅" : "❌"} | ${label} | ${detail} |`);
           const sent = fk.bashResults.some(t => t.includes("sent:"));
           const received = dv.userInputs.some(t => t.includes("3+2"));
+          // the piped kick itself is print mode — pi-obs 0.3.0 synthesizes it
+          // (pi.source=print): the 400-word essay prompt must be on the span
+          const kicked = dv.userInputs.some(t => t.includes("400-word"));
           // the reply body IS the delivered turn final assistant text — the same
           // string pi-obs captures on the model span: assert verbatim (robust to
           // whatever the LLM answers, unlike pattern-matching the question)
@@ -496,6 +501,8 @@ jobs:
               `${fk.modelTexts.length} model span(s) + a bash tool span whose captured result carries the "sent:" envelope write`);
           row(received, "simple exchange via OTLP: pi-developer received",
               "pi.user.input event carries the delivered request \"how much is 3+2 ?\"");
+          row(kicked, "simple exchange via OTLP: print-mode prompt captured",
+              "the piped kick (400-word essay) is on pi.user.input with pi.source=print");
           row(answered, "simple exchange via OTLP: pi-developer processed",
               `a pi.model span carries the reply body verbatim: ${JSON.stringify(replyBody.slice(0, 60))}`);
           // distributed traces (R13): the request envelope carries the sending
@@ -525,7 +532,7 @@ jobs:
           const linked = sessionLinks.includes(senderSessionId);
           row(linked, "simple exchange via OTLP: distributed trace",
               `the pi-developer session span links to the sender trace (link attribute pi.mailbox.session_id = ${senderSessionId})`);
-          if (fk.modelTexts.length < 1 || !sent || !received || !answered || !linked) process.exit(1);
+          if (fk.modelTexts.length < 1 || !sent || !received || !kicked || !answered || !linked) process.exit(1);
           ' "$CAPTURE" "$SIMPLE_REQ_FILE" "$SIMPLE_REPLY_FILE" >> /tmp/fleet-rows-03.md || { cat /tmp/fleet-rows-03.md | tail -4; echo "simple-exchange OTLP assertions failed" >&2; exit 1; }
           # the attachment dialog, step by step, proven in the spans:
           #   1. question file created   — pi-fleet-kit bash span writes /tmp/mailbox-question.txt

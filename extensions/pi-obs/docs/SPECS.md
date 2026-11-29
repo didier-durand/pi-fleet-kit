@@ -43,7 +43,9 @@ behavior, or degrade the interactive experience.
    - **startup/resources (3):** `project_trust`, `resources_discover`,
      `mcp_servers_change`;
    - **user interaction (4):** `input` (raw typed/API text, source
-     `interactive|rpc|extension`, streaming behavior),
+     `interactive|rpc|extension|print` — `print` synthesized by pi-obs
+     from the run's messages when the hook does not fire, i.e. piped
+     print-mode prompts; streaming behavior),
      `ui_prompt_start` / `ui_prompt_end`, `user_bash`;
    - **agent and model (16):** `before_agent_start`, `agent_start`,
      `agent_end`, `agent_before_settle`, `agent_settled`, `turn_start`,
