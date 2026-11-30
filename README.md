@@ -10,7 +10,7 @@ Code coverage of the Pi extensions (L = Lines, B = Branches):
 >
 > 🤖 **Note:** every artifact of this repo — code, docs included — is 100% automatically produced by a pair of (Pi Agent, GLM 5.3 Flash) running in the `pi-fleet-kit` container of the fleet itself. The repository is its own dogfood: the agents you get by running this solution wrote the solution.
 
-pi-fleet-kit is a ready-made solution for running a **fleet of Pi coding agents on a single machine** (desktop or server): each agent lives in its own Docker sandbox with fully isolated state — its own persistent home, its own workspace git clone, its own credentials — while sharing one image and one compose file. The fleet is operated from Warp tabs (or a macOS Dock app), with live per-agent git status and file-triggered prompts bridging automation to running sessions. The `pi-fleet-kit` agent instantiated by the solution is itself the configuration manager: prompt it with your requirements — more or fewer agents, different names, different skills or models — and it adapts the fleet's config (compose services, mounts, tab configs) accordingly.
+pi-fleet-kit is a ready-made solution for running a **fleet of Pi coding agents on a single machine** (desktop or server): each agent lives in its own Docker sandbox with fully isolated state — its own persistent home, its own workspace git clone, its own credentials — while sharing one image and one compose file. The fleet is operated from Warp tabs (or a macOS Dock app), with live per-agent git status, file-triggered prompts bridging automation to running sessions, and an agent-to-agent mailbox (message + file exchange with correlated, traceable replies). The `pi-fleet-kit` agent instantiated by the solution is itself the configuration manager: prompt it with your requirements — more or fewer agents, different names, different skills or models — and it adapts the fleet's config (compose services, mounts, tab configs) accordingly.
 
 > 🚀 **Want to run it yourself?** The CI fleet test brings this exact fleet up on a bare GitHub runner with the stored config unmodified — **[Run your own fleet](docs/run-your-own-fleet.md)** turns that proof into a step-by-step guide: fleet-root layout, the agent recipe, telemetry choices, and CI-style verification on your machine.
 >
@@ -22,10 +22,10 @@ pi-fleet-kit is a ready-made solution for running a **fleet of Pi coding agents 
 |---|---|
 | [extensions/](extensions/README.md) | Extension hub: the two loading channels, inventory of all extensions, npm packaging and release steps |
 | [extensions/git-status](extensions/git-status/README.md) | Live git state in the agent footer: branch, ahead/behind, dirty counts — multi-repo aware |
-| [extensions/prompt-trigger](extensions/prompt-trigger/README.md) | File-triggered prompts: the watchdog-to-agent bridge, with `/new` directives |
+| [extensions/prompt-trigger](extensions/prompt-trigger/README.md) | File-triggered prompts and the agent-to-agent mailbox: envelopes via `send.sh`, correlated replies, footer counters, `/pi-trigger list` |
 | [extensions/pi-obs](extensions/pi-obs/README.md) | Session observability: token/cost footer, `/pi-obs` reports, OpenTelemetry export to Jaeger |
 | [warp/](warp/README.md) | Warp terminal setup: tab configs, the agent launcher, the fleet app, diagnostics |
-| [skills/](skills/) | The 12 installable agent skills (Agent Skills spec) |
+| [skills/](skills/) | The 13 installable agent skills (Agent Skills spec) |
 | [docs/](docs/) | Supplementary docs: SSH signing-key registration · running the fleet on your own machine ([Run your own fleet](docs/run-your-own-fleet.md)) |
 | [sources/](sources/) | Summaries of external sources informing the fleet's practices |
 | [CI.md](CI.md) | The CI map: all workflows, their triggers, and their success-gated dependency chains |
@@ -39,7 +39,7 @@ flowchart TB
     subgraph HOST["HOST — macOS · Linux · Windows"]
     direction LR
     WARP["Warp terminal — one tab per agent · agent_run.sh → docker compose run --rm · one instance per agent (heartbeat + fixed name)<br/>agents_start.sh · tabs_install.sh · fleet_doctor.sh · fleet app (macOS)"]
-    FILES["Host files & shell env · $PI_FLEET_KIT_HOME/pi-fleet-kit — repo: compose · skills · extensions · $PI_FLEET_KIT_HOME/pi-agents/[agent] — workspace clones<br/>$PI_FLEET_KIT_HOME/pi-exchange/[agent] — watchdog dirs · $PI_FLEET_KIT_HOME/.ssh — signing key · env: model key · GitHub token · git identity · .env = dollar-brace refs"]
+    FILES["Host files & shell env · $PI_FLEET_KIT_HOME/pi-fleet-kit — repo: compose · skills · extensions · $PI_FLEET_KIT_HOME/pi-agents/[agent] — workspace clones<br/>$PI_FLEET_KIT_HOME/pi-exchange/[agent] — mailbox exchange dirs (mounted /exchange, bridge active fleet-wide) · $PI_FLEET_KIT_HOME/.ssh — signing key · env: model key · GitHub token · git identity · .env = dollar-brace refs"]
   end
   subgraph DOCKER["Docker — compose project: pi-agents · image: ghcr.io/didier-durand/pi-sandbox"]
     direction LR
