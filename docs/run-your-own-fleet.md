@@ -51,7 +51,7 @@ Each agent is one compose service block (all named `pi-*` — CI derives the fle
 
 | Element | What to change |
 |---|---|
-| `image` | Keep `${PI_SANDBOX_IMAGE:-ghcr.io/didier-durand/pi-sandbox:latest}` — one shared image, per-agent isolation comes from volumes. |
+| `image` | Keep `${PI_SANDBOX_IMAGE}` (defined in `.env`, no compose-side fallback) — one shared image, per-agent isolation comes from volumes. |
 | `volumes` | A **dedicated named volume** for the Pi home (`my-agent-home:/home/pi/.pi/agent`) so sessions/auth never mix; a workspace bind-mount; exchange mount only if it must exchange. |
 | `environment` | `PI_OBS_ENABLED=0/1` (telemetry export), `PI_TRIGGER_DIR=/exchange/<name>` (only when the mailbox bridge is wanted). |
 | `command` | The full pi invocation: `--model`, `--extension`, `--skill` flags. |

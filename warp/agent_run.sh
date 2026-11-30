@@ -238,7 +238,7 @@ fi
 # "missing" — without an explicit pull, a stale cached `latest` would be
 # reused even after a CI/daily build publishes a newer image). Silently
 # skipped on failure (offline, rate-limit): the cached image still works.
-"$DOCKER" pull "${PI_SANDBOX_IMAGE:-ghcr.io/didier-durand/pi-sandbox:latest}" >/dev/null 2>&1 || true
+"$DOCKER" pull "${PI_SANDBOX_IMAGE}" >/dev/null 2>&1 || true
 
 # Heartbeat: record this tab's docker client PID (the PID survives the exec
 # below), then watch it from a background loop. When the tab closes (or the

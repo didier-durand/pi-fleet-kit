@@ -15,11 +15,13 @@
 # PI_FLEET_MODEL_2 (both defined in .env, no compose-side fallback) — the
 # fleet must run a two-model A/B auditable in Jaeger via gen_ai.request.model.
 #
-# Image: the agents run the CI-published multi-arch image from GHCR
-# (ghcr.io/didier-durand/pi-sandbox:latest — built, downloaded and
+# Image: every agent's image interpolates PI_SANDBOX_IMAGE (defined in .env,
+# no compose-side fallback). Default: the CI-published multi-arch image from
+# GHCR (ghcr.io/didier-durand/pi-sandbox:latest — built, downloaded and
 # smoke-run on both amd64 and arm64 by the build-sandbox-image workflow on
 # every push). The package is public: no docker login needed for pulls.
-# Override to use a locally built image instead:
+# Override to use a locally built image instead (host env takes precedence
+# over .env, or edit the value in .env):
 #   export PI_SANDBOX_IMAGE=pi-sandbox   # then: docker build -t pi-sandbox -f Dockerfile.pi .
 #
 # Credentials: .env passes the host's OPENROUTER_API_KEY through to the agent
@@ -65,7 +67,7 @@ services:
   # passthrough, with fully independent state (own Pi home volume, own
   # workspace) so sessions, auth and files never mix with the other agents.
   pi-fleet-kit:
-    image: ${PI_SANDBOX_IMAGE:-ghcr.io/didier-durand/pi-sandbox:latest}
+    image: ${PI_SANDBOX_IMAGE}
     volumes:
       # Private Pi home (config, auth, sessions, extensions):
       - pi-fleet-kit-home:/home/pi/.pi/agent
@@ -127,7 +129,7 @@ services:
   # (write-pull-request), with fully independent state (own Pi home volume,
   # own workspace, own exchange dir) so sessions, auth and files never mix.
   pi-developer:
-    image: ${PI_SANDBOX_IMAGE:-ghcr.io/didier-durand/pi-sandbox:latest}
+    image: ${PI_SANDBOX_IMAGE}
     volumes:
       # Private Pi home (config, auth, sessions, extensions):
       - pi-developer-home:/home/pi/.pi/agent
@@ -178,7 +180,7 @@ services:
     #   - "host.docker.internal:host-gateway"
 
   pi-coding-1:
-    image: ${PI_SANDBOX_IMAGE:-ghcr.io/didier-durand/pi-sandbox:latest}
+    image: ${PI_SANDBOX_IMAGE}
     volumes:
       # Private Pi home (config, auth, sessions, extensions):
       - pi-coding-1-home:/home/pi/.pi/agent
@@ -234,7 +236,7 @@ services:
   # the DeepSeek A/B model (PI_FLEET_MODEL_2), with fully independent state (own Pi home volume, own
   # workspace, own exchange dir) so sessions, auth and files never mix.
   pi-coding-2:
-    image: ${PI_SANDBOX_IMAGE:-ghcr.io/didier-durand/pi-sandbox:latest}
+    image: ${PI_SANDBOX_IMAGE}
     volumes:
       # Private Pi home (config, auth, sessions, extensions):
       - pi-coding-2-home:/home/pi/.pi/agent
@@ -287,7 +289,7 @@ services:
     #   - "host.docker.internal:host-gateway"
 
   pi-review-1:
-    image: ${PI_SANDBOX_IMAGE:-ghcr.io/didier-durand/pi-sandbox:latest}
+    image: ${PI_SANDBOX_IMAGE}
     volumes:
       # Private Pi home (config, auth, sessions, extensions):
       - pi-review-1-home:/home/pi/.pi/agent
@@ -339,7 +341,7 @@ services:
 
   # pi-review-2: second review agent (DeepSeek A/B model: PI_FLEET_MODEL_2)
   pi-review-2:
-    image: ${PI_SANDBOX_IMAGE:-ghcr.io/didier-durand/pi-sandbox:latest}
+    image: ${PI_SANDBOX_IMAGE}
     volumes:
       # Private Pi home (config, auth, sessions, extensions):
       - pi-review-2-home:/home/pi/.pi/agent
@@ -394,7 +396,7 @@ services:
   # with fully independent state (own Pi home volume, own workspace) so
   # sessions, auth and files never mix with the other agents.
   pi-research:
-    image: ${PI_SANDBOX_IMAGE:-ghcr.io/didier-durand/pi-sandbox:latest}
+    image: ${PI_SANDBOX_IMAGE}
     volumes:
       # Private Pi home (config, auth, sessions, extensions):
       - pi-research-home:/home/pi/.pi/agent
@@ -450,7 +452,7 @@ services:
   # with fully independent state (own Pi home volume, own workspace) so
   # sessions, auth and files never mix with the other agents.
   pi-personal:
-    image: ${PI_SANDBOX_IMAGE:-ghcr.io/didier-durand/pi-sandbox:latest}
+    image: ${PI_SANDBOX_IMAGE}
     volumes:
       # Private Pi home (config, auth, sessions, extensions):
       - pi-personal-home:/home/pi/.pi/agent
