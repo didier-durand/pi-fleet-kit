@@ -1,5 +1,7 @@
 # pi-fleet-kit
 
+Code coverage of the Pi extensions (L = Lines, B = Branches):
+
 [![pi-obs coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fdidier-durand%2Fpi-fleet-kit%2Fbadges%2Fpi-obs.json&cacheSeconds=3600)](https://github.com/didier-durand/pi-fleet-kit/actions/workflows/pi-obs-unit-tests.yml)
 [![prompt-trigger coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fdidier-durand%2Fpi-fleet-kit%2Fbadges%2Fprompt-trigger.json&cacheSeconds=3600)](https://github.com/didier-durand/pi-fleet-kit/actions/workflows/prompt-trigger-unit-tests.yml)
 [![git-status coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fdidier-durand%2Fpi-fleet-kit%2Fbadges%2Fgit-status.json&cacheSeconds=3600)](https://github.com/didier-durand/pi-fleet-kit/actions/workflows/git-status-unit-tests.yml)
