@@ -13,9 +13,9 @@ description: >
 
 # Prompting Another Agent
 
-Skill version: 1.0.0 (semver — matches tag skill-prompt-agent-1.0.0)
+Skill version: 1.1.0 (semver — matches tag skill-prompt-agent-1.1.0)
 Author: Didier Durand
-Date: 2026-11-24
+Date: 2026-11-30
 
 
 A work order between agents is a plain-text prompt file (dropped through a
@@ -23,6 +23,13 @@ prompt channel, or pasted into a session). It must be **self-sufficient**:
 the worker has no access to your session, your workspace, or your memory.
 Everything it needs is in the prompt — anything missing becomes a
 BLOCKED round-trip.
+
+**Transport on this fleet:** the body of the work order travels inside a
+mailbox envelope (send with `send.sh` — see the mailbox skill,
+`/repo-skills/mailbox/SKILL.md`, for the mechanics: pre-flight, attachments,
+reply handling). The work order text is the envelope **body**; the reply comes
+back automatically as the next prompt. Never drop the order as a bare file
+into an exchange dir — that bypasses the envelope protocol.
 
 ## The template
 
@@ -80,8 +87,8 @@ Report back via: <channel from the list below>
 |---|---|---|
 | `github-review <repo>#<PR>` | The deliverable is (or includes) a PR the requester will consume as a review dialog | Open/update the PR, then post the result as a review or comment on it; the requester continues the dialog there |
 | `github-pr <repo>` | The deliverable is a PR that will be reviewed by someone else | Open the PR with a house-standard body (Summary / Evidence / Merge Danger); report the PR URL back through the requester's channel |
-| `prompt-channel <path>` | The requester monitors a prompt/exchange directory | Drop one result file there (atomic write), content shaped as the Result format below |
-| `session-reply` | The order was given inside an ongoing conversation | Reply in the same session — no file, no repo write needed |
+| `prompt-channel <path>` | Legacy/watchdog setups only — NOT for fleet peers (bare files in an exchange dir bypass the mailbox protocol and corrupt it) | Drop one result file there (atomic write), content shaped as the Result format below |
+| `session-reply` | The order travels in a mailbox envelope — the default on this fleet | Write the Result format below as the reply body — the requester's extension delivers it as their next prompt; no file, no repo write needed |
 
 Only use the channel named in the prompt; delivering results anywhere else
 is a lost result.

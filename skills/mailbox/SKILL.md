@@ -11,7 +11,7 @@ description: >
 
 # Mailbox: message a peer agent
 
-Skill version: 1.1.0 (semver — matches tag skill-mailbox-1.1.0)
+Skill version: 1.2.0 (semver — matches tag skill-mailbox-1.2.0)
 Author: Didier Durand
 Date: 2026-11-30
 
@@ -30,7 +30,11 @@ exchange dir name, nothing else).
 ## Procedure
 
 **1. Write the body.** One request per envelope — the body is the complete task
-or question. Write it to a file under `/tmp` or pipe it via stdin:
+or question. Write it to a file under `/tmp` or pipe it via stdin. When the
+message is a **work order** (delegating a task, not just asking a question),
+shape the body with the prompt-agent skill (`/repo-skills/prompt-agent/SKILL.md`)
+— its template, field rules and DONE/BLOCKED result format are the contract on
+both sides; this skill only carries the envelope:
 
 ```bash
 cat > /tmp/peer-request.txt <<'EOF'
