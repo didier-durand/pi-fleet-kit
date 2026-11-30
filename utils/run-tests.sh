@@ -19,9 +19,16 @@ set -euo pipefail
 
 NAME="${1:?usage: run-tests.sh <extension-dir-name> [test-path...]}"
 shift || true
-DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../extensions/$NAME" && pwd)"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+DIR="$(cd "$ROOT/extensions/$NAME" && pwd)"
 [[ -d "$DIR" ]] || { echo "error: no extension dir: $DIR" >&2; exit 1; }
 cd "$DIR"
+
+# The badge path is repo-root-relative (the workflows publish <repo>/badge/):
+# resolve it BEFORE the cd — otherwise it would land inside the extension dir.
+if [[ -n "${COVERAGE_BADGE_OUT:-}" && "$COVERAGE_BADGE_OUT" != /* ]]; then
+	export COVERAGE_BADGE_OUT="$ROOT/$COVERAGE_BADGE_OUT"
+fi
 
 SUMMARY="${GITHUB_STEP_SUMMARY:-}"
 
