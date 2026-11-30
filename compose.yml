@@ -141,7 +141,7 @@ services:
   # own workspace, own exchange dir) so sessions, auth and files never mix.
   pi-developer:
     # profile: what this agent is best at — shown in the generated fleet registry
-    x-profile: "Specification and planning: turns ideas and requirements into specs and implementation plans before any code is written"
+    x-profile: "Pool conductor: interacts on the TUI with the pi-coding and pi-review pools — specs and plans up front, dispatch and follow-up over the mailbox"
     image: ${PI_SANDBOX_IMAGE}
     volumes:
       # Private Pi home (config, auth, sessions, extensions):
