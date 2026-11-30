@@ -11,14 +11,9 @@
 # Export PI_FLEET_KIT_HOME on the host (or set it in .env) to relocate the
 # whole fleet; the default keeps the classic layout.
 #
-# Model: every agent's --model flag interpolates PI_FLEET_MODEL_1 (defined in
-# .env, default openrouter/z-ai/glm-5.3-flash) — ONE knob rolls the whole
-# fleet to another provider/model: change it, then `docker compose up -d
-# --force-recreate` (home volumes persist, so auth/sessions survive and
-# --continue resumes the newest session under the new model).
-# A/B: two agents (pi-coding-2, pi-review-2) interpolate PI_FLEET_MODEL_2
-# instead (DeepSeek V4.1 Flash — same price band, higher intelligence index),
-# so the fleet runs a two-model A/B auditable in Jaeger via gen_ai.request.model.
+# Model: every agent's --model flag interpolates PI_FLEET_MODEL_1 or
+# PI_FLEET_MODEL_2 (both defined in .env, no compose-side fallback) — the
+# fleet must run a two-model A/B auditable in Jaeger via gen_ai.request.model.
 #
 # Image: the agents run the CI-published multi-arch image from GHCR
 # (ghcr.io/didier-durand/pi-sandbox:latest — built, downloaded and
@@ -115,7 +110,7 @@ services:
     depends_on: *otlp-depends
 
     command:
-      ["--model", "${PI_FLEET_MODEL_1:-openrouter/z-ai/glm-5.3-flash}", "--continue",
+      ["--model", "${PI_FLEET_MODEL_1}", "--continue",
        "--extension", "/repo-extensions/pi-obs/index.ts",
        "--extension", "/repo-extensions/git-status/git-status.ts",
        "--skill", "/repo-skills/build-skill",
@@ -172,7 +167,7 @@ services:
     depends_on: *otlp-depends
 
     command:
-      ["--model", "${PI_FLEET_MODEL_1:-openrouter/z-ai/glm-5.3-flash}", "--continue",
+      ["--model", "${PI_FLEET_MODEL_1}", "--continue",
        "--extension", "/repo-extensions/pi-obs/index.ts",
        "--extension", "/repo-extensions/git-status/git-status.ts",
        "--skill", "/repo-skills/github-best-practices",
@@ -225,7 +220,7 @@ services:
     depends_on: *otlp-depends
 
     command:
-      ["--model", "${PI_FLEET_MODEL_1:-openrouter/z-ai/glm-5.3-flash}", "--continue",
+      ["--model", "${PI_FLEET_MODEL_1}", "--continue",
        "--extension", "/repo-extensions/pi-obs/index.ts",
        "--extension", "/repo-extensions/git-status/git-status.ts",
        "--skill", "/repo-skills/github-best-practices",
@@ -281,7 +276,7 @@ services:
     depends_on: *otlp-depends
 
     command:
-      ["--model", "${PI_FLEET_MODEL_2:-openrouter/deepseek/deepseek-v4.1-flash-1017}", "--continue",
+      ["--model", "${PI_FLEET_MODEL_2}", "--continue",
        "--extension", "/repo-extensions/pi-obs/index.ts",
        "--extension", "/repo-extensions/git-status/git-status.ts",
        "--skill", "/repo-skills/github-best-practices",
@@ -333,7 +328,7 @@ services:
     depends_on: *otlp-depends
 
     command:
-      ["--model", "${PI_FLEET_MODEL_1:-openrouter/z-ai/glm-5.3-flash}", "--continue",
+      ["--model", "${PI_FLEET_MODEL_1}", "--continue",
        "--extension", "/repo-extensions/pi-obs/index.ts",
        "--extension", "/repo-extensions/git-status/git-status.ts",
        "--skill", "/repo-skills/github-best-practices",
@@ -385,7 +380,7 @@ services:
     depends_on: *otlp-depends
 
     command:
-      ["--model", "${PI_FLEET_MODEL_2:-openrouter/deepseek/deepseek-v4.1-flash-1017}", "--continue",
+      ["--model", "${PI_FLEET_MODEL_2}", "--continue",
        "--extension", "/repo-extensions/pi-obs/index.ts",
        "--extension", "/repo-extensions/git-status/git-status.ts",
        "--skill", "/repo-skills/github-best-practices",
@@ -441,7 +436,7 @@ services:
     depends_on: *otlp-depends
 
     command:
-      ["--model", "${PI_FLEET_MODEL_1:-openrouter/z-ai/glm-5.3-flash}", "--continue",
+      ["--model", "${PI_FLEET_MODEL_1}", "--continue",
        "--extension", "/repo-extensions/pi-obs/index.ts",
        "--extension", "/repo-extensions/git-status/git-status.ts",
        "--skill", "/repo-skills/publishing-best-practices",
@@ -497,7 +492,7 @@ services:
     depends_on: *otlp-depends
 
     command:
-      ["--model", "${PI_FLEET_MODEL_1:-openrouter/z-ai/glm-5.3-flash}", "--continue",
+      ["--model", "${PI_FLEET_MODEL_1}", "--continue",
        "--extension", "/repo-extensions/pi-obs/index.ts",
        "--extension", "/repo-extensions/git-status/git-status.ts",
        "--skill", "/repo-skills/publishing-best-practices",
