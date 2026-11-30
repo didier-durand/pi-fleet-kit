@@ -574,7 +574,7 @@ export default function (pi: ExtensionAPI) {
 				emit("pi-trigger: dormant (no PI_TRIGGER_DIR configured)");
 				return;
 			}
-			const short = (iso: string): string => iso.replace("T", " ").slice(0, 19) + "Z";
+			const short = (iso: string): string => iso ? iso.replace("T", " ").slice(0, 19) + "Z" : "—";
 			const MAX_ROWS = 20;
 
 			// received/failed: fresh ledger read

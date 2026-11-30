@@ -1,3 +1,14 @@
+## [0.4.4] - 2026-11-30
+
+- Branch-coverage hardening: tests added for the reply-write failure path
+  (unwritable sender inbox → failed/ + ledger note), the unreadable claimed
+  envelope (safeRead degrades to an empty string → malformed), and the
+  /pi-trigger command edges (unknown subcommand, dormant agent, print-mode
+  output, empty ledger state, only-id/corrupt ledger lines). Branch coverage
+  back above the 95% gate (94.5% → 95.4%).
+- Cosmetic: an empty ledger timestamp renders as an em dash instead of a
+  stray 'Z' in /pi-trigger list.
+
 ## [0.4.3] - 2026-11-30
 
 - `/pi-trigger list`: a detailed mail log — every message sent, received and

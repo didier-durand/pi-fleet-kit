@@ -31,6 +31,11 @@ function makeFleet(): { root: string; dirA: string; dirB: string } {
 	return { root, dirA, dirB };
 }
 
+// the latest rendering of the pi-trigger footer widget (joined lines)
+function lastWidget(h: { widgets: Array<{ key: string; lines: string[] }> }): string {
+	return (h.widgets.filter((w) => w.key === "pi-trigger").at(-1)?.lines ?? []).join("\n");
+}
+
 function envelope(to: string, body: string, overrides: Record<string, unknown> = {}): Record<string, unknown> {
 	return {
 		id: `msg-${Date.now()}-${Math.floor(Math.random() * 1e6)}`,
@@ -866,6 +871,102 @@ test("/pi-trigger list: sent (session) + received/failed (ledger) with origins",
 		assert.match(out, /SENT\n  20[0-9-]+ [0-9:]+Z · to pi-b · msg-1-2/, "sent row: date, origin, id");
 		assert.match(out, /20[0-9-]+ [0-9:]+Z · from pi-a · request · msg-1[0-9-]+ · delivered/, "received row: origin, type, note (ledger newest-first)");
 		assert.match(out, /20[0-9-]+ [0-9:]+Z · from \? · \? · msg-bad · malformed envelope/, "failed row falls back to ? when no envelope copy survives");
+	} finally {
+		await h.handlers.session_shutdown();
+		delete process.env.PI_TRIGGER_DIR;
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+});
+
+// --- branch hardening: failure paths + command edges -------------------------
+
+test("reply write failure: sender inbox unwritable → request failed + ledger note", { timeout: 10000 }, async (t) => {
+	t.mock.timers.enable({ apis: ["setInterval"] });
+	const { root, dirA, dirB } = makeFleet();
+	process.env.PI_TRIGGER_DIR = dirB;
+	const h = activate();
+	try {
+		await h.handlers.session_start(null, h.ctx);
+		fs.mkdirSync(path.join(dirA, "inbox"), { recursive: true });
+		const req = envelope("pi-b", "count me");
+		fs.writeFileSync(path.join(dirB, "inbox", `${req.id}.json`), JSON.stringify(req));
+		await runTicks(t, 1); // claim + deliver
+		// the sender's inbox becomes unwritable (permissions, disk, …): the
+		// reply write fails and the failure path (unlink tmp → false) runs
+		fs.chmodSync(path.join(dirA, "inbox"), 0o555);
+		await h.handlers.agent_end(null, h.ctx);
+		assert.ok(fs.existsSync(path.join(dirB, "failed", `${req.id}.json`)), "request moved to failed/");
+		assert.match(lastWidget(h), /failed: 1/, `counter ticked: ${lastWidget(h)}`);
+		const ledger = fs.readFileSync(path.join(dirB, "ledger.ndjson"), "utf-8");
+		assert.match(ledger, new RegExp(`"failed: sender inbox unreachable \\(pi-a\\)"`), "ledger note names the unreachable sender");
+	} finally {
+		fs.chmodSync(path.join(dirA, "inbox"), 0o755); // allow the cleanup rm
+		await h.handlers.session_shutdown();
+		delete process.env.PI_TRIGGER_DIR;
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test("unreadable claimed envelope: safeRead degrades to '' → malformed → failed/", { timeout: 10000 }, async (t) => {
+	t.mock.timers.enable({ apis: ["setInterval"] });
+	const { root, dirA, dirB } = makeFleet();
+	process.env.PI_TRIGGER_DIR = dirB;
+	const h = activate();
+	const req = envelope("pi-b", "count me");
+	try {
+		await h.handlers.session_start(null, h.ctx);
+		const file = path.join(dirB, "inbox", `${req.id}.json`);
+		fs.writeFileSync(file, JSON.stringify(req));
+		fs.chmodSync(file, 0o000); // readable dir, unreadable file: readFileSync throws (cleanup works: unlink needs only dir write)
+		await runTicks(t, 1);
+		assert.ok(fs.existsSync(path.join(dirB, "failed", `${req.id}.json`)), "claimed but unreadable → failed/");
+		const ledger = fs.readFileSync(path.join(dirB, "ledger.ndjson"), "utf-8");
+		assert.match(ledger, /malformed envelope/, "ledger records the failure");
+		assert.match(lastWidget(h), /failed: 1/, `counter ticked: ${lastWidget(h)}`);
+	} finally {
+		await h.handlers.session_shutdown();
+		delete process.env.PI_TRIGGER_DIR;
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test("/pi-trigger: unknown subcommand warns; dormant agent reports; print mode uses console.log", { timeout: 10000 }, async (t) => {
+	t.mock.timers.enable({ apis: ["setInterval"] });
+	const { root, dirA, dirB } = makeFleet();
+	process.env.PI_TRIGGER_DIR = dirB;
+	const h = activate();
+	try {
+		// dormant: the command answers before any session_start wired `dir`
+		await h.commands["pi-trigger"].handler("list", h.ctx);
+		assert.match(h.notified.at(-1) ?? "", /pi-trigger: dormant \(no PI_TRIGGER_DIR configured\)/, "dormant notice");
+
+		// empty args default to "list"; the ledger is still empty here
+		await h.handlers.session_start(null, h.ctx);
+		await h.commands["pi-trigger"].handler("", h.ctx);
+		assert.match(h.notified.at(-1) ?? "", /\(no mail activity yet\)/, "empty state via UI");
+		// ledger edge lines: only-id (at/note absent → the ?? "" fallbacks) and a
+		// corrupt line (the skip-bad-line catch)
+		fs.appendFileSync(path.join(dirB, "ledger.ndjson"), JSON.stringify({ id: "msg-min" }) + "\n");
+		fs.appendFileSync(path.join(dirB, "ledger.ndjson"), "not-json\n");
+		// unknown subcommand → usage warning, no listing
+		const at = h.notified.length;
+		await h.commands["pi-trigger"].handler("status", h.ctx);
+		assert.match(h.notified[at] ?? "", /usage: \/pi-trigger \[list\] \(unknown subcommand: status\)/, "usage warning");
+		assert.equal(h.notified.length, at + 1, "nothing else emitted");
+
+		// print mode (no UI): the listing goes to console.log instead of ui.notify
+		const logs: string[] = [];
+		const orig = console.log;
+		console.log = (msg: string) => { logs.push(msg); };
+		try {
+			await h.commands["pi-trigger"].handler("list", { hasUI: false } as never);
+		} finally {
+			console.log = orig;
+		}
+		assert.match(logs.join("\n"), /pi-trigger mail log — agent pi-b/, "print-mode header");
+		// the crafted ledger lines render: the only-id entry lists with empty note,
+		// the corrupt line was skipped by the parser (no crash)
+		assert.match(logs.join("\n"), /from \? · \? · msg-min · $/m, "only-id ledger line tolerated");
 	} finally {
 		await h.handlers.session_shutdown();
 		delete process.env.PI_TRIGGER_DIR;
