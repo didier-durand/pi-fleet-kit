@@ -114,6 +114,7 @@ checks, directives, queuing) fits in one readable file.
 | R12 | Replies | auto-reply envelope echoing correlation_id to the sender's inbox | 12 | shipped 0.2.0 |
 | R13 | Trace identity | envelopes carry the sender session id; deliveries become session entries the receiver's telemetry links to the sender's trace (distributed traces) | 13 | shipped 0.3.0 |
 | R14 | Attachments | messages carry files in `attachments/<msg-id>/`, listed in the header; send.sh copies them before the envelope commit | 14 | shipped 0.4.0 |
+| R15 | Status surfaces | footer widget (sent/received/failed) + `/pi-trigger list` mail log: origin, type, id, date, ledger note; envelope copy consulted while it survives | 15 | shipped 0.4.2/0.4.3 |
 
 ### R1 — Never harms the agent
 
@@ -342,6 +343,16 @@ are LISTED in the header:
   (observation cap — the cap gates the observe loop, not consumption).
 - The extension clears its timer on `session_shutdown`.
 
+### R15 — Status surfaces
+
+- The footer widget (v0.4.2): `pi-trigger: sent: N · received: N · failed: N` —
+  `sent` observed on bash tool results, `received`/`failed` ticked by the
+  extension itself.
+- The `/pi-trigger list` command (v0.4.3): a detailed mail log —
+  SENT rows parsed from send.sh's `sent:' lines (session-scoped),
+  RECEIVED/FAILED rows from the persisted ledger with origin/type resolved
+  from the surviving envelope copy (`?` after retention prunes it),
+  newest-first, at most 20 rows per section.
 ## Open questions
 
 - **inotify-based watching**: could reduce latency from 1.5–3s to
@@ -360,3 +371,4 @@ are LISTED in the header:
 | 1.2.0 | 2026-11-27 | Didier Durand | R13 trace identity specified and shipped in v0.3.0 (session_id in envelopes, .sender identity file, mailbox session entries, pi-obs span links); the fleet mailbox architecture summary inlined (normative) after pi-mailbox-arch.json was removed |
 | 1.2.1 | 2026-11-27 | Didier Durand | step-4 divergence references repointed to the inlined architecture summary |
 | 1.3.0 | 2026-11-27 | Didier Durand | R14 attachments specified and shipped in v0.4.0: optional header field (name/bytes/sha256, fail-closed validation), attachments/<msg-id>/ staging with copy-before-commit, delivery manifest line, orphan discipline |
+| 1.4.0 | 2026-11-30 | Didier Durand | R15 status surfaces: footer widget (shipped v0.4.2) and /pi-trigger list mail log (shipped v0.4.3) specified |

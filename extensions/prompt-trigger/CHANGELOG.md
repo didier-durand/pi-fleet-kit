@@ -1,4 +1,13 @@
-## [0.4.1] - 2026-11-30
+## [0.4.3] - 2026-11-30
+
+- `/pi-trigger list`: a detailed mail log — every message sent, received and
+  failed with origin (peer agent), type, message id, date and the ledger
+  note. Sends are parsed from send.sh's `sent:' lines (session-scoped);
+  receives/failures come from the persisted ledger, with origin/type
+  re-read from the envelope copy when one survives in working/, processed/
+  or failed/ (`?` fallback after retention prunes it).
+
+## [0.4.2] - 2026-11-30
 
 - Footer status: the extension renders its own `pi-trigger` widget once the
   mailbox bridge is active — `pi-trigger: sent: N · received: N · failed: N`.
@@ -7,6 +16,8 @@
   `failed` when THIS receiver moves an envelope to failed/ (malformed,
   max attempts, sender unreachable, no answer). Per agent, zeroed at
   session start.
+
+## [0.4.1] - 2026-11-30
 
 - Envelope protocol identity: every header now starts with `protocol`
   (`"pi-fleet-kit"`) and `version` (`"0.1.0"`), with `type` right

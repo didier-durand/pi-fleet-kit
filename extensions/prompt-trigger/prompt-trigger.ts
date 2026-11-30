@@ -81,6 +81,9 @@ export default function (pi: ExtensionAPI) {
 	// received  = envelopes delivered as prompts (requests AND replies)
 	// failed    = envelopes THIS receiver moved to failed/ (malformed, max attempts)
 	const mail = { sent: 0, received: 0, failed: 0 };
+	// per-send details for /pi-trigger list (session-scoped: send.sh prints the
+	// envelope path + ids; the envelope itself lives in the RECIPIENT's dir)
+	const sentLog: Array<{ id: string; to: string; at: string }> = [];
 	let uiCtx: ExtensionContext | null = null;
 	const STATUS_KEY = "pi-trigger";
 	const ANSI_DIM_GREY = "\x1b[38;5;102m"; // the pi footer dim grey (same byte as pi-obs)
@@ -532,6 +535,10 @@ export default function (pi: ExtensionAPI) {
 				mail.sent += n;
 				renderMailStatus();
 			}
+			// /pi-trigger list details: send.sh prints 'sent: <path> (from=.. to=.. type=.. id=..)'
+			for (const m of text.matchAll(/^sent: .*\(from=[^ )]+ to=([^ )]+) type=[^ )]+ id=(msg-[0-9-]+)\)/gm)) {
+				sentLog.push({ id: m[2], to: m[1], at: new Date().toISOString() });
+			}
 		} catch { /* observation must never block a tool result (R1) */ }
 	});
 	pi.on("agent_end", async (_event, ctx) => {
@@ -544,5 +551,75 @@ export default function (pi: ExtensionAPI) {
 			workingReplies.delete(claimed);
 			settleReply(pi, dir, selfId, claimed, env, answer ?? undefined);
 		}
+	});
+	// --- /pi-trigger command ---------------------------------------------------
+
+	// Mail log details: sends are session-scoped (observed from send.sh's
+	// 'sent:' lines — the envelope lives in the recipient's dir); receives and
+	// failures come from the persisted ledger, with origin/type re-read from
+	// the envelope when the processed/failed copy is still around.
+	pi.registerCommand("pi-trigger", {
+		description: "Mailbox activity: messages sent / received / failed (usage: /pi-trigger [list])",
+		handler: (async (args: string, ctx: ExtensionCommandContext) => {
+			const sub = args.trim().split(/\s+/)[0] || "list";
+			if (sub !== "list") {
+				ctx.ui.notify("usage: /pi-trigger [list] (unknown subcommand: " + sub + ")", "warning");
+				return;
+			}
+			const emit = (text: string): void => {
+				if (ctx.hasUI) ctx.ui.notify(text, "info");
+				else console.log(text);
+			};
+			if (!dir) {
+				emit("pi-trigger: dormant (no PI_TRIGGER_DIR configured)");
+				return;
+			}
+			const short = (iso: string): string => iso.replace("T", " ").slice(0, 19) + "Z";
+			const MAX_ROWS = 20;
+
+			// received/failed: fresh ledger read
+			const entries: Array<{ id: string; at: string; note: string }> = [];
+			try {
+				for (const line of fs.readFileSync(ledgerPath(dir), "utf-8").split("\n")) {
+					if (!line.trim()) continue;
+					try {
+						const doc = JSON.parse(line) as { id?: unknown; at?: unknown; note?: unknown };
+						if (typeof doc.id === "string") {
+							entries.push({ id: doc.id, at: String(doc.at ?? ""), note: String(doc.note ?? "") });
+						}
+					} catch { /* skip bad line */ }
+				}
+			} catch { /* no ledger yet */ }
+
+			// origin resolution: re-read the envelope wherever its copy survives
+			const originOf = (id: string): { from: string; type: string } => {
+				for (const sub of ["working", "processed", "failed", "inbox"]) {
+					try {
+						const doc = JSON.parse(fs.readFileSync(path.join(dir!, sub, id + ".json"), "utf-8")) as unknown;
+						const env = parseEnvelope(JSON.stringify(doc), selfId);
+						if (env) return { from: env.from, type: env.type };
+					} catch { /* try next location */ }
+				}
+				return { from: "?", type: "?" }; // processed/ retention pruned it
+			};
+
+			emit("pi-trigger mail log — agent " + selfId + " (ledger: " + entries.length + " handled · sent this session: " + sentLog.length + ")");
+			if (sentLog.length > 0) {
+				emit("SENT");
+				for (const e of sentLog.slice(-MAX_ROWS)) emit("  " + short(e.at) + " · to " + e.to + " · " + e.id);
+				if (sentLog.length > MAX_ROWS) emit("  … and " + (sentLog.length - MAX_ROWS) + " earlier");
+			}
+			if (entries.length > 0) {
+				emit("RECEIVED");
+				let shown = 0;
+				for (const e of [...entries].reverse()) {
+					if (shown >= MAX_ROWS) { emit("  … and " + (entries.length - MAX_ROWS) + " earlier"); break; }
+					const o = originOf(e.id);
+					emit("  " + short(e.at) + " · from " + o.from + " · " + o.type + " · " + e.id + " · " + e.note);
+					shown++;
+				}
+			}
+			if (sentLog.length === 0 && entries.length === 0) emit("  (no mail activity yet)");
+		}) as never,
 	});
 }

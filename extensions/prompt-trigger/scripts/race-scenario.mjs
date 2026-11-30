@@ -62,6 +62,8 @@ const handlers = {};
 activate({
 	on: (e, h) => { handlers[e] = h; },
 	sendUserMessage: (text) => { sent.push(text); },
+	appendEntry: () => {},
+	registerCommand: () => {},
 });
 const ctx = { hasUI: true, ui: { notify: () => {} }, newSession: () => Promise.resolve() };
 

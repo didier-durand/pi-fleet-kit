@@ -81,6 +81,30 @@ pi-trigger: sent: 3 · received: 5 · failed: 1
 
 The counters are per agent and per session (zeroed at session start).
 
+## The /pi-trigger command
+
+```
+/pi-trigger list
+```
+
+A detailed mail log — one row per message, newest first:
+
+```
+pi-trigger mail log — agent pi-b (ledger: 2 handled · sent this session: 1)
+SENT
+  2026-11-30 07:30:12Z · to pi-a · msg-1796...
+RECEIVED
+  2026-11-30 07:30:15Z · from pi-a · request · msg-1796... · delivered: awaiting reply
+  2026-11-30 07:30:10Z · from ? · ? · msg-1794... · malformed envelope: not JSON
+```
+
+- **SENT** rows come from send.sh's `sent:` lines (recipient + message id) —
+  session-scoped, they vanish with the session.
+- **RECEIVED** rows come from the persisted ledger (survives restarts); the
+  origin agent and type are re-read from the envelope copy while one survives
+  in `working/`, `processed/` or `failed/` (`?` once retention prunes it).
+- At most 20 rows per section, "… and N earlier" beyond that.
+
 ## Cost and performance
 
 | Aspect | Detail |

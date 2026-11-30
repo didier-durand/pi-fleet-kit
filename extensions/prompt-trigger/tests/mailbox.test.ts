@@ -60,10 +60,12 @@ function activate(): Harness {
 	const newSessions: Array<Record<string, unknown>> = [];
 	const appended: Array<{ type: string; data: unknown }> = [];
 	const handlers: Record<string, (e?: unknown, c?: unknown) => Promise<void>> = {};
+	const commands: Record<string, { description: string; handler: (args: string, ctx: unknown) => Promise<void> }> = {};
 	const pi = {
 		on: (event: string, handler: unknown) => { handlers[event] = handler as never; },
 		sendUserMessage: (text: string, opts?: unknown) => { sent.push({ text, opts }); },
 		appendEntry: (type: string, data?: unknown) => { appended.push({ type, data }); },
+		registerCommand: (name: string, def: { description: string; handler: (args: string, ctx: unknown) => Promise<void> }) => { commands[name] = def; },
 	};
 	const widgets: Array<{ key: string; lines: string[] }> = [];
 	const ctx = {
@@ -78,7 +80,7 @@ function activate(): Harness {
 		] },
 	};
 	activatePromptTrigger(pi as never);
-	return { pi: pi as never, sent, notified, newSessions, appended, handlers, ctx: ctx as never, widgets };
+	return { pi: pi as never, commands, sent, notified, newSessions, appended, handlers, ctx: ctx as never, widgets };
 }
 
 // the two-tick lifecycle: mailbox envelopes are consumed on the FIRST tick
@@ -826,6 +828,44 @@ test("footer status counts: sent (bash results), received (deliveries), failed (
 		assert.match(last(), /failed: 1/, `malformed counted: ${last()}`);
 		assert.ok(fs.existsSync(path.join(dirB, "failed", "msg-bad.json")), "the malformed envelope is in failed/");
 		assert.match(last(), /pi-trigger: sent: 1 · received: 1 · failed: 1/, `final state: ${last()}`);
+	} finally {
+		await h.handlers.session_shutdown();
+		delete process.env.PI_TRIGGER_DIR;
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+});
+
+// --- /pi-trigger list: the mail log ------------------------------------------
+
+test("/pi-trigger list: sent (session) + received/failed (ledger) with origins", { timeout: 10000 }, async (t) => {
+	t.mock.timers.enable({ apis: ["setInterval"] });
+	const { root, dirA, dirB } = makeFleet();
+	process.env.PI_TRIGGER_DIR = dirB;
+	const h = activate();
+	try {
+		await h.handlers.session_start(null, h.ctx);
+		const notifiedAt = h.notified.length;
+
+		// SENT detail: parsed from the bash 'sent:' line (id + recipient)
+		await h.handlers.tool_execution_end({ type: "tool_execution_end", toolName: "bash", result: "sent: /exchange/pi-b/inbox/msg-1-2.json (from=pi-a to=pi-b type=request id=msg-1-2)", isError: false });
+
+		// RECEIVED detail: one request delivered (processed/ keeps the envelope)
+		fs.mkdirSync(path.join(dirA, "inbox"), { recursive: true });
+		const req = envelope("pi-b", "count me");
+		fs.writeFileSync(path.join(dirB, "inbox", `${req.id}.json`), JSON.stringify(req));
+		await runTicks(t, 1);
+
+		// FAILED detail: a malformed envelope
+		fs.writeFileSync(path.join(dirB, "inbox", "msg-bad.json"), "{ not an envelope");
+		await runTicks(t, 1);
+
+		// the command lists all three sections with origins, dates, notes
+		await h.commands["pi-trigger"].handler("list", h.ctx);
+		const out = h.notified.slice(notifiedAt).join("\n");
+		assert.match(out, /pi-trigger mail log — agent pi-b/, "header names the agent");
+		assert.match(out, /SENT\n  20[0-9-]+ [0-9:]+Z · to pi-b · msg-1-2/, "sent row: date, origin, id");
+		assert.match(out, /20[0-9-]+ [0-9:]+Z · from pi-a · request · msg-1[0-9-]+ · delivered/, "received row: origin, type, note (ledger newest-first)");
+		assert.match(out, /20[0-9-]+ [0-9:]+Z · from \? · \? · msg-bad · malformed envelope/, "failed row falls back to ? when no envelope copy survives");
 	} finally {
 		await h.handlers.session_shutdown();
 		delete process.env.PI_TRIGGER_DIR;

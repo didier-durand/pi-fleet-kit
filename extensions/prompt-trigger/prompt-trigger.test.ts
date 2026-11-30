@@ -48,10 +48,12 @@ function activate(): Harness {
 	const newSessions: Array<Record<string, unknown>> = [];
 	const appended: Array<{ type: string; data: unknown }> = [];
 	const handlers: Record<string, (e?: unknown, c?: unknown) => Promise<void>> = {};
+	const commands: Record<string, { description: string; handler: (args: string, ctx: unknown) => Promise<void> }> = {};
 	const pi = {
 		on: (event: string, handler: unknown) => { handlers[event] = handler as never; },
 		sendUserMessage: (text: string, opts?: unknown) => { sent.push({ text, opts }); },
 		appendEntry: (type: string, data?: unknown) => { appended.push({ type, data }); },
+		registerCommand: (name: string, def: { description: string; handler: (args: string, ctx: unknown) => Promise<void> }) => { commands[name] = def; },
 	};
 	const ctx = {
 		hasUI: true,
@@ -62,7 +64,7 @@ function activate(): Harness {
 		newSession: (o: Record<string, unknown>) => { newSessions.push(o); return Promise.resolve(); },
 	};
 	activatePromptTrigger(pi as never);
-	return { sent, notified, newSessions, appended, handlers, ctx: ctx as never };
+	return { commands, sent, notified, newSessions, appended, handlers, ctx: ctx as never };
 }
 
 function tmpdir(): string {
