@@ -13,7 +13,7 @@ description: >
 
 # Prompting Another Agent
 
-Skill version: 1.2.0 (semver — matches tag skill-prompt-agent-1.2.0)
+Skill version: 1.3.0 (semver — matches tag skill-prompt-agent-1.3.0)
 Author: Didier Durand
 Date: 2026-11-30
 
@@ -109,6 +109,27 @@ Report back via: <channel from the list below>
 
 Only use the channel named in the prompt; delivering results anywhere else
 is a lost result.
+
+## Cascades (delegation chains)
+
+Work orders compose: a worker may itself delegate sub-work to another agent
+under the same contract — e.g. a planning agent hands implementation to a
+coding peer and has the result reviewed before reporting back. The chain
+ends when every hop reports DONE and the origin consumes one final result.
+
+Principles that keep a cascade from collapsing into confusion:
+
+- **Pairwise contracts only** — each hop is one self-sufficient work order
+  between two agents; no group chats, no broadcasts. Each agent in the chain
+  knows only its requester and (optionally) its own delegates.
+- **The origin sees only the end** — a requester consumes the final report
+  from its direct worker; intermediate hops are that worker's responsibility.
+- **Identity stays honest** — the `Requester` of each hop is the agent that
+  issued it; never forge an upstream name to reuse its authority.
+- **Pick peers by profile** — `/fleet/agent-registry.md` lists every agent
+  and what it is best at; match the sub-task to the profile.
+- **Costs compound** — every hop is a full agent turn; prefer one
+  well-formed order to a relay of fragments.
 
 ## Result format (every report, any channel)
 
