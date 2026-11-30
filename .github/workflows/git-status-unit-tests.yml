@@ -15,7 +15,7 @@ on:
       - ".github/workflows/git-status-unit-tests.yml"
 
 permissions:
-  contents: read
+  contents: write # the coverage badge publish step (badges branch)
 
 jobs:
   tests:
@@ -32,3 +32,21 @@ jobs:
       # are hermetic (scriptable git/exec fakes, no live calls).
       - name: Unit tests + coverage
         run: utils/run-tests.sh git-status
+        env:
+          COVERAGE_BADGE_OUT: badge/git-status.json
+          COVERAGE_BADGE_NAME: git-status
+
+      # The coverage badge: a shields.io endpoint JSON with the overall
+      # statements/branches coverage, published to the orphan `badges`
+      # branch (raw.githubusercontent URL — the README badges read it via
+      # img.shields.io/endpoint). main only: PR runs must not write.
+      # keep_files keeps the OTHER extensions' badge files intact.
+      - name: Publish coverage badge
+        if: github.ref == 'refs/heads/main'
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_branch: badges
+          publish_dir: ./badge
+          keep_files: true
+          commit_message: "coverage badge: git-status (run ${{ github.run_id }})"

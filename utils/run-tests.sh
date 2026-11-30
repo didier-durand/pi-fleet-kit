@@ -9,6 +9,12 @@
 # Zero repo dependencies: c8 is installed ephemerally (--no-save, like tsc in
 # check-extension.sh); the tests themselves run on Node's built-in test
 # runner with native TypeScript type stripping (Node >= 23.6).
+#
+# Coverage badge (optional): when COVERAGE_BADGE_OUT is set (path for the
+# JSON file) and COVERAGE_BADGE_NAME (badge label), a shields.io endpoint
+# JSON is written there with the overall statements/branches coverage —
+# the *-unit-tests workflows publish these to the `badges` branch, which
+# the README's coverage badges read from.
 set -euo pipefail
 
 NAME="${1:?usage: run-tests.sh <extension-dir-name> [test-path...]}"
@@ -74,7 +80,8 @@ awk '
 # Markdown table from c8's istanbul JSON (coverage-final.json): one row per
 # measured source file plus an overall totals row.
 node --input-type=module -e '
-import { readFileSync, readdirSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import * as path from "node:path";
 const dir = ".coverage";
 const file = readdirSync(dir).find((f) => f.endsWith("coverage-final.json"));
 if (!file) process.exit(0);
@@ -102,6 +109,21 @@ for (const r of rows) {
 	console.log(`| ${r.name} | ${pct(...r.s)} | ${pct(...r.b)} | ${pct(...r.f)} |`);
 }
 console.log(`| **All files** | **${pct(...totals.s)}** | **${pct(...totals.b)}** | **${pct(...totals.f)}** |`);
+
+// optional shields.io endpoint JSON for the README coverage badges
+if (process.env.COVERAGE_BADGE_OUT && process.env.COVERAGE_BADGE_NAME) {
+	const lines = totals.s[1] ? (totals.s[0] / totals.s[1]) * 100 : 0;
+	const branches = totals.b[1] ? (totals.b[0] / totals.b[1]) * 100 : 0;
+	const worst = Math.min(lines, branches);
+	const color = worst >= 95 ? "brightgreen" : worst >= 90 ? "yellow" : worst >= 80 ? "orange" : "red";
+	mkdirSync(path.dirname(process.env.COVERAGE_BADGE_OUT), { recursive: true });
+	writeFileSync(process.env.COVERAGE_BADGE_OUT, JSON.stringify({
+		schemaVersion: 1,
+		label: process.env.COVERAGE_BADGE_NAME,
+		message: `L ${lines.toFixed(1)}% · B ${branches.toFixed(1)}%`,
+		color,
+	}));
+}
 ' > /tmp/cov-rows.txt || true
 
 {

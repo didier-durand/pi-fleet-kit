@@ -15,7 +15,7 @@ on:
       - ".github/workflows/pi-obs-unit-tests.yml"
 
 permissions:
-  contents: read
+  contents: write # the coverage badge publish step (badges branch)
 
 jobs:
   tests:
@@ -35,3 +35,21 @@ jobs:
       # via the package's own test_pi_obs.sh suite, not this workflow.
       - name: Unit tests + coverage
         run: utils/run-tests.sh pi-obs "tests/unit/**/*.test.ts"
+        env:
+          COVERAGE_BADGE_OUT: badge/pi-obs.json
+          COVERAGE_BADGE_NAME: pi-obs
+
+      # The coverage badge: a shields.io endpoint JSON with the overall
+      # statements/branches coverage, published to the orphan `badges`
+      # branch (raw.githubusercontent URL — the README badges read it via
+      # img.shields.io/endpoint). main only: PR runs must not write.
+      # keep_files keeps the OTHER extensions' badge files intact.
+      - name: Publish coverage badge
+        if: github.ref == 'refs/heads/main'
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_branch: badges
+          publish_dir: ./badge
+          keep_files: true
+          commit_message: "coverage badge: pi-obs (run ${{ github.run_id }})"

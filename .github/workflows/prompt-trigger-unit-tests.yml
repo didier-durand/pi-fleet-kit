@@ -15,7 +15,7 @@ on:
       - ".github/workflows/prompt-trigger-unit-tests.yml"
 
 permissions:
-  contents: read
+  contents: write # the coverage badge publish step (badges branch)
 
 jobs:
   tests:
@@ -32,3 +32,21 @@ jobs:
       # key needed: the tests are hermetic (real temp dirs, mocked timers).
       - name: Unit tests + coverage
         run: utils/run-tests.sh prompt-trigger
+        env:
+          COVERAGE_BADGE_OUT: badge/prompt-trigger.json
+          COVERAGE_BADGE_NAME: prompt-trigger
+
+      # The coverage badge: a shields.io endpoint JSON with the overall
+      # statements/branches coverage, published to the orphan `badges`
+      # branch (raw.githubusercontent URL — the README badges read it via
+      # img.shields.io/endpoint). main only: PR runs must not write.
+      # keep_files keeps the OTHER extensions' badge files intact.
+      - name: Publish coverage badge
+        if: github.ref == 'refs/heads/main'
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_branch: badges
+          publish_dir: ./badge
+          keep_files: true
+          commit_message: "coverage badge: prompt-trigger (run ${{ github.run_id }})"

@@ -101,6 +101,13 @@ flowchart LR
 |---|---|
 | `utils/check-extension.sh <name>` | the three `*-check-sanity` workflows |
 | `utils/run-tests.sh <name> [paths…]` | the three `*-unit-tests` workflows |
+
+Coverage badges: each unit-test run also emits a shields.io endpoint JSON
+(`COVERAGE_BADGE_OUT`, written by `run-tests.sh`) and publishes it to the
+orphan **`badges`** branch (main runs only) — the README's per-extension
+coverage badges read these files via `img.shields.io/endpoint` (color:
+brightgreen ≥ 95, yellow ≥ 90, orange ≥ 80, red below — matching the
+coverage gates).
 | `config/otelcol-jaeger.yaml` | the `jaeger` compose service (second-level: receives from the collector in production, not CI) |
 | `config/otelcol-capture.yaml` | the `otlp-collector` compose service, CI config (`OTELCOL_CONFIG=otelcol-capture.yaml`) — file-only capture backend |
 | `config/otelcol-watchdog.yaml` | the `otlp-collector` compose service, host config (default) — Jaeger fan-out + permanent archive; tailed by `otel-watchdog` |
