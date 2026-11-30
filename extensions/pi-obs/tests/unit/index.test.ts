@@ -606,7 +606,7 @@ test("stats retained: footer status with UI, /pi-obs json + all, print-mode stdo
 	const emptyCtx = mockContext({ mode: "tui", hasUI: true, branch: [], sessionId: "s2" });
 	await pi.emit("session_start", { reason: "startup" }, emptyCtx);
 	const cleared = (pi.lastContext as unknown as { uiLog: { widgets: { key: string; lines: string[] | undefined }[] } }).uiLog.widgets;
-	assert.ok(cleared.some((s) => s.key === "pi-obs" && (s.lines ?? []).join("\n") === "[38;5;102mpi-obs: turns: 0 · tool calls: 0 · spans: 1 · errors: total: 0 - faulted hooks: 0 - drop events: 0 - exporter faults: 0[0m"), `permanent footer shows zeroed counts from launch: ${JSON.stringify(cleared)}`);
+	assert.ok(cleared.some((s) => s.key === "pi-obs" && (s.lines ?? []).join("\n") === "[38;5;102mpi-obs: turns: 0 · tool calls: 0 | file - spans: 1 · faulted hooks: 0 · drops: 0 · export faults: 0[0m"), `permanent footer shows zeroed counts from launch: ${JSON.stringify(cleared)}`);
 
 	// dynamic mode (PI_OBS_STATUS_VISIBLE=0): zero usage clears the footer ("")
 	pi = mockPi({ cwd: "/work/demo", sessionId: "sess-0001", sessionFile: "/work/demo/.pi/sessions/sess-0001.jsonl", sessionDir: dir, model: { provider: "openrouter", id: "nvidia/nemotron-3.5-lightning" } });
@@ -615,7 +615,7 @@ test("stats retained: footer status with UI, /pi-obs json + all, print-mode stdo
 	const dynamic = (pi.lastContext as unknown as { uiLog: { widgets: { key: string; lines: string[] | undefined }[] } }).uiLog.widgets;
 	const dynamicValue = (dynamic.at(-1)?.lines ?? []).join("\n");
 	assert.ok(!dynamicValue.includes("tok"), `dynamic mode shows no usage at zero activity: ${dynamicValue}`);
-	assert.ok(dynamicValue.includes("errors: total: 0"), `the always-on breakdown remains in dynamic mode: ${dynamicValue}`);
+	assert.ok(dynamicValue.includes("faulted hooks: 0"), `the always-on fault counters remain in dynamic mode: ${dynamicValue}`);
 
 	// /pi-obs json in print mode → stdout
 	await pi.runCommand("pi-obs", "json");
@@ -978,7 +978,7 @@ test("the footer status carries a live error counter: queue drops update it imme
 	// one SYNCHRONOUS burst: the model span + the token-counter metrics overflow the 1-deep queue
 	await pi.emit("message_end", { message: { role: "assistant", provider: "openrouter", model: "m", content: "x", usage: { input: 1, output: 1, cacheRead: 1, cacheWrite: 1, reasoning: 1, totalTokens: 5 }, stopReason: "stop" } }, ctx);
 	const entries = statusValues(ctx);
-	assert.ok((entries.at(-1) ?? "").includes("errors: total:"), `the error report appeared live: ${entries.at(-1)}`);
+	assert.ok((entries.at(-1) ?? "").includes("drops: 1"), `the live fault counters appeared on the footer: ${entries.at(-1)}`);
 });
 
 const statusValues = (ctx: unknown): string[] =>
@@ -993,7 +993,7 @@ test("the footer status shows the ⚠ counter when faults were detected (and sta
 	await pi.emit("session_start", { reason: "startup" }, cleanCtx);
 	const cleanEntries = statusValues(cleanCtx);
 	assert.ok(cleanEntries.length > 0, "the status line was set");
-	assert.ok(cleanEntries.at(-1)?.includes("errors: total: 0"), `the clean footer still carries the zeroed breakdown: ${cleanEntries.at(-1)}`);
+	assert.ok(cleanEntries.at(-1)?.includes("faulted hooks: 0"), `the clean footer still carries the zeroed counters: ${cleanEntries.at(-1)}`);
 
 	// handler fault: the counter appears on the footer, live — a clean
 	// session_start first stores the context, the poisoned one then faults
@@ -1016,7 +1016,7 @@ test("/pi-obs reset-errors zeroes the counters, cleans the footer, and re-arms d
 	await pi.emit("before_provider_request", {}, ctx);
 	// burst → overflow → drop events counted on the footer
 	await pi.emit("message_end", { message: { role: "assistant", provider: "openrouter", model: "m", content: "x", usage: { input: 1, output: 1, cacheRead: 1, cacheWrite: 1, reasoning: 1, totalTokens: 5 }, stopReason: "stop" } }, ctx);
-	assert.ok((statusValues(ctx).at(-1) ?? "").includes("drop events: 1"), `pre-reset: ${statusValues(ctx).at(-1)}`);
+	assert.ok((statusValues(ctx).at(-1) ?? "").includes("drops: 1"), `pre-reset: ${statusValues(ctx).at(-1)}`);
 
 	// reset → counters zero, footer clean
 	const out: string[] = [];
@@ -1024,11 +1024,11 @@ test("/pi-obs reset-errors zeroes the counters, cleans the footer, and re-arms d
 	await pi.runCommand("pi-obs", "reset-errors");
 	console.log = () => {};
 	assert.ok(out.some((l) => l.includes("error counters reset to zero")), `reset output: ${out.join(" | ")}`);
-	assert.ok((statusValues(ctx).at(-1) ?? "").includes("errors: total: 0 - faulted hooks: 0 - drop events: 0 - exporter faults: 0"), `current footer zeroed after reset: ${statusValues(ctx).at(-1)}`);
+	assert.ok((statusValues(ctx).at(-1) ?? "").includes("faulted hooks: 0 · drops: 0 · export faults: 0"), `current footer zeroed after reset: ${statusValues(ctx).at(-1)}`);
 
 	// re-armed: a SECOND burst detects drop events fresh (counter counts again)
 	await pi.emit("message_end", { message: { role: "assistant", provider: "openrouter", model: "m", content: "y", usage: { input: 2, output: 2, cacheRead: 2, cacheWrite: 2, reasoning: 2, totalTokens: 10 }, stopReason: "stop" } }, ctx);
-	assert.ok((statusValues(ctx).at(-1) ?? "").includes("drop events: 1"), `post-reset detection fresh: ${statusValues(ctx).at(-1)}`);
+	assert.ok((statusValues(ctx).at(-1) ?? "").includes("drops: 1"), `post-reset detection fresh: ${statusValues(ctx).at(-1)}`);
 });
 
 test("/pi-obs errors lists the detected error events; reset clears the list (R7)", async () => {
@@ -1127,5 +1127,5 @@ test("the footer error report turns RED the moment at least one error is detecte
 	const values = statusValues(ctx);
 	const redEntry = values.find((v) => v.includes("faulted hooks: 1"));
 	assert.ok(redEntry !== undefined, `fault footer: ${JSON.stringify(values)}`);
-	assert.ok(redEntry.includes(`${RED}errors: total: 1`) && redEntry.includes(`${RESET}`), `the report is wrapped in red: ${JSON.stringify(redEntry)}`);
+	assert.ok(redEntry.includes(`${RED}faulted hooks: 1`) && redEntry.includes(`${RESET}`), `the report is wrapped in red: ${JSON.stringify(redEntry)}`);
 });

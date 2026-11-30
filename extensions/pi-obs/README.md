@@ -91,22 +91,25 @@ $0.01, then 2 decimals.
 Scope: the ACTIVE branch of the current session — after a fork or
 branch switch the numbers follow the current head, not the whole file.
 
-### The error report
+### The fault counters
 
-**The error breakdown is ALWAYS displayed**, zeroed when nothing was
-detected (`errors: total: 0 - faulted hooks: 0 - …`), and updated live
+**The fault counters are ALWAYS displayed**, zeroed when nothing was
+detected (`faulted hooks: 0 · drops: 0 · export faults: 0`), and updated live
 the moment a fault is detected (no waiting for the next turn):
 
 ```
-pi-obs: 12.4k tok · $0.09 · errors: total: 3 - faulted hooks: 1 - drop events: 1 - exporter faults: 1
+pi-obs: turns: 12 · tool calls: 3 | otlp - spans: 45 · faulted hooks: 1 · drops: 1 · export faults: 1
 ```
+
+The counters sit in the tail after the `otlp -` label; the activity
+group is on the first half of the line.
 
 - `faulted hooks` — hooks whose handler threw (one per hook — a faulted
   handler is disabled for the rest of the session)
-- `drop events` — telemetry items dropped (queue overflow / closed queue)
-- `exporter faults` — export attempts that exhausted their retries
+- `drops` — telemetry items dropped (queue overflow / closed queue)
+- `export faults` — export attempts that exhausted their retries
 
-The report turns RED at that instant (raw ANSI; the footer pipeline is
+The fault group turns RED at that instant (raw ANSI; the footer pipeline is
 ANSI-safe). `/pi-obs status` carries the same breakdown;
 `/pi-obs errors` lists the events themselves; `/pi-obs reset-errors`
 zeroes the counters. Zero faults: the numbers stay at zero.
@@ -205,7 +208,7 @@ Matched bytes are replaced by `[REDACTED]`.
 | Variable | Default | Description |
 |---|---|---|
 | `PI_OBS_QUEUE_MAX` | `4096` | Bounded queue size. When full, the oldest records are dropped (drop-oldest backpressure — the agent is never blocked). |
-| `PI_OBS_STATUS_VISIBLE` | `1` | The footer status line is PERMANENT by default — it shows `pi-obs: turns: N · tool calls: N · spans: N · errors: …` from launch (`turns:` closed `pi.turn` spans, `tool calls:` closed `pi.tool <name>` spans, `spans:` the live enqueued-span total — only when telemetry is active; NO usage/cost here: the core footer already shows it). Set `0` for the dynamic appearance (empty until content; the error report still forces visibility when a fault is detected). |
+| `PI_OBS_STATUS_VISIBLE` | `1` | The footer status line is PERMANENT by default — it shows `pi-obs: turns: N · tool calls: N | otlp - spans: N · faulted hooks: N · drops: N · export faults: N` from launch (`turns:` closed `pi.turn` spans, `tool calls:` closed `pi.tool <name>` spans, `spans:` the live enqueued-span total — only when telemetry is active; NO usage/cost here: the core footer already shows it). Set `0` for the dynamic appearance (empty until content; the fault counters still force visibility when a fault is detected). |
 | `PI_OBS_RESOURCE_SERVICE` | `pi-agent` | OTel `service.name` resource attribute. Set per-agent (e.g. `pi-agent-pi-coding-1`) to distinguish agents in the Jaeger UI. |
 
 ## Fleet integration (compose.yml)

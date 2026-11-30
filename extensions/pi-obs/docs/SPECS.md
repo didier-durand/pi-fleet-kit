@@ -257,19 +257,21 @@ agent in any mode.
   (provider-reported; with prompt caching the cache counters dominate —
   a "12.4M tok" footer is context scale, not billable scale), and the
   cost is the sum of provider-reported cost records (never computed).
-- Footer error report (R7): the footer status line carries a LIVE error
-  report (`pi-obs: turns: N · tool calls: N · spans: N · errors: total: N
-  - faulted hooks: H - drop events: D - exporter faults: E` — the footer
-  value names itself; git-status does the same; `turns:` counts closed
-  `pi.turn` spans and `tool calls:` closed `pi.tool <name>` spans (both
-  tick at the same enqueue point as the span total, so all three agree);
-  `spans:` is the live enqueued-span
+- Footer error report (R7): the footer status line carries the LIVE fault
+  counters (`pi-obs: turns: N · tool calls: N | otlp - spans: N · faulted
+  hooks: H · drops: D · export faults: E` — the footer value names itself;
+  git-status does the same; `turns:` counts closed `pi.turn` spans and
+  `tool calls:` closed `pi.tool <name>`
+  spans (both tick at the same enqueue point as the span total, so all
+  three agree); `spans:` is the live enqueued-span
   count, shown only when telemetry is active, refreshed on turn_end and
   agent_settled; NO usage/cost on this line — the core footer already
-  displays tokens and cost) — handler faults, drop events and exporter faults
+  displays tokens and cost; the footer labels are the SHORT forms
+  ("drops"/"export faults") — /pi-obs status and /pi-obs errors keep the
+  full vocabulary; the fault group turns RED the moment any counter > 0 — handler faults, drops and export faults
   increment it the moment they are detected (no waiting for the next hook);
-  `/pi-obs status` carries the same breakdown. Zero faults: the breakdown
-  stays on the footer, zeroed (`errors: total: 0 - …`). `/pi-obs errors`
+  `/pi-obs status` carries the same breakdown. Zero faults: the counters
+  stay on the footer, zeroed (`faulted hooks: 0 · drops: 0 · export faults: 0`). `/pi-obs errors`
   lists the detected error events (a bounded in-session
   ring; each line: category in the status-line vocabulary @ time —
   detail; `--reverse` lists newest first with the chronological index

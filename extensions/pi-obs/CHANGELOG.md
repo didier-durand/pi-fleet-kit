@@ -1,12 +1,22 @@
-## [0.4.0] - 2026-12-02
+## [0.4.1] - 2026-11-30
 
 - Footer activity breakdown: the status line now reads `pi-obs: turns: N
-  · tool calls: N · spans: N · errors: …` — `turns:` counts closed
-  `pi.turn` spans, `tool calls:` closed `pi.tool <name>` spans (both tick
-  at the same enqueue point as the span total, so all three agree on
-  turn_end refreshes); shown only when telemetry is active. Usage/cost
+  · tool calls: N | otlp - spans: N · faulted hooks: N · drops: N · export
+  faults: N` — `turns:` counts closed `pi.turn` spans, `tool calls:`
+  closed `pi.tool <name>` spans (both tick at the same enqueue point as
+  the span total, so all three agree on turn_end refreshes); the groups
+  are separated by vertical bars, the fault group turns RED when any
+  counter is non-zero; shown only when telemetry is active. Usage/cost
   removed from the footer: the core footer already displays tokens and $,
-  so the pi-obs line carries only activity + errors.
+  so the pi-obs line carries only activity + errors. No "errors: total"
+  on the footer: the three fault counters carry the state directly.
+- The pipeline label names the configured exporters — `otlp -` when the
+  OTLP exporter is active, `file -` when only the file exporter is,
+  `otlp+file -` with both; the label never shows "otlp" when the counted
+  spans land in a JSONL file only.
+
+## [0.4.0] - 2026-12-02
+
 - Per-run root rotation (interactive/RPC): the `pi.session` root used to
   export only at `session_shutdown`, so a running session's trace lived in
   Jaeger as orphaned `pi.run`/`pi.turn`/`pi.model` spans with no root and

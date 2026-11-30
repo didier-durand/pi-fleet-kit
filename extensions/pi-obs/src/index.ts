@@ -245,29 +245,41 @@ function registerStatsFeature(pi: ExtensionAPI, status: StatusState, telemetry: 
 		if (ctx === null || ctx.hasUI !== true || ctx.ui?.setWidget === undefined) return;
 		const e = status.errors;
 		const total = errorTotal(e);
-		// ALWAYS present — zeroed when nothing was detected (the operator asked for the numbers on screen, always)
-		const errorsText = `errors: total: ${total} - faulted hooks: ${e.handler} - drop events: ${e.dropped} - exporter faults: ${e.exporter}`;
 		// live span count (telemetry active only — no pipeline, no spans to count); the
 		// enqueue counter ticks as spans CLOSE (turn_end refreshes, so it tracks live).
 		// Before it: the activity breakdown — closed pi.turn spans (turns) and closed
 		// pi.tool <name> spans (tool calls) — same tick point, so all three agree.
 		// NO usage/cost here: the CORE footer already shows tokens and $ — repeating
 		// them two lines below would be redundant. The pi-obs segment carries the
-		// activity breakdown (turns · tool calls · spans) and the error report.
-		// Same tick point for all three (span close), so they agree.
+		// activity breakdown (turns · tool calls), the span total and the faults.
 		const turnsText = telemetry !== null ? `turns: ${telemetry.signalCounts.turn.toLocaleString("en-US")}` : "";
 		const toolsText = telemetry !== null ? `tool calls: ${telemetry.signalCounts.tool.toLocaleString("en-US")}` : "";
 		const spansText = telemetry !== null ? `spans: ${telemetry.signalCounts.span.toLocaleString("en-US")}` : "";
-		const middle = [turnsText, toolsText, spansText].filter((part) => part !== "").join(" · ");
-		// the whole segment renders in the standard pi footer grey; the error report
+		// the pipeline label NAMES the truth: the exporters actually configured —
+		// "otlp", "file" or "otlp+file" (never show "otlp" when the spans land
+		// in a JSONL file only)
+		const pipelineLabel = telemetry === null ? "" : telemetry.otlpActive && telemetry.fileActive ? "otlp+file - " : telemetry.otlpActive ? "otlp - " : "file - ";
+		// faults — NO "errors: total" anymore: the three counters carry the state
+		// directly ("drops"/"export faults" — short labels for the footer only;
+		// /pi-obs status and /pi-obs errors keep the full vocabulary)
+		const faultsText = `faulted hooks: ${e.handler} · drops: ${e.dropped} · export faults: ${e.exporter}`;
+		// the whole segment renders in the standard pi footer grey; the fault group
 		// switches to RED live the moment total > 0. Permanent mode (default): the
 		// footer shows from launch (zeroed counts). Dynamic mode (PI_OBS_STATUS_VISIBLE=0):
 		// nothing until there is activity (counts or faults) to show.
-		if (middle === "" && !status.visible) {
+		// activity | otlp (pipeline) · faults: one vertical bar separates the activity
+		// group (turns/tool calls) from the telemetry surface; the otlp label names
+		// the pipeline the counters come from; the rest is dot-separated
+		const telemetryText = [turnsText, toolsText].filter((part) => part !== "").join(" · ");
+		if (telemetry === null && total === 0 && !status.visible) {
 			ctx.ui.setWidget(STATUS_KEY, [], { placement: "belowEditor" });
 			return;
 		}
-		const value = ANSI_DIM_GREY + "pi-obs: " + (middle !== "" ? middle + " · " : "") + (total > 0 ? ANSI_RED + errorsText + ANSI_RESET : errorsText) + ANSI_RESET;
+		const faultGroup = total > 0 ? ANSI_RED + faultsText + ANSI_RESET : faultsText;
+		const value = ANSI_DIM_GREY + "pi-obs: "
+			+ (telemetryText !== "" ? telemetryText + " | " : "")
+			+ (telemetry !== null ? pipelineLabel + spansText + " · " : "")
+			+ faultGroup + ANSI_RESET;
 		ctx.ui.setWidget(STATUS_KEY, [value], { placement: "belowEditor" });
 	};
 	const updateStatus = (ctx: CtxLike) => {
@@ -287,6 +299,11 @@ function registerStatsFeature(pi: ExtensionAPI, status: StatusState, telemetry: 
 interface TelemetryState {
 	readonly queue: TelemetryQueue;
 	readonly exporters: Exporter[];
+	/** Which exporter KINDS are configured: the footer's pipeline label must
+	 *  name the truth — "otlp" when the OTLP exporter is active, "file" when
+	 *  only the file exporter is (both: "otlp+file"). */
+	readonly otlpActive: boolean;
+	readonly fileActive: boolean;
 	readonly capturePrompts: boolean;
 	readonly captureToolIo: boolean;
 	readonly otlpEndpoint: string | null;
@@ -1095,7 +1112,7 @@ function wireTelemetry(pi: ExtensionAPI, result: ConfigResult, status: StatusSta
 			}
 		});
 	}
-	return { queue, exporters, capturePrompts: config.capturePrompts, captureToolIo: config.captureToolIo, otlpEndpoint: config.otlp?.endpoint ?? null, fileMaxBytes: config.file?.maxBytes ?? null, fileMaxFiles: config.file?.maxFiles ?? null, signalCounts, resetErrors: () => { faultedExporters.clear(); } };
+	return { queue, exporters, otlpActive: config.otlp !== null, fileActive: config.file !== null, capturePrompts: config.capturePrompts, captureToolIo: config.captureToolIo, otlpEndpoint: config.otlp?.endpoint ?? null, fileMaxBytes: config.file?.maxBytes ?? null, fileMaxFiles: config.file?.maxFiles ?? null, signalCounts, resetErrors: () => { faultedExporters.clear(); } };
 }
 
 // ---------------------------------------------------------------------------
