@@ -74,7 +74,7 @@ export interface PiObsConfig {
 	capturePrompts: boolean;
 	/** R2 opt-in: tool result bodies. */
 	captureToolIo: boolean;
-	/** The footer status stays visible from launch (default): "0 tok · $0" instead of the dynamic empty-at-zero appearance. */
+	/** The footer status stays visible from launch (default): zeroed counts instead of the dynamic empty-at-zero appearance. */
 	statusVisible: boolean;
 	/** Bounded queue size (R1/R5). */
 	queueMax: number;

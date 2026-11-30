@@ -593,7 +593,7 @@ test("stats retained: footer status with UI, /pi-obs json + all, print-mode stdo
 	await pi.emit("session_start", { reason: "startup" }, uiCtx);
 	await pi.emit("turn_end", {}, uiCtx);
 	const status = (pi.lastContext as unknown as { uiLog: { widgets: { key: string; lines: string[] | undefined }[] } }).uiLog.widgets;
-	assert.ok(status.some((s) => s.key === "pi-obs" && (s.lines ?? []).join("\n").includes("tok") && (s.lines ?? []).join("\n").includes("$")), `footer status line: ${JSON.stringify(status)}`);
+	assert.ok(status.some((s) => s.key === "pi-obs" && (s.lines ?? []).join("\n").includes("spans:")), `footer status line: ${JSON.stringify(status)}`);
 
 	// a sub-minute session: bare report shows "3s" duration and sub-cent cost
 	pi.contextOptions = { cwd: "/work/demo", sessionId: "s3", sessionDir: dir, branch: shortBranch };
@@ -602,11 +602,11 @@ test("stats retained: footer status with UI, /pi-obs json + all, print-mode stdo
 	assert.ok(stdout.some((l) => l.includes("duration: 3s")), `short duration format: ${stdout.join("|").slice(0, 160)}`);
 	assert.ok(stdout.some((l) => l.includes("$0.0002")), "sub-cent cost in the report");
 
-	// zero-usage branch: the DEFAULT (permanent) footer shows "0 tok · $0" instead of going empty
+	// permanent footer: zeroed activity counts from launch (no usage/cost — the core footer owns those)
 	const emptyCtx = mockContext({ mode: "tui", hasUI: true, branch: [], sessionId: "s2" });
 	await pi.emit("session_start", { reason: "startup" }, emptyCtx);
 	const cleared = (pi.lastContext as unknown as { uiLog: { widgets: { key: string; lines: string[] | undefined }[] } }).uiLog.widgets;
-	assert.ok(cleared.some((s) => s.key === "pi-obs" && (s.lines ?? []).join("\n") === "[38;5;102mpi-obs: 0 tok · $0 · turns: 0 · tool calls: 0 · spans: 1 · errors: total: 0 - faulted hooks: 0 - drop events: 0 - exporter faults: 0[0m"), `zero usage shows the permanent placeholder + the live span count: ${JSON.stringify(cleared)}`);
+	assert.ok(cleared.some((s) => s.key === "pi-obs" && (s.lines ?? []).join("\n") === "[38;5;102mpi-obs: turns: 0 · tool calls: 0 · spans: 1 · errors: total: 0 - faulted hooks: 0 - drop events: 0 - exporter faults: 0[0m"), `permanent footer shows zeroed counts from launch: ${JSON.stringify(cleared)}`);
 
 	// dynamic mode (PI_OBS_STATUS_VISIBLE=0): zero usage clears the footer ("")
 	pi = mockPi({ cwd: "/work/demo", sessionId: "sess-0001", sessionFile: "/work/demo/.pi/sessions/sess-0001.jsonl", sessionDir: dir, model: { provider: "openrouter", id: "nvidia/nemotron-3.5-lightning" } });
@@ -614,7 +614,7 @@ test("stats retained: footer status with UI, /pi-obs json + all, print-mode stdo
 	await pi.emit("session_start", { reason: "startup" }, emptyCtx);
 	const dynamic = (pi.lastContext as unknown as { uiLog: { widgets: { key: string; lines: string[] | undefined }[] } }).uiLog.widgets;
 	const dynamicValue = (dynamic.at(-1)?.lines ?? []).join("\n");
-	assert.ok(!dynamicValue.includes("0 tok"), `dynamic mode drops the usage placeholder at zero usage: ${dynamicValue}`);
+	assert.ok(!dynamicValue.includes("tok"), `dynamic mode shows no usage at zero activity: ${dynamicValue}`);
 	assert.ok(dynamicValue.includes("errors: total: 0"), `the always-on breakdown remains in dynamic mode: ${dynamicValue}`);
 
 	// /pi-obs json in print mode → stdout
@@ -681,8 +681,7 @@ test("stats depth: rich branch drives computeStats/reportSession/format paths", 
 	await pi.emit("session_start", { reason: "startup" }, uiCtx);
 	const uiLog = (pi.lastContext as unknown as { uiLog: { widgets: { key: string; lines?: string[] }[] } }).uiLog;
 	const footer = (uiLog.widgets as Array<{ key: string; lines?: string[] }>).find((st) => st.key === "pi-obs")?.lines?.join("\n") ?? "";
-	assert.match(footer, /M tok/, `K/M formatting: "${footer}"`);
-	assert.match(footer, /\$/);
+	assert.ok(footer.includes("spans:"), `footer carries the activity breakdown: "${footer}"`);
 
 	// /pi-obs (text report) over the rich branch: per-model lines, most expensive first
 	stdout = [];

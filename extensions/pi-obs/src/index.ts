@@ -170,14 +170,13 @@ export function resolveConfig(env: NodeJS.ProcessEnv = process.env): ConfigResul
 // The retained stats feature (R7) — works regardless of telemetry config.
 // ---------------------------------------------------------------------------
 
-/** The live footer status: the last computed usage text plus a real-time
- *  error counter — refreshed the moment a fault is detected, without
- *  waiting for the next hook (exporter faults, drops, handler faults). */
+/** The live footer status: activity counts + a real-time error counter —
+ *  refreshed the moment a fault is detected, without waiting for the next
+ *  hook (exporter faults, drops, handler faults). */
 interface StatusState {
 	ctx: CtxLike | null;
-	/** PI_OBS_STATUS_VISIBLE: permanent footer ("0 tok · $0" at zero usage) vs dynamic (empty until content). */
+	/** PI_OBS_STATUS_VISIBLE: permanent footer (zeroed counts from launch) vs dynamic (empty until content). */
 	visible: boolean;
-	usageText: string;
 	errors: { exporter: number; dropped: number; handler: number };
 	/** Set by registerStatsFeature: re-render the footer from the current state. */
 	refresh?: () => void;
@@ -252,22 +251,27 @@ function registerStatsFeature(pi: ExtensionAPI, status: StatusState, telemetry: 
 		// enqueue counter ticks as spans CLOSE (turn_end refreshes, so it tracks live).
 		// Before it: the activity breakdown — closed pi.turn spans (turns) and closed
 		// pi.tool <name> spans (tool calls) — same tick point, so all three agree.
+		// NO usage/cost here: the CORE footer already shows tokens and $ — repeating
+		// them two lines below would be redundant. The pi-obs segment carries the
+		// activity breakdown (turns · tool calls · spans) and the error report.
+		// Same tick point for all three (span close), so they agree.
 		const turnsText = telemetry !== null ? `turns: ${telemetry.signalCounts.turn.toLocaleString("en-US")}` : "";
 		const toolsText = telemetry !== null ? `tool calls: ${telemetry.signalCounts.tool.toLocaleString("en-US")}` : "";
 		const spansText = telemetry !== null ? `spans: ${telemetry.signalCounts.span.toLocaleString("en-US")}` : "";
-		// permanent mode (default): "0 tok · $0" from launch; dynamic mode: no usage placeholder
-		const base = status.usageText !== "" ? status.usageText : (status.visible ? "0 tok · $0" : "");
-		// the WHOLE segment renders in the standard pi footer grey (label + usage +
-		// zeroed breakdown); the error report switches to RED live the moment total > 0
-		const middle = [base, turnsText, toolsText, spansText].filter((part) => part !== "").join(" · ");
+		const middle = [turnsText, toolsText, spansText].filter((part) => part !== "").join(" · ");
+		// the whole segment renders in the standard pi footer grey; the error report
+		// switches to RED live the moment total > 0. Permanent mode (default): the
+		// footer shows from launch (zeroed counts). Dynamic mode (PI_OBS_STATUS_VISIBLE=0):
+		// nothing until there is activity (counts or faults) to show.
+		if (middle === "" && !status.visible) {
+			ctx.ui.setWidget(STATUS_KEY, [], { placement: "belowEditor" });
+			return;
+		}
 		const value = ANSI_DIM_GREY + "pi-obs: " + (middle !== "" ? middle + " · " : "") + (total > 0 ? ANSI_RED + errorsText + ANSI_RESET : errorsText) + ANSI_RESET;
 		ctx.ui.setWidget(STATUS_KEY, [value], { placement: "belowEditor" });
 	};
 	const updateStatus = (ctx: CtxLike) => {
 		status.ctx = ctx; // faults refresh the footer between hooks — keep the context live
-		if (ctx.hasUI !== true || ctx.ui?.setWidget === undefined) return;
-		const stats = computeStats((ctx.sessionManager?.getBranch?.() ?? []) as EntryLike[]);
-		status.usageText = stats.usage.totalTokens > 0 ? `${formatTokens(stats.usage.totalTokens)} tok · ${formatCost(stats.cost)}` : "";
 		render();
 	};
 
@@ -1099,7 +1103,7 @@ function wireTelemetry(pi: ExtensionAPI, result: ConfigResult, status: StatusSta
 /** The extension entry pi loads. */
 export default function piObs(pi: ExtensionAPI): void {
 	const result = resolveConfig();
-	const status: StatusState = { ctx: null, visible: result.config.statusVisible, usageText: "", errors: { exporter: 0, dropped: 0, handler: 0 }, log: [] };
+	const status: StatusState = { ctx: null, visible: result.config.statusVisible, errors: { exporter: 0, dropped: 0, handler: 0 }, log: [] };
 	const telemetry: TelemetryState | null = result.config.active ? wireTelemetry(pi, result, status) : null; // R6 master rule: inactive until an exporter is configured
 	registerStatsFeature(pi, status, telemetry); // the footer status hooks (R7, retained)
 	registerPiObsCommand(pi, telemetry, status); // stats subs byte-identical + status/flush/report

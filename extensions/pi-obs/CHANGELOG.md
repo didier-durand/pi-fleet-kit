@@ -1,10 +1,12 @@
 ## [0.4.0] - 2026-12-02
 
-- Footer activity breakdown: the status line now reads `pi-obs: … tok · $…
-  · turns: N · tool calls: N · spans: N · errors: …` — `turns:` counts
-  closed `pi.turn` spans, `tool calls:` closed `pi.tool <name>` spans
-  (both tick at the same enqueue point as the span total, so all three
-  agree on turn_end refreshes); shown only when telemetry is active.
+- Footer activity breakdown: the status line now reads `pi-obs: turns: N
+  · tool calls: N · spans: N · errors: …` — `turns:` counts closed
+  `pi.turn` spans, `tool calls:` closed `pi.tool <name>` spans (both tick
+  at the same enqueue point as the span total, so all three agree on
+  turn_end refreshes); shown only when telemetry is active. Usage/cost
+  removed from the footer: the core footer already displays tokens and $,
+  so the pi-obs line carries only activity + errors.
 - Per-run root rotation (interactive/RPC): the `pi.session` root used to
   export only at `session_shutdown`, so a running session's trace lived in
   Jaeger as orphaned `pi.run`/`pi.turn`/`pi.model` spans with no root and
@@ -83,8 +85,8 @@
   the receiver session span — `traceId = deriveTraceId(sender
   session_id)` + the `pi.mailbox.session_id` link attribute.
 - The footer status is PERMANENT by default (`PI_OBS_STATUS_VISIBLE=1`):
-  "pi-obs: 0 tok · $0 · errors: total: 0 - …" from launch; `0` restores
-  the dynamic usage-only appearance. The footer value names itself
+  "pi-obs: turns: 0 · tool calls: 0 · spans: 0 · errors: total: 0 - …" from launch; `0` restores
+  the dynamic empty-at-zero appearance. The footer value names itself
   ("pi-obs: …") so the two footer extensions (pi-obs, git-status) are
   distinguishable. The WHOLE segment renders in the standard pi footer grey; the error
   breakdown is ALWAYS displayed (zeroed when clean), updated live, and
