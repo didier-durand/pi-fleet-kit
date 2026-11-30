@@ -13,7 +13,7 @@ description: >
 
 # Prompting Another Agent
 
-Skill version: 1.1.1 (semver — matches tag skill-prompt-agent-1.1.1)
+Skill version: 1.2.0 (semver — matches tag skill-prompt-agent-1.2.0)
 Author: Didier Durand
 Date: 2026-11-30
 
@@ -41,6 +41,11 @@ Branch: <branch name or ref>
 Worktree state: <clean | dirty — what to expect>
 Scope: <paths or directories in focus>
 
+Inputs:
+<the files this task works on, and where each lives — versioned ones
+ ride on Workspace+Branch (push first!); transient ones ride as mailbox
+ attachments, listed by name>
+
 Task:
 <numbered requirements — precise, verifiable, in priority order>
 
@@ -67,6 +72,19 @@ Report back via: <channel from the list below>
   `Worktree state`.
 - **Branch** — the exact ref to build on. `main` must be named explicitly;
   "the current one" is not a ref.
+- **Inputs** — every file the task touches is either **versioned** or
+  **transient**, and the worker must be able to tell which is which:
+  - *Versioned* (code, docs, anything under version control): they ride on
+    `Workspace` + `Branch` — the worker uses its own clone; you must have
+    **pushed** what the task needs (uncommitted local state is invisible),
+    and `Worktree state` says what to expect.
+  - *Transient* (scratch scripts, local data, generated artifacts — anything
+    not in a repo): they ride as **mailbox attachments** (`--attach`, ≤ 10
+    files / ≤ 20 MiB — mechanics in the mailbox skill); list each attached
+    name under `Inputs` so the worker can match it against the manifest
+    line it receives with the delivered prompt.
+  - Rule of thumb: if it cannot be pushed, it must be attached. Never
+    reference "my local file X" — the worker has no such file.
 - **Task** — numbered, each item independently verifiable, ordered by
   priority. One task per prompt; batching related steps is fine, bundling
   unrelated work is not.
