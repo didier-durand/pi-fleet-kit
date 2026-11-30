@@ -258,9 +258,12 @@ agent in any mode.
   a "12.4M tok" footer is context scale, not billable scale), and the
   cost is the sum of provider-reported cost records (never computed).
 - Footer error report (R7): the footer status line carries a LIVE error
-  report (`pi-obs: … tok · $… · spans: N · errors: total: N - faulted
-  hooks: H - drop events: D - exporter faults: E` — the footer value names
-  itself; git-status does the same; `spans:` is the live enqueued-span
+  report (`pi-obs: … tok · $… · turns: N · tool calls: N · spans: N ·
+  errors: total: N - faulted hooks: H - drop events: D - exporter faults:
+  E` — the footer value names itself; git-status does the same; `turns:`
+  counts closed `pi.turn` spans and `tool calls:` closed `pi.tool <name>`
+  spans (both tick at the same enqueue point as the span total, so all
+  three agree); `spans:` is the live enqueued-span
   count, shown only when telemetry is active, refreshed on turn_end and
   agent_settled) — handler faults, drop events and exporter faults
   increment it the moment they are detected (no waiting for the next hook);

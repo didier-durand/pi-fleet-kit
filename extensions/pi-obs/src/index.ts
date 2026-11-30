@@ -249,13 +249,17 @@ function registerStatsFeature(pi: ExtensionAPI, status: StatusState, telemetry: 
 		// ALWAYS present — zeroed when nothing was detected (the operator asked for the numbers on screen, always)
 		const errorsText = `errors: total: ${total} - faulted hooks: ${e.handler} - drop events: ${e.dropped} - exporter faults: ${e.exporter}`;
 		// live span count (telemetry active only — no pipeline, no spans to count); the
-		// enqueue counter ticks as spans CLOSE (turn_end refreshes, so it tracks live)
+		// enqueue counter ticks as spans CLOSE (turn_end refreshes, so it tracks live).
+		// Before it: the activity breakdown — closed pi.turn spans (turns) and closed
+		// pi.tool <name> spans (tool calls) — same tick point, so all three agree.
+		const turnsText = telemetry !== null ? `turns: ${telemetry.signalCounts.turn.toLocaleString("en-US")}` : "";
+		const toolsText = telemetry !== null ? `tool calls: ${telemetry.signalCounts.tool.toLocaleString("en-US")}` : "";
 		const spansText = telemetry !== null ? `spans: ${telemetry.signalCounts.span.toLocaleString("en-US")}` : "";
 		// permanent mode (default): "0 tok · $0" from launch; dynamic mode: no usage placeholder
 		const base = status.usageText !== "" ? status.usageText : (status.visible ? "0 tok · $0" : "");
 		// the WHOLE segment renders in the standard pi footer grey (label + usage +
 		// zeroed breakdown); the error report switches to RED live the moment total > 0
-		const middle = [base, spansText].filter((part) => part !== "").join(" · ");
+		const middle = [base, turnsText, toolsText, spansText].filter((part) => part !== "").join(" · ");
 		const value = ANSI_DIM_GREY + "pi-obs: " + (middle !== "" ? middle + " · " : "") + (total > 0 ? ANSI_RED + errorsText + ANSI_RESET : errorsText) + ANSI_RESET;
 		ctx.ui.setWidget(STATUS_KEY, [value], { placement: "belowEditor" });
 	};
@@ -291,11 +295,15 @@ interface TelemetryState {
 	readonly resetErrors: () => void;
 }
 
-/** Per-signal enqueue counters (status view: spans vs metrics vs logs). */
+/** Per-signal enqueue counters (status view: spans vs metrics vs logs) plus
+ *  the derived activity counts the footer shows ahead of the span total:
+ *  turns = closed `pi.turn` spans; tool calls = closed `pi.tool <name>` spans. */
 interface SignalCounts {
 	span: number;
 	metric: number;
 	log: number;
+	turn: number;
+	tool: number;
 }
 
 /** Register the /pi-obs command: retained stats subs + status/flush/report (R7). */
@@ -1004,7 +1012,7 @@ function wireTelemetry(pi: ExtensionAPI, result: ConfigResult, status: StatusSta
 		}
 	};
 	const exporters: Exporter[] = [];
-	const signalCounts: SignalCounts = { span: 0, metric: 0, log: 0 };
+	const signalCounts: SignalCounts = { span: 0, metric: 0, log: 0, turn: 0, tool: 0 };
 	if (config.otlp !== null) {
 		exporters.push(new OtlpExporter({ endpoint: config.otlp.endpoint, headers: config.otlp.headers, timeoutMs: config.otlp.timeoutMs, batch: config.otlp.batch, resource, onError: exporterFault("otlp") }));
 	}
@@ -1044,6 +1052,14 @@ function wireTelemetry(pi: ExtensionAPI, result: ConfigResult, status: StatusSta
 		config.capturePrompts,
 		config.captureToolIo,
 		(item) => {
+			if (item.kind === "span") {
+				// derived activity counts, same tick point as the signal total:
+				// a closed pi.turn is a completed turn; `pi.tool <name>` (the only
+				// span shape the tool family emits — pi.tool.outcome is an event)
+				// closes once per tool call.
+				if (item.span.name === "pi.turn") signalCounts.turn++;
+				else if (item.span.name.startsWith("pi.tool ")) signalCounts.tool++;
+			}
 			signalCounts[item.kind]++;
 			queue.enqueue(item); // the ≤ 1 ms R1 path: assemble + enqueue, nothing else
 		},

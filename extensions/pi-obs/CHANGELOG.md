@@ -1,5 +1,10 @@
 ## [0.4.0] - 2026-12-02
 
+- Footer activity breakdown: the status line now reads `pi-obs: … tok · $…
+  · turns: N · tool calls: N · spans: N · errors: …` — `turns:` counts
+  closed `pi.turn` spans, `tool calls:` closed `pi.tool <name>` spans
+  (both tick at the same enqueue point as the span total, so all three
+  agree on turn_end refreshes); shown only when telemetry is active.
 - Per-run root rotation (interactive/RPC): the `pi.session` root used to
   export only at `session_shutdown`, so a running session's trace lived in
   Jaeger as orphaned `pi.run`/`pi.turn`/`pi.model` spans with no root and
