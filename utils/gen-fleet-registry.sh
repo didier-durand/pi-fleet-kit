@@ -29,7 +29,11 @@ table="$(awk -v root="$ROOT" '
   sec != "volumes" && /^  [a-z0-9-]+:$/ {
     if (svc != "") flush()
     svc = $1; sub(/:$/, "", svc)
-    home = ""; ws = ""; exch = ""; skills = ""; exts = ""; trig = ""; pkgs = ""
+    home = ""; ws = ""; exch = ""; skills = ""; exts = ""; trig = ""; pkgs = ""; prof = ""
+  }
+  svc != "" && /^ *x-profile: / {
+    line = $0; sub(/^ *x-profile: */, "", line); gsub(/"/, "", line)
+    prof = line
   }
   svc != "" && /- [a-z0-9-]+:\/home\/pi\/\.pi\/agent$/ {
     line = $0; sub(/^.*- /, "", line); sub(/:.*/, "", line); home = line
@@ -68,13 +72,13 @@ table="$(awk -v root="$ROOT" '
     if (ws == "") return  # no workspace mount → not an agent (e.g. otlp-jaeger infra)
     pt = "dormant"
     if (exch != "")      pt = sprintf("active — %s/pi-exchange/%s", root, exch)
-    else if (trig != "") pt = "active — /exchange (external mount)"
+    else if (trig != "") pt = "active — /exchange (fleet-wide mount)"
     order[++n] = svc
-    rows[svc] = sprintf("| %s | %s | %s | %s | %s | %s | %s/pi-agents/%s |", svc, home, (skills == "" ? "—" : skills), (exts == "" ? "—" : exts), (pkgs == "" ? "—" : pkgs), pt, root, ws)
+    rows[svc] = sprintf("| %s | %s | %s | %s | %s | %s | %s | %s/pi-agents/%s |", svc, (prof == "" ? "—" : prof), home, (skills == "" ? "—" : skills), (exts == "" ? "—" : exts), (pkgs == "" ? "—" : pkgs), pt, root, ws)
   }
   END {
-    print "| Agent | Pi home volume | Skills | Extensions | Pi Packages | Prompt trigger | Workspace (host) |"
-    print "|---|---|---|---|---|---|---|"
+    print "| Agent | Profile | Pi home volume | Skills | Extensions | Pi Packages | Prompt trigger | Workspace (host) |"
+    print "|---|---|---|---|---|---|---|---|"
     for (i = 1; i <= n; i++) print rows[order[i]]
   }
 ' "$COMPOSE")"

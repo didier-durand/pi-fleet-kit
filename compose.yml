@@ -69,6 +69,8 @@ services:
   # passthrough, with fully independent state (own Pi home volume, own
   # workspace) so sessions, auth and files never mix with the other agents.
   pi-fleet-kit:
+    # profile: what this agent is best at — shown in the generated fleet registry
+    x-profile: "Fleet manager: evolves the fleet itself — compose config, architecture, extensions, skills and docs (this repo)"
     image: ${PI_SANDBOX_IMAGE}
     volumes:
       # Private Pi home (config, auth, sessions, extensions):
@@ -138,6 +140,8 @@ services:
   # (write-pull-request), with fully independent state (own Pi home volume,
   # own workspace, own exchange dir) so sessions, auth and files never mix.
   pi-developer:
+    # profile: what this agent is best at — shown in the generated fleet registry
+    x-profile: "Specification and planning: turns ideas and requirements into specs and implementation plans before any code is written"
     image: ${PI_SANDBOX_IMAGE}
     volumes:
       # Private Pi home (config, auth, sessions, extensions):
@@ -196,6 +200,8 @@ services:
     #   - "host.docker.internal:host-gateway"
 
   pi-coding-1:
+    # profile: what this agent is best at — shown in the generated fleet registry
+    x-profile: "Coding: implements features and fixes directly from requirements in its own workspace"
     image: ${PI_SANDBOX_IMAGE}
     volumes:
       # Private Pi home (config, auth, sessions, extensions):
@@ -259,6 +265,8 @@ services:
   # the DeepSeek A/B model (PI_FLEET_MODEL_2), with fully independent state (own Pi home volume, own
   # workspace, own exchange dir) so sessions, auth and files never mix.
   pi-coding-2:
+    # profile: what this agent is best at — shown in the generated fleet registry
+    x-profile: "Coding: implements features and fixes directly from requirements in its own workspace"
     image: ${PI_SANDBOX_IMAGE}
     volumes:
       # Private Pi home (config, auth, sessions, extensions):
@@ -319,6 +327,8 @@ services:
     #   - "host.docker.internal:host-gateway"
 
   pi-review-1:
+    # profile: what this agent is best at — shown in the generated fleet registry
+    x-profile: "Review: reviews new code to improve it and verify it satisfies the requirements"
     image: ${PI_SANDBOX_IMAGE}
     volumes:
       # Private Pi home (config, auth, sessions, extensions):
@@ -378,6 +388,8 @@ services:
 
   # pi-review-2: second review agent (DeepSeek A/B model: PI_FLEET_MODEL_2)
   pi-review-2:
+    # profile: what this agent is best at — shown in the generated fleet registry
+    x-profile: "Review: reviews new code to improve it and verify it satisfies the requirements"
     image: ${PI_SANDBOX_IMAGE}
     volumes:
       # Private Pi home (config, auth, sessions, extensions):
@@ -440,6 +452,8 @@ services:
   # with fully independent state (own Pi home volume, own workspace) so
   # sessions, auth and files never mix with the other agents.
   pi-research:
+    # profile: what this agent is best at — shown in the generated fleet registry
+    x-profile: "Research: deep research on new topics, condensed into findings and reusable sources"
     image: ${PI_SANDBOX_IMAGE}
     volumes:
       # Private Pi home (config, auth, sessions, extensions):
@@ -503,6 +517,8 @@ services:
   # with fully independent state (own Pi home volume, own workspace) so
   # sessions, auth and files never mix with the other agents.
   pi-personal:
+    # profile: what this agent is best at — shown in the generated fleet registry
+    x-profile: "Personal: handles the personal matters of the human developer operating the fleet"
     image: ${PI_SANDBOX_IMAGE}
     volumes:
       # Private Pi home (config, auth, sessions, extensions):
