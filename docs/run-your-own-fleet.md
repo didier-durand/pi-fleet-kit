@@ -30,7 +30,7 @@ $PI_FLEET_KIT_HOME/
 **One gotcha the CI workflow encodes explicitly:** the `pi-exchange/<agent>/` directories must **pre-exist and be owned by YOU** before the first bring-up. Docker otherwise auto-creates missing bind-mount sources as **root**, which locks `send.sh` (and the agents) out of the maildirs. Reproduce the CI step:
 
 ```bash
-for a in pi-fleet-kit pi-developer pi-coding-1 pi-coding-2; do
+for a in $(docker compose config --services | grep '^pi-'); do
   mkdir -p "$PI_FLEET_KIT_HOME/pi-exchange/$a"
 done
 ```
@@ -80,9 +80,9 @@ Agents export to `http://otlp-jaeger:4318` — a **network alias** owned by the 
 
 Enable/disable per-agent telemetry with `PI_OBS_ENABLED`; the pi-obs footer's error counters (`exporter faults`, `drop events`, `faulted hooks`) are your live health signal.
 
-### 3.4 The mailbox bridge (optional per agent)
+### 3.4 The mailbox bridge (fleet-wide)
 
-The bridge is wired through the **only compose override in the kit** — the committed, reviewed `compose.mailbox.yml` (`COMPOSE_FILE=compose.yml:compose.mailbox.yml`). It is the pattern for wiring the prompt-trigger extension into agents the dormant base config cannot express: copy its agent block, set `PI_TRIGGER_DIR`, add the extension + `send.sh` access. An agent without `PI_TRIGGER_DIR` simply never ticks the mailbox — dormant by default.
+The bridge is wired **fleet-wide in the base `compose.yml`**: every agent mounts the exchange tree (`pi-exchange:/exchange`), sets `PI_TRIGGER_DIR=/exchange/<agent>` (its basename = its mail id), loads the `prompt-trigger` extension and the `mailbox` skill (the send-path instructions). Removing those four lines from an agent block re-dormants it (no `PI_TRIGGER_DIR` → no tick, no widget).
 
 ## 4. First bring-up
 

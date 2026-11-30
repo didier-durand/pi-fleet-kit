@@ -21,7 +21,7 @@ on:
       - "skills/mailbox/**"
       - "extensions/prompt-trigger/send.sh"
       - "extensions/prompt-trigger/src/envelope.ts"
-      - "compose.mailbox.yml"
+      - "compose.yml"
       - "utils/check-mailbox-skill.sh"
       - ".github/workflows/mailbox-skill-check.yml"
   pull_request:
@@ -29,7 +29,7 @@ on:
       - "skills/mailbox/**"
       - "extensions/prompt-trigger/send.sh"
       - "extensions/prompt-trigger/src/envelope.ts"
-      - "compose.mailbox.yml"
+      - "compose.yml"
       - "utils/check-mailbox-skill.sh"
       - ".github/workflows/mailbox-skill-check.yml"
 

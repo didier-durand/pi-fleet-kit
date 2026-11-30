@@ -16,13 +16,10 @@ name: prompt-trigger-fleet-test
 # semantics); the host default is the watchdog config (Jaeger fan-out +
 # permanent archive). Jaeger stays the operator's UI; CI wants files.
 #
-# Mailbox scenario: the same compose-native mechanism activates the
-# prompt-trigger bridge on the two coding agents and on the
-# pi-fleet-kit → pi-developer pair via the COMMITTED compose.mailbox.yml
-# override (COMPOSE_FILE=compose.yml:compose.mailbox.yml) — the only
-# override in the kit, versioned and reviewed, for the scenarios the
-# dormant base config cannot express (partial-service wiring).
-# Two exchanges are proven, both via mailbox files AND OTLP spans:
+# Mailbox scenario: the bridge is ACTIVE FLEET-WIDE in the base compose.yml
+# (every agent mounts the exchange tree, sets PI_TRIGGER_DIR and loads the
+# prompt-trigger extension + the mailbox skill). Two exchanges are proven,
+# both via mailbox files AND OTLP spans:
 #   1. simple: pi-fleet-kit's LLM calls its bash tool to run send.sh
 #      (OTLP: pi.model + pi.tool bash span carrying the "sent:" write);
 #      pi-developer's tick delivers it, its LLM answers "3 + 2 = 5"
@@ -70,18 +67,19 @@ jobs:
 
       # Compose-native activation, one env var each: the collector runs the
       # file-only capture config in CI (OTELCOL_CONFIG — its own config is
-      # env-selected in compose); the mailbox override (committed) wires the
-      # prompt-trigger bridge into the two coding agents. Everything else
+      # env-selected in compose). The mailbox bridge needs no override: it
+      # is active fleet-wide in the base compose.yml. Everything else
       # stays byte-identical to host usage.
-      - name: Activate the ci collector config + mailbox override
+      - name: Activate the ci collector config
         run: |
           echo "OTELCOL_CONFIG=otelcol-capture.yaml" >> "$GITHUB_ENV"
-          echo "COMPOSE_FILE=compose.yml:compose.mailbox.yml" >> "$GITHUB_ENV"
           # exchange dirs pre-exist and are RUNNER-OWNED: docker otherwise
           # auto-creates missing bind-mount sources as root, which would lock
-          # send.sh (and the agents) out of the maildirs
-          mkdir -p "$PI_FLEET_KIT_HOME/pi-exchange/pi-coding-1" "$PI_FLEET_KIT_HOME/pi-exchange/pi-coding-2" \
-                   "$PI_FLEET_KIT_HOME/pi-exchange/pi-fleet-kit" "$PI_FLEET_KIT_HOME/pi-exchange/pi-developer"
+          # send.sh (and the agents) out of the maildirs — the agent list is
+          # derived from compose itself so it never goes stale
+          for agent in $(docker compose config --services | grep '^pi-'); do
+            mkdir -p "$PI_FLEET_KIT_HOME/pi-exchange/$agent"
+          done
 
       - name: Start the collector (the CI telemetry backend)
         run: |
@@ -156,7 +154,7 @@ jobs:
       - name: Simple mailbox exchange (pi-fleet-kit → pi-developer)
         run: |
           EXCHANGE="$PI_FLEET_KIT_HOME/pi-exchange"
-          echo "| ℹ️ | simple exchange | bridge active on pi-fleet-kit + pi-developer (committed compose.mailbox.yml) |" >> /tmp/fleet-rows-03.md
+          echo "| ℹ️ | simple exchange | bridge active fleet-wide (base compose.yml) |" >> /tmp/fleet-rows-03.md
 
           # 1. pi-fleet-kit SENDS: the LLM must run send.sh through its bash
           #    tool — a plain script call would not prove the LLM+tool path
@@ -208,7 +206,7 @@ jobs:
       - name: Attachment exchange (pi-fleet-kit → pi-developer)
         run: |
           EXCHANGE="$PI_FLEET_KIT_HOME/pi-exchange"
-          echo "| ℹ️ | attachment exchange | bridge active on pi-fleet-kit + pi-developer |" >> /tmp/fleet-rows-04.md
+          echo "| ℹ️ | attachment exchange | bridge active fleet-wide (base compose.yml) |" >> /tmp/fleet-rows-04.md
 
           # R14 end to end, round-based: pi-fleet-kit creates a question file
           # and ATTACHES it to a mailbox message — through its mailbox skill
@@ -295,7 +293,7 @@ jobs:
       - name: Two-way mailbox exchange (pi-coding-1 ⇄ pi-coding-2)
         run: |
           EXCHANGE="$PI_FLEET_KIT_HOME/pi-exchange"
-          echo "| ℹ️ | prompt-trigger bridge | activated on pi-coding-1 + pi-coding-2 via committed compose.mailbox.yml |" >> /tmp/fleet-rows-05.md
+          echo "| ℹ️ | prompt-trigger bridge | activated fleet-wide (base compose.yml) |" >> /tmp/fleet-rows-05.md
 
           # diagnostics: identity, mount and permission reality inside the
           # container (the exchange tree is shared between the runner user
