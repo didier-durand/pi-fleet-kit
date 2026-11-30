@@ -11,7 +11,7 @@ description: >
 
 # Mailbox: message a peer agent
 
-Skill version: 1.0.0 (semver — matches tag skill-mailbox-1.0.0)
+Skill version: 1.1.0 (semver — matches tag skill-mailbox-1.1.0)
 Author: Didier Durand
 Date: 2026-11-30
 
@@ -19,7 +19,7 @@ Date: 2026-11-30
 
 | Check | Status | Action |
 |---|---|---|
-| `PI_TRIGGER_DIR` set and contains `.sender` | missing | The mailbox bridge is NOT active on this agent — tell the user "mailbox not wired for this agent (needs the `compose.mailbox.yml` override)"; stop |
+| `PI_TRIGGER_DIR` set and contains `.sender` | missing | The mailbox bridge is NOT active on this agent — tell the user "mailbox not wired for this agent (the fleet-wide `compose.yml` wiring sets `PI_TRIGGER_DIR`; this agent lacks it)"; stop |
 | `bash /repo-extensions/prompt-trigger/send.sh` exists | missing | Extension not mounted — same conclusion as above; stop |
 | Recipient exchange dir exists: `"$PI_TRIGGER_DIR/../<to>"` | missing | Unknown or unwired recipient — list peers with `ls "$PI_TRIGGER_DIR/.."` and confirm the exact id with the user; stop |
 
@@ -45,8 +45,9 @@ EOF
 bash /repo-extensions/prompt-trigger/send.sh pi-coding-1 /tmp/peer-request.txt
 ```
 
-With files (repeatable `--attach`; caps: ≤ 10 files, ≤ 20 MiB total — the send
-fails loudly and sends NOTHING when exceeded):
+With files (repeatable `--attach`; caps: ≤ 10 files, ≤ 20 MiB total; names must
+match `[A-Za-z0-9][A-Za-z0-9._-]*` — the send fails loudly and sends NOTHING
+when exceeded):
 
 ```bash
 bash /repo-extensions/prompt-trigger/send.sh pi-coding-1 /tmp/peer-request.txt \
@@ -72,11 +73,40 @@ the turn normally after the send.
 | Send fails (exit 1) | recipient missing / no sender identity | Follow the pre-flight table; do not retry blindly |
 | Send fails (exit 2) | usage error (bad `--type`, empty body) | Fix the arguments, resend |
 
+## Attachments — send and receive
+
+**Sending** (step 2): each `--attach` file is COPIED into
+`$PI_TRIGGER_DIR/../<to>/attachments/<msg-id>/` BEFORE the envelope is written
+(the envelope is the commit point — the recipient never sees a message whose
+files are missing). The header stores one `{name, bytes, sha256}` entry per
+file. On success send.sh also prints
+`attachments: N file(s), M byte(s) staged`.
+
+**Receiving** (when your delivered prompt ends with a manifest line):
+
+```
+[mailbox attachments: /exchange/<you>/attachments/<msg-id>/<name>, ...]
+```
+
+1. The listed paths are exact and immediately readable — the files already sit
+   in YOUR exchange dir when the prompt reaches you. No scanning, no waiting.
+2. Verify fidelity when it matters: `sha256sum <path>` and compare against the
+   header entry inside your own `processed/<msg-id>.json` (or `failed/`),
+   which also records each file's `bytes`.
+3. COPY what you need into your workspace before heavy use (editing, running);
+   treat the staging dir as scratch, not a home.
+4. The staging dir is yours — removing it after copying is safe and keeps the
+   tree lean; the sender never references it again (their copy is the source
+   they staged from).
+5. Never write into another agent's `attachments/` or any other agent's
+   exchange subtree — same discipline as for `inbox/`.
+
 ## Conventions (non-negotiable)
 
 - NEVER hand-craft or edit an envelope JSON file — `send.sh` is the only writer.
 - NEVER drop a file directly into any `inbox/` (a non-envelope there is consumed
-  as a legacy raw prompt or moved to `failed/` — both corrupt the protocol).
+  as a legacy raw prompt or moved to `failed/` — both corrupt the protocol); use
+  `--attach`, never hand-staged files.
 - One request per envelope; one attachment list per envelope; no chat sessions.
 - Never address yourself (`to` = own id is pointless) and never guess recipient
   ids — check with `ls "$PI_TRIGGER_DIR/.."`.
@@ -86,5 +116,6 @@ the turn normally after the send.
 
 1. Pre-flight: `PI_TRIGGER_DIR` + `.sender` + `send.sh` present, recipient id confirmed.
 2. Send: `bash /repo-extensions/prompt-trigger/send.sh <to> <body|-> [--attach=<file>]...` — remember the printed `msg-<id>`.
-3. Reply: automatic, arrives as the next prompt — no polling, no cross-dir reads.
-4. Failure: fix per the outcome table, resend; never hand-write envelopes.
+3. Files: sent via `--attach` only; received paths arrive in the manifest line — verify, copy, clean up.
+4. Reply: automatic, arrives as the next prompt — no polling, no cross-dir reads.
+5. Failure: fix per the outcome table, resend; never hand-write envelopes.
