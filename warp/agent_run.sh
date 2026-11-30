@@ -238,7 +238,24 @@ fi
 # "missing" — without an explicit pull, a stale cached `latest` would be
 # reused even after a CI/daily build publishes a newer image). Silently
 # skipped on failure (offline, rate-limit): the cached image still works.
-"$DOCKER" pull "${PI_SANDBOX_IMAGE}" >/dev/null 2>&1 || true
+# Sandbox image: same single source of truth as compose (PI_SANDBOX_IMAGE
+# in the compose .env) — the shell hardcodes no default either. Resolve
+# order: exported host env first (override), then the compose .env. If it
+# resolves to nothing, skip the refresh with a warning: compose fails
+# downstream anyway with a clear error, so the failure stays visible at
+# the right layer.
+SANDBOX_IMAGE="${PI_SANDBOX_IMAGE:-}"
+if [[ -z "$SANDBOX_IMAGE" ]]; then
+  env_file="$(dirname "$COMPOSE_FILE")/.env"
+  if [[ -r "$env_file" ]]; then
+    SANDBOX_IMAGE="$(sed -n 's/^PI_SANDBOX_IMAGE=//p' "$env_file" | tail -1)"
+  fi
+fi
+if [[ -n "$SANDBOX_IMAGE" ]]; then
+  "$DOCKER" pull "$SANDBOX_IMAGE" >/dev/null 2>&1 || true
+else
+  echo "warning: PI_SANDBOX_IMAGE not set (neither in env nor in the compose .env)" >&2
+fi
 
 # Heartbeat: record this tab's docker client PID (the PID survives the exec
 # below), then watch it from a background loop. When the tab closes (or the
