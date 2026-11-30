@@ -65,10 +65,11 @@ function activate(): Harness {
 		sendUserMessage: (text: string, opts?: unknown) => { sent.push({ text, opts }); },
 		appendEntry: (type: string, data?: unknown) => { appended.push({ type, data }); },
 	};
+	const widgets: Array<{ key: string; lines: string[] }> = [];
 	const ctx = {
 		hasUI: true,
 		notified,
-		ui: { notify: (msg: string, _level?: string) => notified.push(msg) },
+		ui: { notify: (msg: string, _level?: string) => notified.push(msg), setWidget: (key: string, lines: string[]) => { widgets.push({ key, lines }); } },
 		newSession: (o: Record<string, unknown>) => { newSessions.push(o); return Promise.resolve(); },
 		// the branch: one user entry + one assistant entry — the reply body
 		sessionManager: { getBranch: () => [
@@ -77,7 +78,7 @@ function activate(): Harness {
 		] },
 	};
 	activatePromptTrigger(pi as never);
-	return { pi: pi as never, sent, notified, newSessions, appended, handlers, ctx: ctx as never };
+	return { pi: pi as never, sent, notified, newSessions, appended, handlers, ctx: ctx as never, widgets };
 }
 
 // the two-tick lifecycle: mailbox envelopes are consumed on the FIRST tick
@@ -785,6 +786,46 @@ test("an attachments/ dir without an envelope is inert (orphan discipline, R14)"
 		await runTicks(t, 3); // several ticks: the orphan dir is never touched
 		assert.deepEqual(h.sent, [], "nothing delivered — no envelope references the dir");
 		assert.ok(fs.existsSync(path.join(dirB, "attachments", "msg-orphan", "file.txt")), "the orphan file survives");
+	} finally {
+		await h.handlers.session_shutdown();
+		delete process.env.PI_TRIGGER_DIR;
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+});
+
+// --- footer status: sent / received / failed counters ------------------------
+
+test("footer status counts: sent (bash results), received (deliveries), failed (malformed)", { timeout: 10000 }, async (t) => {
+	t.mock.timers.enable({ apis: ["setInterval"] });
+	const { root, dirA, dirB } = makeFleet();
+	process.env.PI_TRIGGER_DIR = dirB; // agent B receives from A
+	const h = activate();
+	try {
+		await h.handlers.session_start(null, h.ctx);
+		fs.mkdirSync(path.join(dirA, "inbox"), { recursive: true });
+		// the permanent widget appears at session start, zeroed
+		const last = () => { const w = h.widgets.filter((x) => x.key === "pi-trigger").at(-1); return (w?.lines ?? []).join("\n"); };
+		assert.match(last(), /pi-trigger: sent: 0 · received: 0 · failed: 0/, `zeroed at start: ${last()}`);
+
+		// SENT: a bash tool result carrying send.sh's success line
+		await h.handlers.tool_execution_end({ type: "tool_execution_end", toolName: "bash", result: "sent: /exchange/pi-b/inbox/msg-1-2.json (from=pi-a to=pi-b type=request id=msg-1-2)", isError: false });
+		assert.match(last(), /sent: 1/, `send counted: ${last()}`);
+		// non-bash tools never count
+		await h.handlers.tool_execution_end({ type: "tool_execution_end", toolName: "read", result: "sent: fake", isError: false });
+		assert.match(last(), /sent: 1/, "non-bash results ignored");
+
+		// RECEIVED: one request delivered as a prompt
+		const req = envelope("pi-b", "count me");
+		fs.writeFileSync(path.join(dirB, "inbox", `${req.id}.json`), JSON.stringify(req));
+		await runTicks(t, 1);
+		assert.match(last(), /received: 1/, `delivery counted: ${last()}`);
+
+		// FAILED: a malformed envelope
+		fs.writeFileSync(path.join(dirB, "inbox", "msg-bad.json"), "{ not an envelope");
+		await runTicks(t, 1);
+		assert.match(last(), /failed: 1/, `malformed counted: ${last()}`);
+		assert.ok(fs.existsSync(path.join(dirB, "failed", "msg-bad.json")), "the malformed envelope is in failed/");
+		assert.match(last(), /pi-trigger: sent: 1 · received: 1 · failed: 1/, `final state: ${last()}`);
 	} finally {
 		await h.handlers.session_shutdown();
 		delete process.env.PI_TRIGGER_DIR;

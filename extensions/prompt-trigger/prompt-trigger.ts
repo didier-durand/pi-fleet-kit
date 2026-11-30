@@ -75,6 +75,23 @@ export default function (pi: ExtensionAPI) {
 	let lastTickAt = 0;
 	const pending = new Map<string, PendingFile>(); // legacy pass: path -> observation
 
+	// --- footer status (the operator's view of THIS agent's mail activity) ---
+	// sent      = outgoing envelopes confirmed by send.sh output (observed on
+	//             the bash tool results — send.sh is external to this extension)
+	// received  = envelopes delivered as prompts (requests AND replies)
+	// failed    = envelopes THIS receiver moved to failed/ (malformed, max attempts)
+	const mail = { sent: 0, received: 0, failed: 0 };
+	let uiCtx: ExtensionContext | null = null;
+	const STATUS_KEY = "pi-trigger";
+	const ANSI_DIM_GREY = "\x1b[38;5;102m"; // the pi footer dim grey (same byte as pi-obs)
+	const ANSI_RESET = "\x1b[0m";
+	function renderMailStatus(): void {
+		const ctx = uiCtx as unknown as { hasUI?: boolean; ui?: { setWidget?: (key: string, lines: string[], opts: unknown) => void } } | null;
+		if (ctx === null || ctx.hasUI !== true || ctx.ui?.setWidget === undefined) return;
+		const value = ANSI_DIM_GREY + `pi-trigger: sent: ${mail.sent} · received: ${mail.received} · failed: ${mail.failed}` + ANSI_RESET;
+		ctx.ui.setWidget(STATUS_KEY, [value], { placement: "belowEditor" });
+	}
+
 	// mailbox state
 	let ledgerIds = new Set<string>();       // handled message ids (R11: at-most-once)
 	const workingReplies = new Map<string, Envelope>(); // working/<file>.json -> request envelope (reply on settle)
@@ -219,6 +236,8 @@ export default function (pi: ExtensionAPI) {
 			if (request.attempts + 1 >= MAX_ATTEMPTS) {
 				writeReply(d, self, request, `no answer was produced after ${request.attempts + 1} attempts`, "error");
 				moveTo(claimed, path.join(d, "failed", path.basename(claimed)));
+				mail.failed++;
+				renderMailStatus();
 				ledgerAppend(d, request.id, "failed: no answer after max attempts");
 			} else {
 				requeueOrFail(d, claimed, { ...request, attempts: request.attempts + 1 });
@@ -232,6 +251,8 @@ export default function (pi: ExtensionAPI) {
 		} else {
 			// sender unreachable: nowhere to deliver the answer — failed + ledger note
 			moveTo(claimed, path.join(d, "failed", path.basename(claimed)));
+			mail.failed++;
+			renderMailStatus();
 			ledgerAppend(d, request.id, `failed: sender inbox unreachable (${request.from})`);
 		}
 	}
@@ -241,6 +262,8 @@ export default function (pi: ExtensionAPI) {
 		if (env.attempts + 1 >= MAX_ATTEMPTS) {
 			writeReply(d, selfId, env, `delivery failed after ${MAX_ATTEMPTS} attempts`, "error");
 			moveTo(claimed, path.join(d, "failed", path.basename(claimed)));
+			mail.failed++;
+			renderMailStatus();
 			ledgerAppend(d, env.id, `failed: delivery failed after max attempts`);
 			return;
 		}
@@ -274,6 +297,8 @@ export default function (pi: ExtensionAPI) {
 				} catch { /* telemetry bookkeeping must never block a delivery (R1) */ }
 				if (env.type === "request") workingReplies.set(claimed, env);
 				else moveTo(claimed, path.join(d, "processed", path.basename(claimed)));
+				mail.received++;
+				renderMailStatus();
 			} catch {
 				requeueOrFail(d, claimed, { ...env, attempts: env.attempts + 1 });
 			}
@@ -326,6 +351,8 @@ export default function (pi: ExtensionAPI) {
 			});
 			if (!env) {
 				moveTo(claimed, path.join(d, "failed", name));
+				mail.failed++;
+				renderMailStatus();
 				continue;
 			}
 			processEnvelope(pi, ctx, d, claimed, env);
@@ -473,6 +500,8 @@ export default function (pi: ExtensionAPI) {
 		loadLedger(dir);
 		pruneProcessed(dir);
 		recoverWorking(pi, ctx, dir);
+		uiCtx = ctx; // the footer widget renders from this context
+		renderMailStatus();
 		if (timer) clearInterval(timer);
 		timer = setInterval(() => tick(pi, ctx), POLL_MS);
 		if (ctx.hasUI) {
@@ -488,6 +517,22 @@ export default function (pi: ExtensionAPI) {
 	// Busy tracking: mid-run prompts queue as followUp instead of interrupting.
 	pi.on("agent_start", async () => {
 		busy = true;
+	});
+
+	// sent: observed on the bash tool results — send.sh prints one 'sent: '
+	// line per envelope (the only writer of that line on the wire).
+	pi.on("tool_execution_end", async (event) => {
+		try {
+			const e = event as { toolName?: unknown; result?: unknown };
+			if (e.toolName !== "bash") return;
+			const text = contentText(e.result);
+			if (!text) return;
+			const n = (text.match(/^sent: /gm) ?? []).length;
+			if (n > 0) {
+				mail.sent += n;
+				renderMailStatus();
+			}
+		} catch { /* observation must never block a tool result (R1) */ }
 	});
 	pi.on("agent_end", async (_event, ctx) => {
 		busy = false;

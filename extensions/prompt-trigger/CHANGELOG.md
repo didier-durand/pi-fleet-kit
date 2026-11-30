@@ -1,5 +1,13 @@
 ## [0.4.1] - 2026-11-30
 
+- Footer status: the extension renders its own `pi-trigger` widget once the
+  mailbox bridge is active — `pi-trigger: sent: N · received: N · failed: N`.
+  `sent` is observed on bash tool results (the only writer of send.sh's
+  ``sent:'' line), `received` on every delivery (requests and replies),
+  `failed` when THIS receiver moves an envelope to failed/ (malformed,
+  max attempts, sender unreachable, no answer). Per agent, zeroed at
+  session start.
+
 - Envelope protocol identity: every header now starts with `protocol`
   (`"pi-fleet-kit"`) and `version` (`"0.1.0"`), with `type` right
   after — `send.sh` and `buildReply` emit the same identity

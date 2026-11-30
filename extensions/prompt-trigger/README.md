@@ -64,6 +64,23 @@ it like any other exchange).
   (`deliverAs: "followUp"`) — it never interrupts running work; it runs
   after the current turn settles.
 
+## The status line
+
+The extension renders its own footer widget (`pi-trigger`, permanent, the same
+dim grey as the core footer) once the mailbox bridge is active:
+
+```
+pi-trigger: sent: 3 · received: 5 · failed: 1
+```
+
+- `sent` — outgoing envelopes confirmed by `send.sh` output (observed on the
+  bash tool results; only bash results count — one per `sent:` line)
+- `received` — envelopes delivered as prompts (requests AND replies)
+- `failed` — envelopes THIS receiver moved to `failed/` (malformed envelope,
+  delivery failed after max attempts, sender unreachable, no answer produced)
+
+The counters are per agent and per session (zeroed at session start).
+
 ## Cost and performance
 
 | Aspect | Detail |
