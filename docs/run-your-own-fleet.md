@@ -65,6 +65,7 @@ To **remove** an agent, delete its block (and optionally its named volume). To *
 Per agent, in its `command:`:
 
 - **Model**: `--model ${PI_FLEET_MODEL:-openrouter/z-ai/glm-5.3-flash}` → any pi-supported model ID. The flag is a single fleet-wide knob: set `PI_FLEET_MODEL` in `.env` (provider is the `provider/` prefix) and roll every agent with `docker compose up -d --force-recreate` — Pi home volumes persist, so auth and sessions survive and `--continue` resumes the newest session under the new model. CI proves the round-trip through OpenRouter with `OPENROUTER_MODEL` from a repo variable.
+- **Per-agent override (A/B)**: a service can interpolate a different knob — the fleet runs a two-model A/B with `PI_FLEET_MODEL_DEEPSEEK` (DeepSeek V4.1 Flash, same price band, higher intelligence index) on `pi-coding-2` and `pi-review-2`. Compare the models live in Jaeger: filter traces by agent service and `gen_ai.request.model`; `pi.cost.total` is on every `pi.model` span, so cost per model is queryable too.
 - **Extensions**: `--extension /repo-extensions/<ext>/index.ts` — the repo is mounted read-only at `/repo-extensions`, so every agent is one git pull away from extension updates. `git-status` and `pi-obs` are loaded on every fleet agent.
 - **Skills**: `--skill /repo-skills/<name>` — the `skills/` tree is mounted per agent; give each agent only the skills it needs.
 
