@@ -5,7 +5,10 @@ name: test-sandbox-image
 # model (OpenRouter), and issue a minimal prompt to validate the full
 # chain: entrypoint → pi → OpenRouter provider → LLM → response.
 # Uses the OPENROUTER_API_KEY secret and the OPENROUTER_MODEL repo variable
-# (e.g. z-ai/glm-5.3-flash) — the same pair the agents run on.
+# (e.g. z-ai/glm-5.3-flash) — the CI-side mirror of the agents' fleet model
+# knobs (PI_FLEET_MODEL_1/PI_FLEET_MODEL_2 in .env; the A/B agents run
+# DeepSeek V4.1 Flash). Keep the repo variable in sync with the fleet's
+# primary model so CI validates the chain the agents actually use.
 
 on:
   workflow_dispatch:
