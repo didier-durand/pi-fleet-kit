@@ -11,7 +11,7 @@ description: >
 
 # Mailbox: message a peer agent
 
-Skill version: 1.2.0 (semver — matches tag skill-mailbox-1.2.0)
+Skill version: 1.2.1 (semver — matches tag skill-mailbox-1.2.1)
 Author: Didier Durand
 Date: 2026-11-30
 
@@ -37,11 +37,14 @@ shape the body with the prompt-agent skill (`/repo-skills/prompt-agent/SKILL.md`
 both sides; this skill only carries the envelope:
 
 ```bash
-cat > /tmp/peer-request.txt <<'EOF'
-Please review the auth module at /workspace/src/auth.ts and flag any
-token-lifetime issues. Your answer will be relayed back to me.
+cat > /tmp/peer-msg.txt <<'EOF'
+Question from pi-fleet-kit: what branch protections exist on main in the
+pi-sandbox repo? Answer in one paragraph.
 EOF
 ```
+
+(The example is deliberately a plain message — work orders are shaped by the
+prompt-agent skill, not here.)
 
 **2. Send the request** (via the bash tool — agents never hand-craft envelope JSON):
 

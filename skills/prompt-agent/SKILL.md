@@ -13,13 +13,12 @@ description: >
 
 # Prompting Another Agent
 
-Skill version: 1.1.0 (semver — matches tag skill-prompt-agent-1.1.0)
+Skill version: 1.1.1 (semver — matches tag skill-prompt-agent-1.1.1)
 Author: Didier Durand
 Date: 2026-11-30
 
 
-A work order between agents is a plain-text prompt file (dropped through a
-prompt channel, or pasted into a session). It must be **self-sufficient**:
+A work order between agents is a plain-text prompt. It must be **self-sufficient**:
 the worker has no access to your session, your workspace, or your memory.
 Everything it needs is in the prompt — anything missing becomes a
 BLOCKED round-trip.
