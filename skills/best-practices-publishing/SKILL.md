@@ -1,5 +1,5 @@
 ---
-name: publishing-best-practices
+name: best-practices-publishing
 description: >
   Best practices for preparing content intended for publishing (blog posts,
   articles, newsletters, documentation, LinkedIn/Medium posts): research the
@@ -11,7 +11,7 @@ description: >
 
 # Publishing Best Practices
 
-Skill version: 1.0.0 (semver — matches tag skill-publishing-best-practices-1.0.0)
+Skill version: 1.0.1 (semver — matches tag skill-best-practices-publishing-1.0.1)
 Author: Didier Durand
 Date: 2026-11-24
 

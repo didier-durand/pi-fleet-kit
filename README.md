@@ -131,14 +131,14 @@ Each agent loads **only the skills assigned to it** — defined in
 
 | Agent | Skills |
 |---|---|
-| `pi-fleet-kit` | `build-skill`, `github-best-practices` |
-| `pi-developer` | `github-best-practices`, `write-specifications`, `write-implementation-plan` |
-| `pi-coding-1` | `github-best-practices`, `write-code`, `write-pull-request` |
-| `pi-coding-2` | `github-best-practices`, `write-code`, `write-pull-request` |
-| `pi-review-1` | `github-best-practices`, `review-pull-request` |
-| `pi-review-2` | `github-best-practices`, `review-pull-request` |
-| `pi-research` | `publishing-best-practices`, `github-best-practices`, `research-web` |
-| `pi-personal` | `publishing-best-practices`, `hello-world`, `github-best-practices`, `research-web` |
+| `pi-fleet-kit` | `build-skill`, `best-practices-github` |
+| `pi-developer` | `best-practices-github`, `write-specifications`, `write-implementation-plan` |
+| `pi-coding-1` | `best-practices-github`, `write-code`, `write-pull-request` |
+| `pi-coding-2` | `best-practices-github`, `write-code`, `write-pull-request` |
+| `pi-review-1` | `best-practices-github`, `review-pull-request` |
+| `pi-review-2` | `best-practices-github`, `review-pull-request` |
+| `pi-research` | `best-practices-publishing`, `best-practices-github`, `research-web` |
+| `pi-personal` | `best-practices-publishing`, `hello-world`, `best-practices-github`, `research-web` |
 
 To change an agent's list: edit that service's two blocks in `compose.yml`
 (the mounts under `volumes:` and the `--skill` flags under `command:`), then
@@ -162,7 +162,7 @@ mirroring the host's setup.
 | `.gitignore` | Excludes `.DS_Store`, coverage output and the legacy agent workspace (`finance-agent/`); agent workspaces now live outside this repo in `$PI_FLEET_KIT_HOME/pi-agents/`. |
 | `.githooks/pre-commit` | Secret-leak guard (see below). |
 | `package.json` | Pi package manifest (see below). |
-| `skills/` | Installable Pi skills; each subdirectory holds a `SKILL.md` (Agent Skills spec). Currently `build-skill`, `github-best-practices`, `hello-world`, `publishing-best-practices`, `write-pull-request`, `review-pull-request`, `write-code`, `write-specifications`, `write-implementation-plan`, `research-web`, `message-agent`, `prompt-agent`, `apply-pull-request`. |
+| `skills/` | Installable Pi skills; each subdirectory holds a `SKILL.md` (Agent Skills spec). Currently `build-skill`, `best-practices-github`, `hello-world`, `best-practices-publishing`, `write-pull-request`, `review-pull-request`, `write-code`, `write-specifications`, `write-implementation-plan`, `research-web`, `message-agent`, `prompt-agent`, `apply-pull-request`. |
 | `extensions/` | Shared Pi extensions (`git-status`, `prompt-trigger` — also published as standalone npm Pi Packages, `pi-git-status` / `pi-prompt-trigger`) plus `pi-obs` (OpenTelemetry observability: live token/cost footer, `/pi-obs` reports, OTLP export to Jaeger) — see [extensions/README.md](extensions/README.md). |
 | `fleet/` | Fleet-level files shared with agents: `agent-registry.md` (the generated who-does-what table), mounted read-only at `/fleet` in every container. |
 | `docs/` | Supplementary docs: registering the agents' SSH signing key on GitHub · adapting and running the fleet on your own machine ([Run your own fleet](docs/run-your-own-fleet.md)) |

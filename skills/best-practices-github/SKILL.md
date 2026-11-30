@@ -1,5 +1,5 @@
 ---
-name: github-best-practices
+name: best-practices-github
 description: >
   Inventory of best practices for working with GitHub (and git) as an agent:
   environment checks, authentication, branch/commit/PR workflow, issues and
@@ -11,7 +11,7 @@ description: >
 
 # GitHub Best Practices for Agents
 
-Skill version: 1.0.0 (semver — matches tag skill-github-best-practices-1.0.0)
+Skill version: 1.0.1 (semver — matches tag skill-best-practices-github-1.0.1)
 Author: Didier Durand
 Date: 2026-11-24
 
