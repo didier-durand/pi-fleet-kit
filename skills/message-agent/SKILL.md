@@ -1,5 +1,5 @@
 ---
-name: mailbox
+name: message-agent
 description: >
   Send messages, delegated tasks or files to another fleet agent over the
   prompt-trigger mailbox. Use when the agent (or user) says "send a message
@@ -11,7 +11,7 @@ description: >
 
 # Mailbox: message a peer agent
 
-Skill version: 1.2.1 (semver — matches tag skill-mailbox-1.2.1)
+Skill version: 1.2.2 (semver — matches tag skill-message-agent-1.2.2)
 Author: Didier Durand
 Date: 2026-11-30
 

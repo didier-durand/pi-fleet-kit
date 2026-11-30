@@ -1,5 +1,5 @@
 ---
-name: web-research
+name: research-web
 description: >
   Best practices for web research: keeping traceability of the source behind
   every piece of extracted content, cross-checking the same fact across
@@ -14,7 +14,7 @@ description: >
 
 # Web Research
 
-Skill version: 1.0.0 (semver — matches tag skill-web-research-1.0.0)
+Skill version: 1.0.1 (semver — matches tag skill-research-web-1.0.1)
 Author: Didier Durand
 Date: 2026-11-24
 

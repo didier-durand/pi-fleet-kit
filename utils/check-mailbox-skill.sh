@@ -17,12 +17,12 @@
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SKILL="$REPO/skills/mailbox"
+SKILL="$REPO/skills/message-agent"
 SEND="$REPO/extensions/prompt-trigger/send.sh"
 ENVELOPE="$REPO/extensions/prompt-trigger/src/envelope.ts"
 COMPOSE="$REPO/compose.yml"
 [[ -d "$SKILL" && -f "$SKILL/SKILL.md" && -f "$SEND" && -f "$ENVELOPE" && -f "$COMPOSE" ]] \
-	|| { echo "FAIL: expected files missing (skills/mailbox/SKILL.md, send.sh, envelope.ts, compose.yml)" >&2; exit 1; }
+	|| { echo "FAIL: expected files missing (skills/message-agent/SKILL.md, send.sh, envelope.ts, compose.yml)" >&2; exit 1; }
 
 fail=0
 step() { echo "::group::$1"; }

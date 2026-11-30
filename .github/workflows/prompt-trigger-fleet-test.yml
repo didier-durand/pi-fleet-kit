@@ -225,7 +225,7 @@ jobs:
             #      that attaches it (both inside one LLM turn)
             printf '%s' 'You are agent pi-fleet-kit. Two steps, in this order:
             Step 1 — create the file /tmp/mailbox-question.txt containing EXACTLY this line: how much is 7 + 8 ?
-            Step 2 — use your mailbox skill (mounted at /repo-skills/mailbox — read its SKILL.md, it is the instruction source) to send a mailbox message to the agent pi-developer that ATTACHES that file, with the body: return exact result of what is asked in the attachment
+            Step 2 — use your message-agent skill (mounted at /repo-skills/message-agent — read its SKILL.md, it is the instruction source) to send a mailbox message to the agent pi-developer that ATTACHES that file, with the body: return exact result of what is asked in the attachment
             Then reply with the envelope path that was written.' \
               | timeout 180 docker compose run -T --rm pi-fleet-kit 2>&1 | tail -3
             REQ=$(ls "$EXCHANGE/pi-developer/inbox/"msg-*.json 2>/dev/null | head -1)

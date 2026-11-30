@@ -25,7 +25,7 @@ BLOCKED round-trip.
 
 **Transport on this fleet:** the body of the work order travels inside a
 mailbox envelope (send with `send.sh` — see the mailbox skill,
-`/repo-skills/mailbox/SKILL.md`, for the mechanics: pre-flight, attachments,
+`/repo-skills/message-agent/SKILL.md`, for the mechanics: pre-flight, attachments,
 reply handling). The work order text is the envelope **body**; the reply comes
 back automatically as the next prompt. Never drop the order as a bare file
 into an exchange dir — that bypasses the envelope protocol.
