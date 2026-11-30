@@ -108,12 +108,12 @@ services:
       - PI_OBS_ENABLED=1
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
       - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-fleet-kit
-      # Mailbox bridge: this agent's exchange dir (its basename = its mail id)
-      - PI_TRIGGER_DIR=/exchange/pi-fleet-kit
       # content capture fleet-wide (owner's decision): prompts, answers and
       # tool I/O land on the spans as pi.content.text — R2 redaction applies
       - PI_OBS_CAPTURE_PROMPTS=1
       - PI_OBS_CAPTURE_TOOL_IO=1
+      # Mailbox bridge: this agent's exchange dir (its basename = its mail id)
+      - PI_TRIGGER_DIR=/exchange/pi-fleet-kit
       # Default model (adjust the model ID to taste), and --continue to resume
       # the most recent session automatically (fresh start: /new inside pi):
     # Telemetry coupling (see x-otlp-depends): any agent run brings the
@@ -158,6 +158,8 @@ services:
       # Mailbox exchange tree: WHOLE tree (send.sh reaches sibling inboxes
       # via PI_TRIGGER_DIR/../<to>/inbox — the atomic claim needs one fs):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-exchange:/exchange
+      # Fleet registry + shared fleet-level files (read-only):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/fleet:/fleet:ro
       # Dedicated SSH signing key (host: $PI_FLEET_KIT_HOME/.ssh/pi-agent-signing). Signing-only
       # key registered on GitHub as "Signing key" -> Verified badges.
       - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing:/home/pi/.ssh/signing_key:ro
@@ -172,14 +174,12 @@ services:
       - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
       - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-developer
-      # Mailbox bridge: this agent's exchange dir (its basename = its mail id)
-      - PI_TRIGGER_DIR=/exchange/pi-developer
       # content capture fleet-wide (owner's decision): prompts, answers and
       # tool I/O land on the spans as pi.content.text — R2 redaction applies
       - PI_OBS_CAPTURE_PROMPTS=1
       - PI_OBS_CAPTURE_TOOL_IO=1
-      - PI_OBS_CAPTURE_PROMPTS=1
-      - PI_OBS_CAPTURE_TOOL_IO=1
+      # Mailbox bridge: this agent's exchange dir (its basename = its mail id)
+      - PI_TRIGGER_DIR=/exchange/pi-developer
     # Default model (adjust the model ID to taste), and --continue to resume
     # the most recent session automatically (fresh start: /new inside pi):
     # Telemetry coupling (see x-otlp-depends): any agent run brings the
@@ -234,14 +234,12 @@ services:
       - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
       - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-coding-1
-      # Mailbox bridge: this agent's exchange dir (its basename = its mail id)
-      - PI_TRIGGER_DIR=/exchange/pi-coding-1
       # content capture fleet-wide (owner's decision): prompts, answers and
       # tool I/O land on the spans as pi.content.text — R2 redaction applies
       - PI_OBS_CAPTURE_PROMPTS=1
       - PI_OBS_CAPTURE_TOOL_IO=1
-      - PI_OBS_CAPTURE_PROMPTS=1
-      - PI_OBS_CAPTURE_TOOL_IO=1
+      # Mailbox bridge: this agent's exchange dir (its basename = its mail id)
+      - PI_TRIGGER_DIR=/exchange/pi-coding-1
     # Default model (adjust the model ID to taste), and --continue to resume
     # the most recent session automatically (fresh start: /new inside pi):
     # Telemetry coupling (see x-otlp-depends): any agent run brings the
@@ -299,14 +297,12 @@ services:
       - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
       - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-coding-2
-      # Mailbox bridge: this agent's exchange dir (its basename = its mail id)
-      - PI_TRIGGER_DIR=/exchange/pi-coding-2
       # content capture fleet-wide (owner's decision): prompts, answers and
       # tool I/O land on the spans as pi.content.text — R2 redaction applies
       - PI_OBS_CAPTURE_PROMPTS=1
       - PI_OBS_CAPTURE_TOOL_IO=1
-      - PI_OBS_CAPTURE_PROMPTS=1
-      - PI_OBS_CAPTURE_TOOL_IO=1
+      # Mailbox bridge: this agent's exchange dir (its basename = its mail id)
+      - PI_TRIGGER_DIR=/exchange/pi-coding-2
     # Default model (adjust the model ID to taste), and --continue to resume
     # the most recent session automatically (fresh start: /new inside pi):
     # Telemetry coupling (see x-otlp-depends): any agent run brings the
@@ -360,14 +356,12 @@ services:
       - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
       - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-review-1
-      # Mailbox bridge: this agent's exchange dir (its basename = its mail id)
-      - PI_TRIGGER_DIR=/exchange/pi-review-1
       # content capture fleet-wide (owner's decision): prompts, answers and
       # tool I/O land on the spans as pi.content.text — R2 redaction applies
       - PI_OBS_CAPTURE_PROMPTS=1
       - PI_OBS_CAPTURE_TOOL_IO=1
-      - PI_OBS_CAPTURE_PROMPTS=1
-      - PI_OBS_CAPTURE_TOOL_IO=1
+      # Mailbox bridge: this agent's exchange dir (its basename = its mail id)
+      - PI_TRIGGER_DIR=/exchange/pi-review-1
     # Default model (adjust the model ID to taste), and --continue to resume
     # the most recent session automatically (fresh start: /new inside pi):
     # Telemetry coupling (see x-otlp-depends): any agent run brings the
@@ -421,14 +415,12 @@ services:
       - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
       - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-review-2
-      # Mailbox bridge: this agent's exchange dir (its basename = its mail id)
-      - PI_TRIGGER_DIR=/exchange/pi-review-2
       # content capture fleet-wide (owner's decision): prompts, answers and
       # tool I/O land on the spans as pi.content.text — R2 redaction applies
       - PI_OBS_CAPTURE_PROMPTS=1
       - PI_OBS_CAPTURE_TOOL_IO=1
-      - PI_OBS_CAPTURE_PROMPTS=1
-      - PI_OBS_CAPTURE_TOOL_IO=1
+      # Mailbox bridge: this agent's exchange dir (its basename = its mail id)
+      - PI_TRIGGER_DIR=/exchange/pi-review-2
     # Default model (adjust the model ID to taste), and --continue to resume
     # the most recent session automatically (fresh start: /new inside pi):
     # Telemetry coupling (see x-otlp-depends): any agent run brings the
@@ -486,14 +478,12 @@ services:
       - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
       - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-research
-      # Mailbox bridge: this agent's exchange dir (its basename = its mail id)
-      - PI_TRIGGER_DIR=/exchange/pi-research
       # content capture fleet-wide (owner's decision): prompts, answers and
       # tool I/O land on the spans as pi.content.text — R2 redaction applies
       - PI_OBS_CAPTURE_PROMPTS=1
       - PI_OBS_CAPTURE_TOOL_IO=1
-      - PI_OBS_CAPTURE_PROMPTS=1
-      - PI_OBS_CAPTURE_TOOL_IO=1
+      # Mailbox bridge: this agent's exchange dir (its basename = its mail id)
+      - PI_TRIGGER_DIR=/exchange/pi-research
     # Default model (adjust the model ID to taste), and --continue to resume
     # the most recent session automatically (fresh start: /new inside pi):
     # Telemetry coupling (see x-otlp-depends): any agent run brings the
@@ -551,14 +541,12 @@ services:
       - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
       - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-personal
-      # Mailbox bridge: this agent's exchange dir (its basename = its mail id)
-      - PI_TRIGGER_DIR=/exchange/pi-personal
       # content capture fleet-wide (owner's decision): prompts, answers and
       # tool I/O land on the spans as pi.content.text — R2 redaction applies
       - PI_OBS_CAPTURE_PROMPTS=1
       - PI_OBS_CAPTURE_TOOL_IO=1
-      - PI_OBS_CAPTURE_PROMPTS=1
-      - PI_OBS_CAPTURE_TOOL_IO=1
+      # Mailbox bridge: this agent's exchange dir (its basename = its mail id)
+      - PI_TRIGGER_DIR=/exchange/pi-personal
     # Default model (adjust the model ID to taste), and --continue to resume
     # the most recent session automatically (fresh start: /new inside pi):
     # Telemetry coupling (see x-otlp-depends): any agent run brings the
