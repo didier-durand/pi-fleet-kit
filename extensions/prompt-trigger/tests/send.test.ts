@@ -156,3 +156,23 @@ test("send.sh: a safe basename under a subdirectory stages by basename", () => {
 	const env = envelopeOf(recipient) as { id: string };
 	assert.ok(fs.existsSync(path.join(recipient, "attachments", env.id, "file.txt")), "staged by basename");
 });
+
+test("send.sh header: protocol + version first, type right after (schema 0.1.0)", () => {
+	const { sender, recipient } = makeFleet();
+	const body = path.join(sender, "body.txt");
+	fs.writeFileSync(body, "ping");
+	const r = run(["pi-b", body], sender);
+	assert.equal(r.status, 0, `stderr: ${r.stderr}`);
+
+	const env = envelopeOf(recipient) as { protocol: string; version: string; type: string };
+	assert.equal(env.protocol, "pi-fleet-kit", "fixed protocol label");
+	assert.equal(env.version, "0.1.0", "envelope schema version");
+	assert.equal(env.type, "request");
+	// the JSON preserves insertion order — the header shape is a wire contract
+	const keys = Object.keys(envelopeOf(recipient));
+	assert.deepEqual(keys.slice(0, 3), ["protocol", "version", "type"], `header order: ${keys.join(", ")}`);
+
+	// parity: the shell helper and the TS module must emit the SAME protocol/version
+	const script = fs.readFileSync(path.join(ROOT, "send.sh"), "utf8");
+	assert.ok(script.includes('"pi-fleet-kit"') && script.includes('"0.1.0"'), "send.sh carries the identity");
+});

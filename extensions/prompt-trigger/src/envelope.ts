@@ -12,7 +12,12 @@
  *                  telemetry links its spans back to the sender's trace
  *                  (pi-obs derives traces deterministically from session
  *                  ids, so this alone resolves the sender's trace)
- *   type           request | reply | error
+ *   protocol      FIXED protocol label: "pi-fleet-kit" (0.1.0+ envelopes;
+ *                  legacy 0.2–0.4 envelopes omit it — parsers accept its
+ *                  absence, validate its presence)
+ *   version       envelope schema version: semver ("0.1.0" at time of
+ *                  writing)
+ *   type          request | reply | error
  *   correlation_id echoes the request id on replies (null on requests)
  *   created        ISO timestamp
  *   body           the prompt text
@@ -29,6 +34,12 @@
 
 export type EnvelopeType = "request" | "reply" | "error";
 
+/** Envelope protocol identity: FIXED by the fleet kit and VERSIONED for
+ *  forward compatibility. send.sh and this module must emit the same pair
+ *  (send.sh hardcodes it — keep them in sync). */
+export const ENVELOPE_PROTOCOL = "pi-fleet-kit";
+export const ENVELOPE_VERSION = "0.1.0";
+
 export interface Envelope {
 	id: string;
 	from: string;
@@ -40,6 +51,9 @@ export interface Envelope {
 	body: string;
 	attempts: number;
 	attachments?: AttachmentMeta[];
+	/** 0.1.0+ envelopes carry the protocol identity; legacy ones omit it. */
+	protocol?: string;
+	version?: string;
 }
 
 const ENVELOPE_TYPES: readonly EnvelopeType[] = ["request", "reply", "error"];
@@ -123,6 +137,13 @@ export function parseEnvelope(
 		return bad("envelope must be a JSON object");
 	}
 	const d = doc as Record<string, unknown>;
+	// protocol identity (0.1.0+ envelopes): fail-closed when present — a
+	// foreign protocol name or a malformed version is not a fleet envelope.
+	// Absent = legacy (0.2–0.4) envelope: accepted (the transition rule).
+	if (d.protocol !== undefined || d.version !== undefined) {
+		if (d.protocol !== ENVELOPE_PROTOCOL) return bad(`protocol must be "${ENVELOPE_PROTOCOL}", got ${JSON.stringify(d.protocol)}`);
+		if (typeof d.version !== "string" || !/^\d+\.\d+\.\d+$/.test(d.version)) return bad(`version must be semver, got ${JSON.stringify(d.version)}`);
+	}
 	const id = str(d.id);
 	if (!id) return bad("missing or empty id");
 	const from = str(d.from);
@@ -159,6 +180,7 @@ export function parseEnvelope(
 	return {
 		id, from, to, session_id: session, type, correlation_id: correlation, created, body, attempts,
 		...(attachments !== undefined ? { attachments } : {}),
+		...(d.protocol !== undefined ? { protocol: d.protocol as string, version: d.version as string } : {}),
 	};
 }
 
@@ -173,7 +195,7 @@ export function buildReply(
 	sessionId = "",
 	attachments?: AttachmentMeta[],
 ): Envelope {
-	return {
+	const reply: Envelope = {
 		id: newEnvelopeId(nowMs, pid),
 		from,
 		to: request.from,
@@ -184,7 +206,10 @@ export function buildReply(
 		body,
 		attempts: 0,
 		...(attachments !== undefined && attachments.length > 0 ? { attachments } : {}),
+		protocol: ENVELOPE_PROTOCOL,
+		version: ENVELOPE_VERSION,
 	};
+	return reply;
 }
 
 /** Serialize an envelope for the wire (single JSON line). */

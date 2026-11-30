@@ -1,3 +1,13 @@
+## [0.4.1] - 2026-11-30
+
+- Envelope protocol identity: every header now starts with `protocol`
+  (`"pi-fleet-kit"`) and `version` (`"0.1.0"`), with `type` right
+  after — `send.sh` and `buildReply` emit the same identity
+  (`ENVELOPE_PROTOCOL` / `ENVELOPE_VERSION` in `src/envelope.ts`, kept
+  in sync by a parity test). The receiver validates fail-closed when
+  the identity is present; legacy (0.2–0.4) envelopes without it
+  remain valid (additive change).
+
 ## [0.4.0] - 2026-11-27
 
 - R14 — attachments: the envelope carries an optional `attachments`

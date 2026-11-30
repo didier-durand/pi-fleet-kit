@@ -179,11 +179,19 @@ Aligned with the fleet's agent-to-agent mailbox architecture
 into the standard envelope:
 
 - Every mailbox message is a JSON object with exactly these fields:
-  `id` (unique: `msg-<ts>-<pid>`), `from` (sender agent id), `to`
-  (recipient agent id), `type` (`request` | `reply` | `error`),
+  `protocol` (fixed label: `pi-fleet-kit`), `version` (envelope schema
+  version: `0.1.0`), `type` (`request` | `reply` | `error`), `id` (unique:
+  `msg-<ts>-<pid>`), `from` (sender agent id), `to`
+  (recipient agent id),
   `session_id` (the SENDING session's pi session id — the receiver's telemetry links its spans to the sender's trace, R13), `correlation_id` (echoes the request `id` on replies), `created`
   (ISO timestamp), `body` (the prompt text), `attempts` (retry counter,
   maintained by the extension) — plus the optional `attachments` field (file metadata list, R14).
+  The protocol identity arrives with the schema 0.1.0 envelopes: legacy
+  (0.2–0.4) envelopes without it remain valid (additive change); when
+  present, the receiver validates fail-closed (a foreign protocol name or
+  a malformed version moves the envelope to `failed/`). `send.sh` and
+  `buildReply` emit the same identity — keep `ENVELOPE_PROTOCOL` /
+  `ENVELOPE_VERSION` in `src/envelope.ts` and the shell header in sync.
 - A `send.sh` helper (in the extension dir) builds and drops envelopes —
   **agents never hand-craft JSON**; malformed messages are impossible
   through the helper.

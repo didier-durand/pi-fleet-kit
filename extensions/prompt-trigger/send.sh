@@ -145,13 +145,18 @@ DST="$INBOX/$ID.json"
 # the envelope is built by node with the exact JSON escaping rules of
 # src/envelope.ts (the body is arbitrary text; JSON.stringify handles it)
 printf '%s' "$BODY" | ID="$ID" FROM="$FROM" TO="$TO" SESSION="$SESSION_ID" TYPE="$TYPE" CORRELATION="$CORRELATION" CREATED="$CREATED" ATTACH="$ATTACH_JSON" \
+	PROTOCOL="pi-fleet-kit" VERSION="0.1.0" \
 	node -e '
+// the protocol identity MUST stay in sync with src/envelope.ts (ENVELOPE_PROTOCOL /
+// ENVELOPE_VERSION) — the header order is: protocol, version, type, then the rest
 const env = {
+	protocol: process.env.PROTOCOL,
+	version: process.env.VERSION,
+	type: process.env.TYPE,
 	id: process.env.ID,
 	from: process.env.FROM,
 	to: process.env.TO,
 	session_id: process.env.SESSION,
-	type: process.env.TYPE,
 	correlation_id: process.env.CORRELATION || null,
 	created: process.env.CREATED,
 	body: require("fs").readFileSync(0, "utf8"),
