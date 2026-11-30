@@ -38,7 +38,8 @@ services:
        "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
        "--skill", "/repo-skills/github-best-practices",
        "--skill", "/repo-skills/write-code",
-       "--skill", "/repo-skills/write-pull-request"]
+       "--skill", "/repo-skills/write-pull-request",
+       "--skill", "/repo-skills/mailbox"]
 
   pi-coding-2:
     volumes:
@@ -52,7 +53,8 @@ services:
        "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
        "--skill", "/repo-skills/github-best-practices",
        "--skill", "/repo-skills/write-code",
-       "--skill", "/repo-skills/write-pull-request"]
+       "--skill", "/repo-skills/write-pull-request",
+       "--skill", "/repo-skills/mailbox"]
 
   # Simple-exchange pair (fleet test: pi-fleet-kit sends one request, its
   # LLM driving the bash tool that runs send.sh; pi-developer answers).
@@ -67,7 +69,8 @@ services:
        "--extension", "/repo-extensions/git-status/git-status.ts",
        "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
        "--skill", "/repo-skills/build-skill",
-       "--skill", "/repo-skills/github-best-practices"]
+       "--skill", "/repo-skills/github-best-practices",
+       "--skill", "/repo-skills/mailbox"]
 
   pi-developer:
     volumes:
@@ -81,4 +84,5 @@ services:
        "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
        "--skill", "/repo-skills/github-best-practices",
        "--skill", "/repo-skills/write-specifications",
-       "--skill", "/repo-skills/write-implementation-plan"]
+       "--skill", "/repo-skills/write-implementation-plan",
+       "--skill", "/repo-skills/mailbox"]
