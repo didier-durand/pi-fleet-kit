@@ -95,11 +95,20 @@ flowchart LR
    prompt with the answer on one traceId, displayed as a span tree in
    the job summary).
 
+5. **Skill change** (`skills/message-agent/**`, `send.sh`, the envelope
+   schema, `compose.yml`) → **message-agent-skill-check**: the checker
+   (`utils/check-message-agent-skill.sh`) re-runs the skill's exact commands
+   against a temp exchange fleet and guards SKILL.md ↔ code drift — flag
+   parity, protocol-identity parity, roster parity, SKILL.md conformance.
+   Docs drift surfaces here, before an agent ever follows a stale
+   instruction.
+
 ## Shared machinery
 
 | Script | Used by |
 |---|---|
 | `utils/check-extension.sh <name>` | the three `*-check-sanity` workflows |
+| `utils/check-message-agent-skill.sh` | the `message-agent-skill-check` workflow |
 | `utils/run-tests.sh <name> [paths…]` | the three `*-unit-tests` workflows |
 
 Coverage badges: each unit-test run also emits a shields.io endpoint JSON

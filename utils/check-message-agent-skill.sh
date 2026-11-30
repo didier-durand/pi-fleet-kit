@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Sanity checks for the mailbox skill (called by the mailbox-skill-check workflow).
+# Sanity checks for the message-agent skill (called by the message-agent-skill-check
+# workflow).
 #
 # The skill TEACHES the agent how to drive send.sh — this script guards the
 # contract between SKILL.md and the code it documents:
@@ -33,7 +34,7 @@ bad() { echo "  FAIL: $1" >&2; fail=1; }
 # --- 1. SKILL.md standard conformance -----------------------------------------
 step "1. SKILL.md conformance (Agent Skills standard)"
 NAME="$(sed -n 's/^name: *//p' "$SKILL/SKILL.md" | head -1 | tr -d '[:space:]')"
-[ "$(basename "$SKILL")" = "$NAME" ] || bad "frontmatter name '$NAME' must match the directory name 'mailbox'"
+[ "$(basename "$SKILL")" = "$NAME" ] || bad "frontmatter name '$NAME' must match the directory name 'message-agent'"
 [ -n "$NAME" ] || bad "frontmatter has no name:"
 sed -n '1,10p' "$SKILL/SKILL.md" | grep -q '^description:' || bad "frontmatter has no description: (the router — the skill never loads without it)"
 sed -n '1,15p' "$SKILL/SKILL.md" | grep -qE '^Skill version: [0-9]+\.[0-9]+\.[0-9]+' \
@@ -120,5 +121,5 @@ if env -u PI_TRIGGER_DIR "$SEND" pi-b "$BODY" >/dev/null 2>&1; then bad "missing
 end_group
 
 # --- verdict -------------------------------------------------------------------
-[ "$fail" = 0 ] || { echo "mailbox skill check: FAILED" >&2; exit 1; }
-echo "mailbox skill check: ALL PASSED"
+[ "$fail" = 0 ] || { echo "message-agent skill check: FAILED" >&2; exit 1; }
+echo "message-agent skill check: ALL PASSED"
