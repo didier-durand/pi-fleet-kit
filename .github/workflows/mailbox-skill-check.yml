@@ -1,0 +1,52 @@
+name: mailbox-skill-check
+
+# Guards the contract between skills/mailbox/SKILL.md and the code it
+# teaches: the skill drives send.sh, so ANY update to the skill, the helper,
+# the envelope schema or the mailbox wiring re-validates that the documented
+# procedure still runs as written (utils/check-mailbox-skill.sh):
+#   1. SKILL.md standard conformance (frontmatter, version header, size)
+#   2. flag parity: every --flag the skill uses exists in send.sh
+#   3. protocol-identity parity: send.sh header == ENVELOPE_PROTOCOL/VERSION
+#   4. roster parity: the skill's peer list == compose.yml services
+#   5. functional smoke: the skill's exact commands against a temp fleet
+#      (plain send, attach staging, header order, both failure paths)
+# Drift between docs and protocol surfaces here — before an agent ever
+# follows a stale instruction.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "skills/mailbox/**"
+      - "extensions/prompt-trigger/send.sh"
+      - "extensions/prompt-trigger/src/envelope.ts"
+      - "compose.mailbox.yml"
+      - "utils/check-mailbox-skill.sh"
+      - ".github/workflows/mailbox-skill-check.yml"
+  pull_request:
+    paths:
+      - "skills/mailbox/**"
+      - "extensions/prompt-trigger/send.sh"
+      - "extensions/prompt-trigger/src/envelope.ts"
+      - "compose.mailbox.yml"
+      - "utils/check-mailbox-skill.sh"
+      - ".github/workflows/mailbox-skill-check.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  skill-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # send.sh shells out to node for the envelope building and the
+      # attachment metadata — the checker's smoke test needs it.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Validate the mailbox skill
+        run: utils/check-mailbox-skill.sh
