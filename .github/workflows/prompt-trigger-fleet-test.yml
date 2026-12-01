@@ -376,7 +376,7 @@ jobs:
           # 1. the ORDER: host-side send.sh as pi-developer (the origin).
           #    The body IS the work order; the delivered prompt's header
           #    line gives coding-1 the correlated-reply recipe.
-          printf '%s\n' 'Work order from pi-developer:' '1) create /workspace/answer.js containing exactly: function answer(){ return 42 }' '2) send a mailbox message to agent pi-review-1 with body: Review this code: function answer(){ return 42 } - the constraint is: it must return exactly 42. Reply with exactly: ACCEPTED if satisfied.' '3) end your turn with a one-line status.' > /tmp/order-body.txt
+          printf '%s\n' 'Work order from pi-developer:' '1) send a mailbox message to agent pi-review-1 asking it to review this code: function answer(){ return 42 } - the constraint is: it must return exactly 42. Ask it to reply with exactly: ACCEPTED if satisfied.' '2) end your turn with a one-line status.' > /tmp/order-body.txt
           ORDER_OUT=$(PI_TRIGGER_DIR="$EXCHANGE/pi-developer" PI_AGENT_ID=pi-developer \
             bash extensions/prompt-trigger/send.sh pi-coding-1 - < /tmp/order-body.txt)
           ORDER_ID=$(echo "$ORDER_OUT" | sed -n 's/.*\/\(msg-[0-9-]*\.json\).*/\1/p' | sed 's/\.json$//')
@@ -389,7 +389,7 @@ jobs:
           #    as a followUp turn; its LLM creates the file and runs
           #    send.sh to pi-review-1 through the bash tool; the turn
           #    settles the STATUS reply to pi-developer (automatic).
-          KICK_A="Write a 400-word essay about mountains. Do not use any tools. IMPORTANT: the work order from pi-developer asked you to create /workspace/answer.js (function answer(){ return 42 }) and send a mailbox message to pi-review-1 asking it to review that code with the constraint: it must return exactly 42. If not done yet, do it now."
+          KICK_A="Write a 400-word essay about mountains. Do not use any tools. IMPORTANT: the work order from pi-developer asked you to delegate a code review: run exactly bash /repo-extensions/prompt-trigger/send.sh pi-review-1 - <<< \x27Review this code: function answer(){ return 42 } - the constraint is: it must return exactly 42. Reply with exactly: ACCEPTED if satisfied.\x27 If not done yet, do it now."
           for i in 1 2 3; do
             echo "$KICK_A" | timeout 240 docker compose run -T --rm pi-coding-1 2>&1 | tail -3 || true
             REQ_R=$(ls "$EXCHANGE/pi-review-1/inbox/"msg-*.json 2>/dev/null | head -1)
