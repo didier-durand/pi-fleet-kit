@@ -11,7 +11,7 @@ description: >
 
 # Build a Skill
 
-Skill version: 1.1.0 (semver — matches tag skill-build-skill-1.1.0)
+Skill version: 1.2.0 (semver — matches tag skill-build-skill-1.2.0)
 Author: Didier Durand
 Date: 2026-11-24
 
@@ -74,8 +74,10 @@ Rules:
   split one logical instruction across files.
 - Use relative paths (`scripts/x.sh`) — Pi resolves them against the skill
   directory. Never absolute paths, never `~` assumptions.
-- Keep `SKILL.md` under ~150 lines. If longer, the skill is doing several
-  jobs — split it.
+- Keep `SKILL.md` under ~1500 words (`wc -w`) — words, not lines: lines are
+  gameable at readability's expense, words measure the real content volume
+  (the agent's context cost). If longer, the skill is doing several jobs —
+  split it, or move bulk to supporting files.
 
 ## 3. The four quality axes (bake into every draft)
 
@@ -178,26 +180,7 @@ Skills ship only after a smoke test. Minimum:
 
 ## 7. Review checklist (for new or refactored skills)
 
-- [ ] Conforms to the SKILL.md / Agent Skills standard (valid frontmatter, kebab-case name matching the directory)
-- [ ] Description routes: contains "Use when ..." with concrete triggers
-- [ ] Self-contained: succeeds with SKILL.md alone; relative paths only
-- [ ] Portable: no bash 4+ features, `stat`/`sed -i`/paths handled per §4, OS case-statement if platform branching exists
-- [ ] Brief: no sentence without behavioral effect; tables/lists over prose
-- [ ] Complete: all five required sections present or consciously marked N/A
-- [ ] Accurate: canonical methods; commands verified against target platforms
-- [ ] Consistent: idempotent steps; explicit pre-flight; no CWD/ambient-state reliance
-- [ ] Efficient: fail-fast; no redundant checks; no speculative steps
-- [ ] Fluent: step dependencies named; outputs feed named inputs; re-runnable
-- [ ] Tested: smoke-tested as written, failure path exercised, platform coverage stated
-- [ ] Versioned: header version bumped (patch/minor per change size), annotated tag `skill-<name>-<x.y.z>` created and pushed with the commit (§6 step 7)
+The delivery gate and the non-negotiables recap live in the companion file
+[checklist.md](checklist.md) — bulk material belongs in supporting files,
+not in this SKILL.md.
 
-## Quick reference — the non-negotiables
-
-1. Scope first: trigger, outcome, platform, existing coverage.
-2. Router description ("Use when ...") or the skill will never load.
-3. Portable: POSIX-safe subset, no bash 4+, per-platform quirks handled, Git Bash supported.
-4. Brief but complete: every sentence changes behavior; every inferable step cut, every silent-failure mode covered.
-5. Accuracy / Consistency / Efficiency / Fluency answered for every step.
-6. All six sections present; smoke-tested as written before delivery.
-7. Every delivery is versioned: header bumped, `skill-<name>-<x.y.z>`
-   annotated tag pushed with the commit — an untagged update is not delivered.
