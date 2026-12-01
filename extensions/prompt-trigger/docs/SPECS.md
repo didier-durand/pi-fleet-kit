@@ -306,6 +306,20 @@ reply, and replies are matchable:
 - `error`-type replies carry the failure reason (after MAX_ATTEMPTS or
   a malformed body). A reply whose `correlation_id` is already in the
   sender's ledger is dropped (dedupe).
+- - Delivered prompts are **self-identifying** (v0.4.5): every delivery
+  begins with a header line naming the envelope —
+  `[mailbox <id>: request from <from> — reply via: send.sh <from> <body>
+  --type=reply --correlation-id=<id>]` for requests; for reply/error
+  deliveries the line names type + correlation and carries NO reply
+  recipe (no reply-of-reply by construction: only `request` deliveries
+  schedule a settle reply).
+- **Multi-turn tasks** (review loops, staged work): the automatic reply
+  fires at the FIRST turn settle — it is a STATUS report, and the
+  reply obligation is consumed. The final completion report is then a
+  deliberately-sent `--type=reply --correlation-id=<id>` envelope
+  (built by `send.sh`, which requires the correlation id for
+  reply/error types): correlated in ledger and trace, delivered to the
+  origin, free of reply-of-reply side effects.
 - Reply path: the exchange dirs share a common parent
   (`$PI_FLEET_KIT_HOME/pi-exchange/`), so a reply to agent `from` is
   written to `/exchange/../<from>/inbox/` — resolved against the fleet
@@ -426,3 +440,4 @@ are LISTED in the header:
 | 1.3.0 | 2026-11-27 | Didier Durand | R14 attachments specified and shipped in v0.4.0: optional header field (name/bytes/sha256, fail-closed validation), attachments/<msg-id>/ staging with copy-before-commit, delivery manifest line, orphan discipline |
 | 1.4.0 | 2026-11-30 | Didier Durand | R15 status surfaces: footer widget (shipped v0.4.2) and /pi-trigger list mail log (shipped v0.4.3) specified |
 | 1.4.1 | 2026-11-30 | Didier Durand | the dialog end to end: normative walkthrough of the round trip (send → catch → settle → re-catch) with the writer/asymmetry table; level-1 summary corrected — reply/error envelopes are built by the extension (R12), not `send.sh` |
+| 1.5.0 | 2026-12-01 | Didier Durand | self-identifying deliveries: the delivered prompt carries a mailbox header line (id, sender, correlated-reply recipe); multi-turn tasks specified — first-turn auto-reply is a status, the final report is a --type=reply correlated envelope (shipped v0.4.5) |

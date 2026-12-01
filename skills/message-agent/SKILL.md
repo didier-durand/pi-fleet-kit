@@ -11,7 +11,7 @@ description: >
 
 # Mailbox: message a peer agent
 
-Skill version: 1.2.2 (semver — matches tag skill-message-agent-1.2.2)
+Skill version: 1.3.0 (semver — matches tag skill-message-agent-1.3.0)
 Author: Didier Durand
 Date: 2026-11-30
 
@@ -79,6 +79,25 @@ the turn normally after the send.
 | Error reply | `type: error` — delivery failed after 3 attempts or a malformed request | Read the reason, fix the request, resend (step 2) |
 | Send fails (exit 1) | recipient missing / no sender identity | Follow the pre-flight table; do not retry blindly |
 | Send fails (exit 2) | usage error (bad `--type`, empty body) | Fix the arguments, resend |
+
+## Multi-turn tasks: the final report
+
+When the answer cannot fit in one turn (e.g. a review loop with a peer):
+
+- The extension auto-replies to the requester at the END of the FIRST turn —
+  that reply is a STATUS report (the turn's final text). Treat it as such:
+  end the first turn with a clear one-line status.
+- The final completion report is sent deliberately, correlated back to the
+  original order (the delivered prompt's header line carries both):
+
+  ```bash
+  bash /repo-extensions/prompt-trigger/send.sh pi-developer /tmp/final.txt \
+    --type=reply --correlation-id=<id from the mailbox header line>
+  ```
+
+  A \`reply\`-typed envelope is delivered to the requester WITHOUT scheduling
+  a reply-of-reply — no loop, no noise. Never send the final report as a
+  plain request: it would arrive uncorrelated and force a courtesy reply.
 
 ## Attachments — send and receive
 

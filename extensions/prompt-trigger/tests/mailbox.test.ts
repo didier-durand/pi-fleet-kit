@@ -134,7 +134,9 @@ test("request envelope: claim → deliver → reply on settle → processed; rep
 		await runTicks(t, 1); // one tick: claim + deliver
 
 		assert.equal(h.sent.length, 1);
-		assert.equal(h.sent[0].text, "please summarize the PR");
+		assert.match(h.sent[0].text, /^\[mailbox msg-[0-9-]+: request from pi-a — reply via: send\.sh pi-a <body> --type=reply --correlation-id=msg-[0-9-]+\]\n/,
+			"the delivered prompt is self-identifying (id + reply recipe)");
+		assert.ok(h.sent[0].text.endsWith("please summarize the PR"), "the body follows the header");
 		assert.ok(fs.existsSync(path.join(dirB, "working", `${req.id}.json`)), "claimed (working/) while the turn runs");
 
 		// the turn settles: the reply goes to A's inbox, the message to processed/
@@ -168,7 +170,8 @@ test("busy agent: request delivered as followUp; reply still on settle", { timeo
 		const req = envelope("pi-b", "queued question");
 		fs.writeFileSync(path.join(dirB, "inbox", `${req.id}.json`), JSON.stringify(req));
 		await runTicks(t, 1);
-		assert.deepEqual(h.sent, [{ text: "queued question", opts: { deliverAs: "followUp" } }]);
+		assert.match(h.sent[0].text, /\nqueued question$/, "body after the header line");
+		assert.deepEqual(h.sent[0].opts, { deliverAs: "followUp" });
 		await h.handlers.agent_end(null, h.ctx);
 		assert.ok(fs.existsSync(path.join(dirA, "inbox", `msg-1.json`)) || fs.readdirSync(path.join(dirA, "inbox")).filter(n => !n.startsWith(".")).length === 1, "reply arrived");
 	} finally {
@@ -240,7 +243,8 @@ test("reply envelope delivered as a resume prompt — no reply-of-reply loop", {
 		const reply = envelope("pi-a", "the answer from B", { type: "reply", correlation_id: "msg-9-9", from: "pi-b" });
 		fs.writeFileSync(path.join(dirA, "inbox", `${reply.id}.json`), JSON.stringify(reply));
 		await runTicks(t, 1);
-		assert.deepEqual(h.sent, [{ text: "the answer from B", opts: undefined }]);
+		assert.match(h.sent[0].text, /^\[mailbox msg-[0-9-]+: reply from pi-b · correlation msg-9-9\]\nthe answer from B$/,
+			"reply header names type + correlation — no reply recipe (no reply-of-reply)");
 		// no reply-of-reply: A must NOT write a reply to B's inbox
 		await h.handlers.agent_end(null, h.ctx);
 		assert.equal(fs.readdirSync(path.join(dirB, "inbox")).filter((n) => !n.startsWith(".")).length, 0, "no reply loop");
@@ -473,7 +477,8 @@ test("error-type envelope: delivered, closed as processed (no reply-of-reply)", 
 		const err = envelope("pi-b", "delivery failed upstream", { type: "error", correlation_id: "msg-1-1", from: "pi-a" });
 		fs.writeFileSync(path.join(dirB, "inbox", `${err.id}.json`), JSON.stringify(err));
 		await runTicks(t, 1);
-		assert.deepEqual(h.sent, [{ text: "delivery failed upstream", opts: undefined }]);
+		assert.match(h.sent[0].text, /^\[mailbox msg-[0-9-]+: error from pi-a · correlation msg-1-1\]\ndelivery failed upstream$/,
+			"error header carries type + correlation");
 		assert.ok(fs.existsSync(path.join(dirB, "processed", `${err.id}.json`)), "closed immediately (no reply expected)");
 	} finally {
 		await h.handlers.session_shutdown();
@@ -522,7 +527,7 @@ test("/new directive inside an envelope body: fresh session + kickoff delivered"
 		const req = envelope("pi-b", "/new start with this");
 		fs.writeFileSync(path.join(dirB, "inbox", `${req.id}.json`), JSON.stringify(req));
 		await runTicks(t, 1);
-		assert.deepEqual(h.sent, [{ text: "start with this", opts: undefined }]);
+		assert.match(h.sent[0].text, /^\[mailbox msg-[0-9-]+: request from pi-a [^\n]+\]\nstart with this$/, "kickoff delivered after the header");
 		await h.handlers.agent_end(null, h.ctx); // the kickoff turn settles → reply → processed
 		assert.ok(fs.existsSync(path.join(dirB, "processed", `${req.id}.json`)));
 	} finally {
@@ -752,7 +757,7 @@ test("delivery with attachments: the manifest line tells the LLM where the files
 		fs.writeFileSync(path.join(dirB, "inbox", `${req.id}.json`), JSON.stringify(req));
 		await runTicks(t, 1);
 		assert.equal(h.sent.length, 1, "delivered");
-		assert.ok(h.sent[0].text.startsWith("summarize the attached report"), "the body is unchanged at the head");
+		assert.ok(/\nsummarize the attached report/.test(h.sent[0].text), "the body follows the header line");
 	assert.ok(h.sent[0].text.endsWith(`
 [mailbox attachments: /exchange/pi-b/attachments/${req.id}/report.txt]`), "one manifest line with the derivable path");
 	} finally {
@@ -773,7 +778,9 @@ test("delivery without attachments: the body arrives bare (no manifest line)", {
 		const req = envelope("pi-b", "plain question");
 		fs.writeFileSync(path.join(dirB, "inbox", `${req.id}.json`), JSON.stringify(req));
 		await runTicks(t, 1);
-		assert.deepEqual(h.sent, [{ text: "plain question", opts: undefined }], "no manifest line");
+		assert.equal(h.sent.length, 1);
+		assert.match(h.sent[0].text, /^\[mailbox msg-[0-9-]+: request from pi-a — reply via: send\.sh pi-a <body> --type=reply --correlation-id=msg-[0-9-]+\]\nplain question$/,
+			"header line + bare body, no manifest line");
 	} finally {
 		await h.handlers.session_shutdown();
 		delete process.env.PI_TRIGGER_DIR;

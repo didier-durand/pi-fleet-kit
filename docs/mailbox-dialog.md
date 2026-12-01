@@ -41,10 +41,11 @@ sequenceDiagram
     EB->>EX: ledger.ndjson ← "delivered: awaiting reply"
 
     alt Agent B idle
-        EB->>LLM_B: inject body as next user prompt + attachments manifest line
+        EB->>LLM_B: deliver — mailbox header line + body + attachments manifest
     else Agent B mid-turn
         EB->>LLM_B: queue as followUp — never interrupts running work
     end
+    Note over EB,LLM_B: the header line names the msg-id and the reply recipe —<br/>send.sh pi-a BODY --type=reply --correlation-id=MSG-ID
     Note over LLM_B: the turn runs — the final assistant text IS the answer
 
     Note over EB: agent_end — the turn settles<br/>the reply is the extension's job, not the LLM's
@@ -53,7 +54,7 @@ sequenceDiagram
     EB->>EX: working/msg-ID.json renamed into processed/
 
     EA->>EX: poll, claim, validate, ledger — same machinery
-    EA->>LLM_A: inject reply body as A's next user prompt — correlated
+    EA->>LLM_A: inject reply — header line + answer, correlated
 ```
 
 The same exchange tree carries every hop: one filesystem, atomic renames,
@@ -104,7 +105,7 @@ sequenceDiagram
     end
 
     Note over COD: verdict = accepted — cleanup and final polish happen NOW<br/>knowing the code is complete
-    COD->>EX: final reply to pi-developer — DONE + reviewer verdict verbatim
+    COD->>EX: final report — send.sh --type=reply --correlation-id=ORDER-ID<br/>DONE + reviewer verdict verbatim
     Note over DEV: the origin consumes one final result<br/>intermediate hops are the worker's business
 ```
 
@@ -119,6 +120,15 @@ Two rules make this safe — both codified in the
    with the PR on GitHub and CI as the authority layer, the origin stays
    auditable despite not watching the review rounds.
 
+One mechanism note the diagram compresses: the review loop spans turns (a
+verdict arriving mid-turn queues as followUp), and the extension fires the
+automatic reply at the FIRST turn settle — that reply is a **status report**,
+and the obligation is consumed. That is why the final report above is sent
+deliberately with `--type=reply --correlation-id=<order id>` — correlated,
+delivered, free of reply-of-reply side effects. The recipe travels inside
+every delivered prompt's header line, so the worker never needs memory or
+lookup.
+
 Why `pi-review-1` does not reply directly to `pi-developer`: it would break
 the pairwise correlation chain (a reply to a request the developer never
 made), inject mid-flight prompts into the originator's session, and take
@@ -131,7 +141,7 @@ would become the developer's job.
 |---|---|---|
 | Sending | Types nothing special: calls `send.sh` via bash; sees one `sent:` line with the `msg-<id>` | — |
 | Waiting | Advised to **just end the turn** — no polling, no sleeping | — |
-| Receiving | — | The message appears as a user prompt; attachments end with a manifest line of exact paths |
+| Receiving | — | The message appears as a user prompt: a header line (msg-id, sender, reply recipe), the body, then the attachments manifest |
 | Answering | — | Nothing special: the turn's final assistant text **becomes** the reply |
 | Getting the answer | The reply arrives as the next user prompt (correlated, traceable) | — |
 

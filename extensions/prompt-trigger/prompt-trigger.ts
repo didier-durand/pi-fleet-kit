@@ -284,7 +284,14 @@ export default function (pi: ExtensionAPI) {
 		const deliver = (text: string): void => {
 			try {
 				const manifest = attachmentsManifest(env);
-				queueOrSend(pi, manifest === null ? text : `${text}\n${manifest}`);
+				// the mailbox header line: the delivered prompt is self-identifying —
+				// the id + sender are ALWAYS known to the receiving LLM (no memory,
+				// no lookup), and requests carry the correlated-reply recipe so a
+				// multi-turn task can close the loop with --type=reply (R12)
+				const header = env.type === "request"
+					? `[mailbox ${env.id}: request from ${env.from} — reply via: send.sh ${env.from} <body> --type=reply --correlation-id=${env.id}]`
+					: `[mailbox ${env.id}: ${env.type} from ${env.from}${env.correlation_id ? ` · correlation ${env.correlation_id}` : ""}]`;
+				queueOrSend(pi, manifest === null ? `${header}\n${text}` : `${header}\n${text}\n${manifest}`);
 				ledgerAppend(d, env.id, env.type === "request" ? "delivered: awaiting reply" : `delivered: ${env.type}`);
 				// distributed traces: record the delivery in the session so pi-obs
 				// links the receiver's spans back to the sender's trace (R13)

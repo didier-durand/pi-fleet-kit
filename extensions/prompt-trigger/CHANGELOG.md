@@ -1,3 +1,17 @@
+## [0.4.5] - 2026-12-01
+
+- Delivered prompts are self-identifying: every mailbox delivery now begins
+  with a header line — \`[mailbox <id>: request from <from> — reply via:
+  send.sh <from> <body> --type=reply --correlation-id=<id>]\` for requests,
+  \`[mailbox <id>: reply|error from <from> · correlation <id>]\` for
+  replies/errors. The receiving LLM always knows the message id and the
+  correlated-reply recipe without memory or lookup.
+- Why: in multi-turn cascades (e.g. coding → review rounds), the automatic
+  reply fires at the FIRST turn settle — it is a status report, and the
+  reply obligation is consumed. The final completion report must then be a
+  deliberately-sent \`--type=reply --correlation-id=<id>\` envelope:
+  correlated, delivered, and free of reply-of-reply side effects.
+
 ## [0.4.4] - 2026-11-30
 
 - Branch-coverage hardening: tests added for the reply-write failure path

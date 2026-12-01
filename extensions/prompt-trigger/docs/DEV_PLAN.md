@@ -1,6 +1,6 @@
 # prompt-trigger — Implementation Plan
 
-Plan version: 1.1.1 (semver — matches the tag `impl-plan-prompt-trigger-1.1.1`)
+Plan version: 1.4.0 (semver — matches the tag `impl-plan-prompt-trigger-1.4.0`)
 Author: Didier Durand
 Date: 2026-11-25
 
@@ -199,6 +199,29 @@ Additive protocol extension (0.3.x envelopes remain valid; ship as
 - Version 0.4.0; SPECS R14 row → shipped; README usage section.
 
 
+## Step 9 — Self-identifying deliveries + multi-turn final report (shipped v0.4.5)
+
+### Step 9a — The mailbox header line (prompt-trigger.ts)
+
+Every delivered prompt begins with a header line naming the envelope:
+`[mailbox <id>: request from <from> — reply via: send.sh <from> <body>
+--type=reply --correlation-id=<id>]` for requests; reply/error deliveries
+carry type + correlation and NO reply recipe (only `request` deliveries
+schedule a settle reply — no reply-of-reply by construction). The
+receiving LLM always knows the id and the correlated-reply recipe —
+no memory, no lookup.
+
+### Step 9b — The multi-turn final report (message-agent skill 1.3.0)
+
+In multi-turn cascades (coding → review rounds span turns: replies
+arriving mid-turn queue as followUp), the automatic reply fires at the
+FIRST turn settle — a status report — and the obligation is consumed.
+The final completion report is then deliberately sent:
+`send.sh <origin> <body> --type=reply --correlation-id=<id>` —
+correlated in ledger and trace, delivered to the origin, free of
+reply-of-reply side effects. Codified in the message-agent skill
+(1.3.0) and SPECS R12 (1.5.0).
+
 ## Plan-level definition of done
 
 - v1.0.0 (shipped): all R1–R8 requirements satisfied and test-pinned.
@@ -231,3 +254,4 @@ Additive protocol extension (0.3.x envelopes remain valid; ship as
 | 1.2.0 | 2026-11-27 | Didier Durand | R13 trace identity shipped in v0.3.0 (session_id in envelopes, .sender identity file, mailbox session entries, pi-obs span links); Step 8 — attachments (R14) specified ahead of implementation: header-listed files under attachments/<msg-id>/, send.sh --attach with copy-before-commit, delivery manifest line |
 | 1.2.1 | 2026-11-27 | Didier Durand | mailbox architecture summary inlined in SPECS (normative); step-4 divergence references repointed |
 | 1.3.0 | 2026-11-27 | Didier Durand | Step 8 executed and shipped in v0.4.0 (80 tests): envelope attachments validation, send.sh --attach staging with caps, delivery manifest line, orphan discipline tests |
+| 1.4.0 | 2026-12-01 | Didier Durand | Step 9 executed and shipped in v0.4.5: self-identifying deliveries (mailbox header line with id + correlated-reply recipe) and the multi-turn final-report pattern (--type=reply --correlation-id), codified in the message-agent skill 1.3.0 and SPECS 1.5.0 |
