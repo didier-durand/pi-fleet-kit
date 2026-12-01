@@ -21,39 +21,39 @@
 sequenceDiagram
     autonumber
     participant LLM_A as Agent A · LLM
-    participant SH as send.sh (bash tool)
-    participant EX as exchange tree (shared FS)
-    participant EA as A's extension (poller)
-    participant EB as B's extension (poller)
+    participant SH as send.sh — via the bash tool
+    participant EX as exchange tree — shared FS
+    participant EA as Agent A — extension
+    participant EB as Agent B — extension
     participant LLM_B as Agent B · LLM
 
-    LLM_A->>SH: bash tool call<br/>send.sh pi-b body.txt [--attach=...]
-    SH->>SH: validate (recipient, caps, names)
-    SH->>EX: stage attachments/ into pi-exchange/pi-b
-    SH->>EX: write request envelope → pi-b/inbox/<id>.json (atomic)
-    SH-->>LLM_A: "sent: ... (from=A to=B type=request id=msg-…)"
-    Note over EA: A's extension only sees the echo:<br/>parses "sent:" → footer counter + /pi-trigger list
+    LLM_A->>SH: bash tool call — send.sh pi-b body.txt --attach=…
+    SH->>SH: validate — recipient, caps, attachment names
+    SH->>EX: stage attachments into pi-b/attachments/msg-ID/
+    SH->>EX: atomic write — request envelope into pi-b/inbox/msg-ID.json
+    SH-->>LLM_A: "sent: … (from=A to=B type=request id=msg-ID)"
+    Note over EA: A's extension only sees the echo —<br/>"sent:" parsed → footer counter + /pi-trigger list
 
-    EB->>EX: poll own dir every 1.5s (readdir+stat — zero tokens)
-    EB->>EX: stability window (500ms unchanged)
-    EB->>EX: atomic claim: inbox/<id>.json → working/<id>.json
-    EB->>EB: fail-closed validation + ledger check (at-most-once)
+    EB->>EX: poll own dir every 1.5s — readdir+stat, zero tokens
+    EB->>EX: stability window — 500ms unchanged
+    EB->>EX: atomic claim — inbox/msg-ID.json renamed into working/
+    EB->>EB: fail-closed validation + ledger check — at-most-once
     EB->>EX: ledger.ndjson ← "delivered: awaiting reply"
 
     alt Agent B idle
-        EB->>LLM_B: inject body as next user prompt (+ attachments manifest line)
+        EB->>LLM_B: inject body as next user prompt + attachments manifest line
     else Agent B mid-turn
         EB->>LLM_B: queue as followUp — never interrupts running work
     end
-    LLM_B-->>LLM_B: the turn runs; final assistant text = the answer
+    Note over LLM_B: the turn runs — the final assistant text IS the answer
 
-    Note over EB: agent_end — the turn settles:<br/>the reply is the EXTENSION's job, not the LLM's
-    EB->>EB: buildReply(request, final answer)<br/>echoes correlation_id, flips from/to
-    EB->>EX: write reply envelope → pi-a/inbox/<replyId>.json (atomic)
-    EB->>EX: working/<id>.json → processed/<id>.json
+    Note over EB: agent_end — the turn settles<br/>the reply is the extension's job, not the LLM's
+    EB->>EB: buildReply — echoes correlation_id, flips from/to
+    EB->>EX: atomic write — reply envelope into pi-a/inbox/
+    EB->>EX: working/msg-ID.json renamed into processed/
 
-    EA->>EX: poll, claim, validate, ledger (same machinery)
-    EA->>LLM_A: inject reply body as next user prompt (correlated)
+    EA->>EX: poll, claim, validate, ledger — same machinery
+    EA->>LLM_A: inject reply body as A's next user prompt — correlated
 ```
 
 The same exchange tree carries every hop: one filesystem, atomic renames,
@@ -63,13 +63,13 @@ no network, no locks.
 
 ```mermaid
 flowchart LR
-    SEND["send.sh\n(atomic write)"] --> INBOX
+    SEND["send.sh<br/>(atomic write)"] --> INBOX
     subgraph REC["recipient's exchange dir"]
-        INBOX["inbox/\narrived"] -->|"claim: rename\n(one consumer wins)"| WORKING["working/\nbeing answered"]
-        WORKING -->|"reply written\n+ ledger: handled"| PROCESSED["processed/\nlast 100 kept"]
-        WORKING -->|"malformed · max attempts ·\nsender unreachable"| FAILED["failed/\n+ ledger note"]
+        INBOX["inbox/<br/>arrived"] -->|"claim: rename<br/>(one consumer wins)"| WORKING["working/<br/>being answered"]
+        WORKING -->|"reply written<br/>+ ledger: handled"| PROCESSED["processed/<br/>last 100 kept"]
+        WORKING -->|"malformed · max attempts ·<br/>sender unreachable"| FAILED["failed/<br/>+ ledger note"]
     end
-    REPLY["extension\n(buildReply, atomic write)"] -.->|"reply envelope"| INBOX2["sender's inbox/"]
+    REPLY["extension<br/>(buildReply, atomic write)"] -.->|"reply envelope"| INBOX2["sender's inbox/"]
 ```
 
 Every transition is a rename within the same filesystem — no copy, no
