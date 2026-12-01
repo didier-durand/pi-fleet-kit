@@ -434,7 +434,7 @@ jobs:
           #    origin, correlated to the ORDER (the recipe travelled in the
           #    delivered order's header line). reply-typed: delivered to
           #    pi-developer WITHOUT scheduling a reply-of-reply.
-          KICK_C="Write a 400-word essay about rivers. Do not use any tools. Then, in the same turn, run exactly: bash /repo-extensions/prompt-trigger/send.sh pi-developer - <<< 'TASK-COMPLETE: answer.js implemented and accepted by review' --type=reply --correlation-id=$ORDER_ID"
+          KICK_C="Run exactly this command: printf 'TASK-COMPLETE: answer.js implemented and accepted by review' | bash /repo-extensions/prompt-trigger/send.sh pi-developer - --type=reply --correlation-id=$ORDER_ID. Then reply with the envelope path that was written."
           FINAL=""
           for i in 1 2 3; do
             echo "$KICK_C" | timeout 240 docker compose run -T --rm pi-coding-1 2>&1 | tail -3 || true
