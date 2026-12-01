@@ -5,8 +5,10 @@
 #   pi-fleet-kit/          this repo (compose, skills, extensions, warp configs)
 #   pi-agents/<agent>/     agent workspace clones (bind-mounted as /workspace)
 #   pi-exchange/<agent>/   mailbox exchange dirs (mounted WHOLE at /exchange:
-#                          the prompt-trigger bridge is ACTIVE fleet-wide;
-#                          dirs must pre-exist and be host-owned — docker
+#                          the prompt-trigger bridge is ACTIVE on the cascade
+#                          trio (pi-developer, pi-coding-1, pi-review-1) and
+#                          DORMANT on the other agents (R7); dirs must
+#                          pre-exist and be host-owned — docker
 #                          would otherwise create missing bind-mount sources
 #                          as root and lock the agents out of their maildirs)
 #   .ssh/pi-agent-signing  the agents' SSH signing key
@@ -110,12 +112,12 @@ services:
       - PI_OBS_ENABLED=1
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
       - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-fleet-kit
-      # content capture fleet-wide (owner's decision): prompts, answers and
+      # content capture (owner's decision): prompts, answers and
       # tool I/O land on the spans as pi.content.text — R2 redaction applies
       - PI_OBS_CAPTURE_PROMPTS=1
       - PI_OBS_CAPTURE_TOOL_IO=1
-      # Mailbox bridge: this agent's exchange dir (its basename = its mail id)
-      - PI_TRIGGER_DIR=/exchange/pi-fleet-kit
+      # Prompt-trigger bridge: DORMANT on this agent (R7 - no PI_TRIGGER_DIR:
+      # the extension is loaded but never polls, sends or receives).
       # Default model (adjust the model ID to taste), and --continue to resume
       # the most recent session automatically (fresh start: /new inside pi):
     # Telemetry coupling (see x-otlp-depends): any agent run brings the
@@ -180,7 +182,7 @@ services:
       - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
       - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-developer
-      # content capture fleet-wide (owner's decision): prompts, answers and
+      # content capture (owner's decision): prompts, answers and
       # tool I/O land on the spans as pi.content.text — R2 redaction applies
       - PI_OBS_CAPTURE_PROMPTS=1
       - PI_OBS_CAPTURE_TOOL_IO=1
@@ -245,7 +247,7 @@ services:
       - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
       - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-coding-1
-      # content capture fleet-wide (owner's decision): prompts, answers and
+      # content capture (owner's decision): prompts, answers and
       # tool I/O land on the spans as pi.content.text — R2 redaction applies
       - PI_OBS_CAPTURE_PROMPTS=1
       - PI_OBS_CAPTURE_TOOL_IO=1
@@ -311,12 +313,12 @@ services:
       - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
       - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-coding-2
-      # content capture fleet-wide (owner's decision): prompts, answers and
+      # content capture (owner's decision): prompts, answers and
       # tool I/O land on the spans as pi.content.text — R2 redaction applies
       - PI_OBS_CAPTURE_PROMPTS=1
       - PI_OBS_CAPTURE_TOOL_IO=1
-      # Mailbox bridge: this agent's exchange dir (its basename = its mail id)
-      - PI_TRIGGER_DIR=/exchange/pi-coding-2
+      # Prompt-trigger bridge: DORMANT on this agent (R7 - no PI_TRIGGER_DIR:
+      # the extension is loaded but never polls, sends or receives).
     # Default model (adjust the model ID to taste), and --continue to resume
     # the most recent session automatically (fresh start: /new inside pi):
     # Telemetry coupling (see x-otlp-depends): any agent run brings the
@@ -374,7 +376,7 @@ services:
       - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
       - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-review-1
-      # content capture fleet-wide (owner's decision): prompts, answers and
+      # content capture (owner's decision): prompts, answers and
       # tool I/O land on the spans as pi.content.text — R2 redaction applies
       - PI_OBS_CAPTURE_PROMPTS=1
       - PI_OBS_CAPTURE_TOOL_IO=1
@@ -436,12 +438,12 @@ services:
       - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
       - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-review-2
-      # content capture fleet-wide (owner's decision): prompts, answers and
+      # content capture (owner's decision): prompts, answers and
       # tool I/O land on the spans as pi.content.text — R2 redaction applies
       - PI_OBS_CAPTURE_PROMPTS=1
       - PI_OBS_CAPTURE_TOOL_IO=1
-      # Mailbox bridge: this agent's exchange dir (its basename = its mail id)
-      - PI_TRIGGER_DIR=/exchange/pi-review-2
+      # Prompt-trigger bridge: DORMANT on this agent (R7 - no PI_TRIGGER_DIR:
+      # the extension is loaded but never polls, sends or receives).
     # Default model (adjust the model ID to taste), and --continue to resume
     # the most recent session automatically (fresh start: /new inside pi):
     # Telemetry coupling (see x-otlp-depends): any agent run brings the
@@ -502,12 +504,12 @@ services:
       - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
       - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-research
-      # content capture fleet-wide (owner's decision): prompts, answers and
+      # content capture (owner's decision): prompts, answers and
       # tool I/O land on the spans as pi.content.text — R2 redaction applies
       - PI_OBS_CAPTURE_PROMPTS=1
       - PI_OBS_CAPTURE_TOOL_IO=1
-      # Mailbox bridge: this agent's exchange dir (its basename = its mail id)
-      - PI_TRIGGER_DIR=/exchange/pi-research
+      # Prompt-trigger bridge: DORMANT on this agent (R7 - no PI_TRIGGER_DIR:
+      # the extension is loaded but never polls, sends or receives).
     # Default model (adjust the model ID to taste), and --continue to resume
     # the most recent session automatically (fresh start: /new inside pi):
     # Telemetry coupling (see x-otlp-depends): any agent run brings the
@@ -567,12 +569,12 @@ services:
       - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
       - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-personal
-      # content capture fleet-wide (owner's decision): prompts, answers and
+      # content capture (owner's decision): prompts, answers and
       # tool I/O land on the spans as pi.content.text — R2 redaction applies
       - PI_OBS_CAPTURE_PROMPTS=1
       - PI_OBS_CAPTURE_TOOL_IO=1
-      # Mailbox bridge: this agent's exchange dir (its basename = its mail id)
-      - PI_TRIGGER_DIR=/exchange/pi-personal
+      # Prompt-trigger bridge: DORMANT on this agent (R7 - no PI_TRIGGER_DIR:
+      # the extension is loaded but never polls, sends or receives).
     # Default model (adjust the model ID to taste), and --continue to resume
     # the most recent session automatically (fresh start: /new inside pi):
     # Telemetry coupling (see x-otlp-depends): any agent run brings the

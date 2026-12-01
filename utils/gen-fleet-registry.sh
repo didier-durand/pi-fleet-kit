@@ -62,7 +62,7 @@ table="$(awk -v root="$ROOT" '
       line = substr(line, RSTART + RLENGTH)
     }
   }
-  svc != "" && /PI_TRIGGER_DIR/ { trig = "set" }
+  svc != "" && /- PI_TRIGGER_DIR=/ { trig = "set" }
   svc != "" && /- PI_PACKAGES=/ {
     line = $0; sub(/^.*PI_PACKAGES=/, "", line); gsub(/"/, "", line)
     pkgs = (pkgs == "" ? line : pkgs ", " line)
@@ -72,7 +72,7 @@ table="$(awk -v root="$ROOT" '
     if (ws == "") return  # no workspace mount → not an agent (e.g. otlp-jaeger infra)
     pt = "dormant"
     if (exch != "")      pt = sprintf("active — %s/pi-exchange/%s", root, exch)
-    else if (trig != "") pt = "active — /exchange (fleet-wide mount)"
+    else if (trig != "") pt = "active — /exchange (whole-tree mount)"
     order[++n] = svc
     rows[svc] = sprintf("| %s | %s | %s | %s | %s | %s | %s | %s/pi-agents/%s |", svc, (prof == "" ? "—" : prof), home, (skills == "" ? "—" : skills), (exts == "" ? "—" : exts), (pkgs == "" ? "—" : pkgs), pt, root, ws)
   }

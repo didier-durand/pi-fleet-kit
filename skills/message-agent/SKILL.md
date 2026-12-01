@@ -19,7 +19,7 @@ Date: 2026-11-30
 
 | Check | Status | Action |
 |---|---|---|
-| `PI_TRIGGER_DIR` set and contains `.sender` | missing | The mailbox bridge is NOT active on this agent — tell the user "mailbox not wired for this agent (the fleet-wide `compose.yml` wiring sets `PI_TRIGGER_DIR`; this agent lacks it)"; stop |
+| `PI_TRIGGER_DIR` set and contains `.sender` | missing | The mailbox bridge is NOT active on this agent — tell the user "mailbox not wired for this agent (dormant: `compose.yml` sets `PI_TRIGGER_DIR` only on the cascade trio - pi-developer, pi-coding-1, pi-review-1)"; stop |
 | `bash /repo-extensions/prompt-trigger/send.sh` exists | missing | Extension not mounted — same conclusion as above; stop |
 | Recipient exchange dir exists: `"$PI_TRIGGER_DIR/../<to>"` | missing | Unknown or unwired recipient — list peers with `ls "$PI_TRIGGER_DIR/.."` and confirm the exact id with the user; stop |
 
