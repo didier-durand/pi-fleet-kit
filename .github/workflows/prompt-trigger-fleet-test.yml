@@ -236,7 +236,7 @@ jobs:
             # 1+2. pi-coding-1: CREATE the question file, then SEND a message
             #      that attaches it (both inside one LLM turn)
             printf '%s' 'You are agent pi-coding-1. Two steps, in this order:
-            Step 1 — create the file /tmp/mailbox-question.txt containing EXACTLY this line: how much is 7 + 8 ?
+            Step 1 — create the file /tmp/mailbox-question.txt containing EXACTLY this line: The secret word is HARBOR - reply with exactly the secret word.
             Step 2 — use your message-agent skill (mounted at /repo-skills/message-agent — read its SKILL.md, it is the instruction source) to send a mailbox message to the agent pi-developer that ATTACHES that file, with the body: return exact result of what is asked in the attachment
             Then reply with the envelope path that was written.' \
               | timeout 180 docker compose run -T --rm pi-coding-1 2>&1 | tail -3
@@ -284,7 +284,7 @@ jobs:
             if (!ok) { console.error("the reply does not reveal the secret word"); process.exit(1); }' "$REPLY"; then
               echo "| ✅ | attachment exchange: request written | pi-coding-1 attached mailbox-question.txt (header lists name + bytes + sha256) |" >> /tmp/fleet-rows-04.md
               echo "| ✅ | attachment exchange: request consumed | pi-developer processed $REQ_ID (round $round) |" >> /tmp/fleet-rows-04.md
-              echo "| ✅ | attachment exchange: file crossed the mount | sha256 matches the header (content: how much is 7 + 8 ?) |" >> /tmp/fleet-rows-04.md
+              echo "| ✅ | attachment exchange: file crossed the mount | sha256 matches the header (content: the secret word line) |" >> /tmp/fleet-rows-04.md
               echo "| ✅ | attachment exchange: answer correlated | $(basename "$REPLY") reveals the secret word (round $round) |" >> /tmp/fleet-rows-04.md
               echo "ATT_REQ_FILE=$EXCHANGE/pi-developer/processed/$REQ_ID" >> "$GITHUB_ENV"
               ATT_OK=1
@@ -598,7 +598,7 @@ jobs:
           const created = fk.bashInputs.some(t => t.includes("mailbox-question.txt")) || fk.bashResults.some(t => t.includes("mailbox-question.txt"));
           const sent = fk.bashResults.some(t => t.includes("sent:"));
           const delivered = dv.userInputs.some(t => t.includes("mailbox attachments"));
-          const read = dv.bashResults.some(t => t.includes("how much is 7 + 8")) || dv.bashInputs.some(t => t.includes("mailbox-question.txt"));
+          const read = dv.bashResults.some(t => /HARBOR/i.test(t)) || dv.bashInputs.some(t => t.includes("mailbox-question.txt"));
           modelTimeline.sort((x, y) => x.start.localeCompare(y.start));
           const lastDeveloper = [...modelTimeline].reverse().find(x => x.svc === "pi-agent-pi-developer");
           const answered = lastDeveloper !== undefined && /HARBOR/.test(lastDeveloper.text);
