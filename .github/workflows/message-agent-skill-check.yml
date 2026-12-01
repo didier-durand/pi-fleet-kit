@@ -40,11 +40,11 @@ jobs:
   skill-check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       # send.sh shells out to node for the envelope building and the
       # attachment metadata — the checker's smoke test needs it.
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
 

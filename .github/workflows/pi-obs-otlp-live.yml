@@ -30,13 +30,13 @@ jobs:
         if: env.OPENROUTER_API_KEY == ''
         run: echo "::notice::OPENROUTER_API_KEY not configured — skipping live OTLP test" && exit 0
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-qemu-action@v4
         with:
           platforms: arm64
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
 

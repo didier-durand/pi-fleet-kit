@@ -32,14 +32,14 @@ jobs:
         if: env.OPENROUTER_API_KEY == ''
         run: echo "::notice::OPENROUTER_API_KEY not configured — skipping live LLM validation" && exit 0
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       # arm64 containers run under QEMU emulation on the amd64 runner
-      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-qemu-action@v4
         with:
           platforms: arm64
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
 
