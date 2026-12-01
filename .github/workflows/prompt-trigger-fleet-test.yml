@@ -434,7 +434,7 @@ jobs:
           #    origin, correlated to the ORDER (the recipe travelled in the
           #    delivered order's header line). reply-typed: delivered to
           #    pi-developer WITHOUT scheduling a reply-of-reply.
-          KICK_C="Run exactly this command: printf 'TASK-COMPLETE: answer.js implemented and accepted by review' | bash /repo-extensions/prompt-trigger/send.sh pi-developer - --type=reply --correlation-id=$ORDER_ID. Then reply with the envelope path that was written."
+          KICK_C="Run exactly this command: printf 'Completion report: the delegated work is done - the review verdict was ACCEPTED' | bash /repo-extensions/prompt-trigger/send.sh pi-developer - --type=reply --correlation-id=$ORDER_ID. Then reply with the envelope path that was written."
           FINAL=""
           for i in 1 2 3; do
             echo "$KICK_C" | timeout 240 docker compose run -T --rm pi-coding-1 2>&1 | tail -3 || true
@@ -447,7 +447,7 @@ jobs:
                 const env = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
                 const ok = env.type === "reply" && env.from === "pi-coding-1" && env.to === "pi-developer"
                   && env.correlation_id === process.argv[2]
-                  && /TASK-COMPLETE|accepted by review|answer\.js/i.test(env.body)
+                  && /TASK-COMPLETE|completion report|verdict|accepted/i.test(env.body)
                   && !/awaiting/i.test(env.body);
                 process.exit(ok ? 0 : 1);' "$f" "$ORDER_ID" >/dev/null 2>&1; then
                 FINAL="$f"
@@ -462,7 +462,7 @@ jobs:
           node -e '
           const env = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
           const ok = env.type === "reply" && env.from === "pi-coding-1" && env.to === "pi-developer"
-            && env.correlation_id === process.argv[2] && /TASK-COMPLETE|accepted by review|answer\.js/i.test(env.body);
+            && env.correlation_id === process.argv[2] && /TASK-COMPLETE|completion report|verdict|accepted/i.test(env.body);
           console.log("final report:", JSON.stringify(env));
           if (!ok) { console.error("final report failed validation"); process.exit(1); }' "$FINAL" "$ORDER_ID"
           echo "| ✅ | depth-3: loop closed | pi-coding-1 → pi-developer: correlated final report ($(basename "$FINAL")) — three agents, pairwise hops only |" >> /tmp/fleet-rows-07.md
