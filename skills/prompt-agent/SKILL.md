@@ -63,12 +63,11 @@ Report back via: <channel from the list below>
 
 - **Requester** — mandatory: the worker must know who consumes the result
   and which channel listens for it. Anonymous orders are invalid.
-- **Workspace** — the exact GitHub repo URL the work happens in. The
-  worker clones it fresh (or reuses its own checkout if it already points
-  at the same repo+branch) — it must **never** assume access to the
-  requester's local state. Uncommitted requester-side changes are
-  invisible: if they matter, commit and push them first, then say so in
-  `Worktree state`.
+- **Workspace** — the exact GitHub repo URL the work happens in. The worker
+  clones it fresh (or reuses its own checkout for the same repo+branch) — it
+  must **never** assume access to the requester's local state. Uncommitted
+  requester-side changes are invisible: if they matter, commit and push
+  first, then say so in `Worktree state`.
 - **Branch** — the exact ref to build on. `main` must be named explicitly;
   "the current one" is not a ref.
 - **Inputs** — every file the task touches is either **versioned** or
