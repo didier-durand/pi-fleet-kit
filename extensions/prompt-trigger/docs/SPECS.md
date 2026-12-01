@@ -43,10 +43,12 @@ up without the operator typing.
    - **Level 1 — the message.** Agent-to-agent messages are JSON
      envelopes (`msg-<ts>-<pid>` id, `from`, `to`, `session_id`, `type`
      request|reply|error, `correlation_id`, `created`, `body`,
-     `attempts`, optional attachments) built exclusively by `send.sh`
-     and dropped atomically into the RECIPIENT's `inbox/`. The sending
-     session's identity rides in the envelope (R13) so telemetry can
-     tie the two agents' traces together.
+     `attempts`, optional attachments). REQUEST envelopes are built
+     exclusively by `send.sh` and dropped atomically into the
+     RECIPIENT's `inbox/`; REPLY and ERROR envelopes are built by the
+     receiving extension itself (R12 — `buildReply`, never `send.sh`).
+     The sending session's identity rides in the envelope (R13) so
+     telemetry can tie the two agents' traces together.
    - **Level 2 — the work ledger.** The recipient's extension claims
      envelopes (atomic rename inbox → working), records handled ids in
      an append-only `ledger.ndjson` (at-most-once), delivers the body
@@ -95,6 +97,57 @@ checks, directives, queuing) fits in one readable file.
 - **`/new [kickoff]`** — the first line of the file: starts a FRESH
   session (token-free), optionally with a kickoff message as the first
   prompt of the new session.
+
+## The dialog, end to end (normative walkthrough)
+
+One agent asks another a question; the answer comes back. Two agents,
+one exchange tree, two writers — and the writer role is the whole design.
+
+**1. Send (agent A → agent B).** A's LLM invokes `send.sh` through its
+   bash tool. The script stages attachments first (R14), then writes
+   the request envelope atomically into B's `inbox/` — the envelope is
+   the commit point. It prints one `sent:` line per envelope; that
+   line is a wire contract (the tests parse it).
+
+**2. Observe (A's extension).** The running extension never touches the
+   outgoing envelope. It only parses `sent:` lines from bash tool
+   results — ticking the footer counter and the `/pi-trigger list`
+   log. A send outside the bash tool is invisible to A's extension.
+
+**3. Catch (B's extension, every POLL_MS).** Poll B's own dir →
+   stability window → **atomic claim** (`inbox/` → `working/`, one
+   consumer wins) → fail-closed envelope validation (protocol identity,
+   required fields) → ledger check (R11, at-most-once) → the body is
+   injected as A-style user prompt (queued as `followUp` when B is
+   mid-turn — never interrupting running work). Attachments ride
+   alongside; the delivered prompt ends with the manifest line naming
+   the exact paths (R14).
+
+**4. Settle (B's extension, at `agent_end`).** The reply is NOT the
+   agent's job. The extension takes the turn's final assistant text,
+   `buildReply` echoes `correlation_id` and flips from/to, and writes
+   the reply envelope atomically into **A's** `inbox/`. A turn that
+   produces nothing usable yields an `error` envelope instead — the
+   sender is never left waiting blind. The handled request moves to
+   `processed/` (or `failed/` when the sender is unreachable).
+
+**5. Re-catch (A's extension).** Symmetric to step 3: the reply is
+   claimed, validated, ledgered, and delivered as A's next prompt —
+   correlated on one traceId end to end (R13).
+
+**Who writes what (the design's load-bearing asymmetry):**
+
+| Envelope | Written by | Trusted because |
+|---|---|---|
+| outgoing request | `send.sh` (agent's bash tool) | fail-closed validation of what an LLM might get wrong |
+| incoming delivery | the extension (claim → prompt) | correctness by construction |
+| outgoing reply/error | the extension (`buildReply`) | correlation, addressing and identity computed from the parsed request — never re-typed by a model |
+
+**Why replies bypass `send.sh`:** if the agent had to remember to reply,
+a forgotten or mis-addressed reply would strand the requester (polling
+sender, nothing coming). Automatic settle removes that failure surface:
+replies are guaranteed, correlated by construction, and free of agent
+choice. `send.sh` opens the conversation; the plumbing closes it.
 
 ## Requirements
 
@@ -372,3 +425,4 @@ are LISTED in the header:
 | 1.2.1 | 2026-11-27 | Didier Durand | step-4 divergence references repointed to the inlined architecture summary |
 | 1.3.0 | 2026-11-27 | Didier Durand | R14 attachments specified and shipped in v0.4.0: optional header field (name/bytes/sha256, fail-closed validation), attachments/<msg-id>/ staging with copy-before-commit, delivery manifest line, orphan discipline |
 | 1.4.0 | 2026-11-30 | Didier Durand | R15 status surfaces: footer widget (shipped v0.4.2) and /pi-trigger list mail log (shipped v0.4.3) specified |
+| 1.4.1 | 2026-11-30 | Didier Durand | the dialog end to end: normative walkthrough of the round trip (send → catch → settle → re-catch) with the writer/asymmetry table; level-1 summary corrected — reply/error envelopes are built by the extension (R12), not `send.sh` |
