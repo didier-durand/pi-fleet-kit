@@ -104,9 +104,10 @@ flowchart LR
    (each extension's unit suite inside the sandbox), and
    **prompt-trigger-fleet-test** (the whole 8-agent fleet brought up on a
    bare runner from the stored compose.yml unmodified — the mailbox bridge
-   is fleet-wide, exchange dirs derived from compose itself; two real
-   exchanges through the message-agent skill are proven via mailbox files
-   AND OTLP spans) → **pi-obs-otlp-live** (a real prompt through the sandbox
+   is fleet-wide, exchange dirs derived from compose itself; three real
+   exchanges are proven — simple (mailbox files + OTLP), attachment (files
+   + OTLP), and a depth-3 cascade pi-developer → pi-coding-1 → pi-review-1
+   with a correlated final report (mailbox files)) → **pi-obs-otlp-live** (a real prompt through the sandbox
    with pi-obs exporting OTLP; the captured spans must correlate the
    prompt with the answer on one traceId, displayed as a span tree in
    the job summary).

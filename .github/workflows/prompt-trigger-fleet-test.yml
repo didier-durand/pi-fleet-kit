@@ -18,8 +18,9 @@ name: prompt-trigger-fleet-test
 #
 # Mailbox scenario: the bridge is ACTIVE FLEET-WIDE in the base compose.yml
 # (every agent mounts the exchange tree, sets PI_TRIGGER_DIR and loads the
-# prompt-trigger extension + the mailbox skill). Two exchanges are proven,
-# both via mailbox files AND OTLP spans:
+# prompt-trigger extension + the message-agent skill). Three exchanges are
+# proven — the first two via mailbox files AND OTLP spans; the third (the
+# depth-3 cascade) via mailbox files:
 #   1. simple: pi-fleet-kit's LLM calls its bash tool to run send.sh
 #      (OTLP: pi.model + pi.tool bash span carrying the "sent:" write);
 #      pi-developer's tick delivers it, its LLM answers "3 + 2 = 5"
@@ -357,6 +358,101 @@ jobs:
           echo "REQ_ID=$REQ_ID" >> "$GITHUB_ENV"
           echo "REPLY_ID=$REPLY_ID" >> "$GITHUB_ENV"
 
+      # Depth-3 cascade (the delegation chain, SPECS 1.5.0 / R12): the
+      # origin (pi-developer) orders the work; pi-coding-1 implements and
+      # DELEGATES the review to pi-review-1 (its own send.sh through the
+      # bash tool — the skill path); pi-review-1's automatic settle reply
+      # carries the verdict back to pi-coding-1; pi-coding-1 then closes
+      # the loop with the CORRELATED final report (--type=reply
+      # --correlation-id=<order id>). Pairwise hops only: review-1 never
+      # talks to the origin — the topology the prompt-agent skill codifies.
+      # A derail here (a hop replying to the wrong peer, an obligation
+      # lost between turns, a reply-of-reply loop) fails the files.
+      - name: Depth-3 cascade (pi-developer → pi-coding-1 → pi-review-1)
+        run: |
+          EXCHANGE="$PI_FLEET_KIT_HOME/pi-exchange"
+          echo "| ℹ️ | depth-3 cascade | bridge active fleet-wide (base compose.yml) |" >> /tmp/fleet-rows-07.md
+
+          # 1. the ORDER: host-side send.sh as pi-developer (the origin).
+          #    The body IS the work order; the delivered prompt's header
+          #    line gives coding-1 the correlated-reply recipe.
+          printf '%s\n' 'Work order from pi-developer:' '1) create /workspace/answer.js containing exactly: function answer(){ return 42 }' '2) send a mailbox message to agent pi-review-1 with body: Review this code: function answer(){ return 42 } - the constraint is: it must return exactly 42. Reply with exactly: ACCEPTED if satisfied.' '3) end your turn with a one-line status.' > /tmp/order-body.txt
+          ORDER_OUT=$(PI_TRIGGER_DIR="$EXCHANGE/pi-developer" PI_AGENT_ID=pi-developer \
+            bash extensions/prompt-trigger/send.sh pi-coding-1 - < /tmp/order-body.txt)
+          ORDER_ID=$(echo "$ORDER_OUT" | sed -n 's/.*\/\(msg-[0-9-]*\.json\).*/\1/p' | sed 's/\.json$//')
+          [ -n "$ORDER_ID" ] || { echo "order send produced no id: $ORDER_OUT" >&2; exit 1; }
+          echo "order $ORDER_ID dropped into pi-coding-1's inbox"
+          echo "| ✅ | depth-3: hop 1 order | pi-developer → pi-coding-1: $ORDER_ID written by send.sh |" >> /tmp/fleet-rows-07.md
+
+          # 2. HOP A: pi-coding-1 consumes the order and delegates the
+          #    review. Kick = essay (the tick buffer) — the order arrives
+          #    as a followUp turn; its LLM creates the file and runs
+          #    send.sh to pi-review-1 through the bash tool; the turn
+          #    settles the STATUS reply to pi-developer (automatic).
+          KICK_A="Write a 400-word essay about mountains. Do not use any tools. IMPORTANT: the work order from pi-developer asked you to create /workspace/answer.js (function answer(){ return 42 }) and send a mailbox message to pi-review-1 asking it to review that code with the constraint: it must return exactly 42. If not done yet, do it now."
+          for i in 1 2 3; do
+            echo "$KICK_A" | timeout 240 docker compose run -T --rm pi-coding-1 2>&1 | tail -3 || true
+            REQ_R=$(ls "$EXCHANGE/pi-review-1/inbox/"msg-*.json 2>/dev/null | head -1)
+            [ -n "$REQ_R" ] && break
+            echo "attempt $i: review request not yet in pi-review-1's inbox; retrying"
+            sleep 2
+          done
+          [ -n "$REQ_R" ] || { echo "pi-coding-1 never delegated the review" >&2; ls -R "$EXCHANGE" >&2; exit 1; }
+          REQ_R_ID=$(basename "$REQ_R")
+          node -e '
+          const env = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+          const ok = env.type === "request" && env.from === "pi-coding-1" && env.to === "pi-review-1"
+            && env.body.includes("answer") && env.body.includes("42");
+          console.log("review request:", JSON.stringify(env));
+          if (!ok) { console.error("review request failed validation"); process.exit(1); }' "$REQ_R"
+          echo "| ✅ | depth-3: hop 2 delegate | pi-coding-1 (LLM + bash tool) → pi-review-1: $REQ_R_ID |" >> /tmp/fleet-rows-07.md
+          # the automatic STATUS reply settled to the origin at coding-1's first settle
+          STATUS=$(grep -l "\"correlation_id\":\"${ORDER_ID}\"" "$EXCHANGE/pi-developer/inbox/"msg-*.json 2>/dev/null | head -1)
+          [ -n "$STATUS" ] && echo "| ✅ | depth-3: automatic status reply | pi-coding-1 → pi-developer, correlated $ORDER_ID (first-turn settle) |" >> /tmp/fleet-rows-07.md
+
+          # 3. HOP B: pi-review-1 consumes the review request; its LLM
+          #    reviews the inline code; the turn settles the verdict back
+          #    to pi-coding-1 (automatic — the reply obligation of the
+          #    review request).
+          KICK_B="Write a 400-word essay about lighthouses. Do not use any tools. IMPORTANT: if a review request arrived in this session (a mailbox message asking to review function answer(){ return 42 }), your final answer must state the verdict: the code satisfies the constraint (it returns exactly 42), so the verdict is: ACCEPTED."
+          for i in 1 2 3; do
+            echo "$KICK_B" | timeout 240 docker compose run -T --rm pi-review-1 2>&1 | tail -3 || true
+            VERDICT=$(grep -l "\"correlation_id\":\"${REQ_R_ID%.json}\"" "$EXCHANGE/pi-coding-1/inbox/"msg-*.json 2>/dev/null | head -1)
+            [ -n "$VERDICT" ] && break
+            echo "attempt $i: verdict not yet in pi-coding-1's inbox; retrying"
+            sleep 2
+          done
+          [ -n "$VERDICT" ] || { echo "pi-review-1 never returned a verdict" >&2; ls -R "$EXCHANGE" >&2; exit 1; }
+          node -e '
+          const env = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+          const ok = env.type === "reply" && env.from === "pi-review-1" && env.to === "pi-coding-1" && /ACCEPTED/.test(env.body);
+          console.log("verdict envelope:", JSON.stringify(env));
+          if (!ok) { console.error("verdict failed validation"); process.exit(1); }' "$VERDICT"
+          echo "| ✅ | depth-3: hop 3 verdict | pi-review-1 → pi-coding-1: ACCEPTED ($(basename "$VERDICT")) |" >> /tmp/fleet-rows-07.md
+
+          # 4. HOP C: pi-coding-1 closes the loop — the FINAL report to the
+          #    origin, correlated to the ORDER (the recipe travelled in the
+          #    delivered order's header line). reply-typed: delivered to
+          #    pi-developer WITHOUT scheduling a reply-of-reply.
+          KICK_C="Write a 400-word essay about rivers. Do not use any tools. Then, in the same turn, run exactly: bash /repo-extensions/prompt-trigger/send.sh pi-developer - <<< 'TASK-COMPLETE: answer.js implemented and accepted by review' --type=reply --correlation-id=$ORDER_ID"
+          FINAL=""
+          for i in 1 2 3; do
+            echo "$KICK_C" | timeout 240 docker compose run -T --rm pi-coding-1 2>&1 | tail -3 || true
+            FINAL=$(grep -l "\"correlation_id\":\"${ORDER_ID}\"" "$EXCHANGE/pi-developer/inbox/"msg-*.json 2>/dev/null | grep -v "$STATUS" | head -1)
+            [ -n "$FINAL" ] && break
+            echo "attempt $i: final report not yet in pi-developer's inbox; retrying"
+            sleep 2
+          done
+          [ -n "$FINAL" ] || { echo "pi-coding-1 never sent the correlated final report" >&2; ls -R "$EXCHANGE" >&2; exit 1; }
+          node -e '
+          const env = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+          const ok = env.type === "reply" && env.from === "pi-coding-1" && env.to === "pi-developer"
+            && env.correlation_id === process.argv[2] && /TASK-COMPLETE/.test(env.body);
+          console.log("final report:", JSON.stringify(env));
+          if (!ok) { console.error("final report failed validation"); process.exit(1); }' "$FINAL" "$ORDER_ID"
+          echo "| ✅ | depth-3: loop closed | pi-coding-1 → pi-developer: correlated final report ($(basename "$FINAL")) — three agents, pairwise hops only |" >> /tmp/fleet-rows-07.md
+          echo "CASCADE_ORDER_ID=$ORDER_ID" >> "$GITHUB_ENV"
+
       - name: Validate the OTLP capture (collector file export)
         run: |
           sleep 5   # collector file-exporter flush margin
@@ -667,5 +763,7 @@ jobs:
             "send.sh drops a request into pi-coding-2 inbox; its tick delivers it, its LLM answers PONG, and the settled reply is consumed by pi-coding-1 — the full request → reply → consume chain."
           section 06 "OTLP capture — per-agent telemetry health" \
             "The collector file export is validated: every telemetry-active agent carries spans AND metrics (0 fault logs = healthy)."
+          section 07 "Depth-3 cascade (pi-developer → pi-coding-1 → pi-review-1)" \
+            "The delegation chain end to end: order → implementation → delegated review → verdict → correlated final report. Pairwise hops only; a hop replying to the wrong peer, a lost obligation or a reply-of-reply loop fails the files."
           } >> "$GITHUB_STEP_SUMMARY"
           cat "$GITHUB_STEP_SUMMARY"
