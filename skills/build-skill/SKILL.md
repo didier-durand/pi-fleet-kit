@@ -11,7 +11,7 @@ description: >
 
 # Build a Skill
 
-Skill version: 1.2.0 (semver — matches tag skill-build-skill-1.2.0)
+Skill version: 1.2.1 (semver — matches tag skill-build-skill-1.2.1)
 Author: Didier Durand
 Date: 2026-11-24
 
@@ -74,10 +74,11 @@ Rules:
   split one logical instruction across files.
 - Use relative paths (`scripts/x.sh`) — Pi resolves them against the skill
   directory. Never absolute paths, never `~` assumptions.
-- Keep `SKILL.md` under ~1500 words (`wc -w`) — words, not lines: lines are
+- Keep `SKILL.md` under ~2500 words (`wc -w`) — words, not lines: lines are
   gameable at readability's expense, words measure the real content volume
-  (the agent's context cost). If longer, the skill is doing several jobs —
-  split it, or move bulk to supporting files.
+  (the agent's context cost — small against today's long-context models, but
+  still worth a budget). If longer, the skill is doing several jobs — split
+  it, or move bulk to supporting files.
 
 ## 3. The four quality axes (bake into every draft)
 

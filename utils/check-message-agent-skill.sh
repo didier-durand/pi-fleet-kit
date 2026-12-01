@@ -40,7 +40,7 @@ sed -n '1,10p' "$SKILL/SKILL.md" | grep -q '^description:' || bad "frontmatter h
 sed -n '1,15p' "$SKILL/SKILL.md" | grep -qE '^Skill version: [0-9]+\.[0-9]+\.[0-9]+' \
 	|| bad "no 'Skill version: x.y.z' header (house format: every skill is versioned)"
 grep -q '^Author:' "$SKILL/SKILL.md" || bad "no Author: line in the version header"
-[ "$(wc -w < "$SKILL/SKILL.md")" -le 1500 ] || bad "SKILL.md exceeds ~1500 words — split it or move bulk to supporting files"
+[ "$(wc -w < "$SKILL/SKILL.md")" -le 2500 ] || bad "SKILL.md exceeds ~2500 words — split it or move bulk to supporting files"
 [ "$fail" = 0 ] && ok "frontmatter, description router, version header, size"
 end_group
 
