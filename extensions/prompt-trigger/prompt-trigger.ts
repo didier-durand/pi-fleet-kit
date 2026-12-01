@@ -596,7 +596,7 @@ export default function (pi: ExtensionAPI) {
 				for (const sub of ["working", "processed", "failed", "inbox"]) {
 					try {
 						const doc = JSON.parse(fs.readFileSync(path.join(dir!, sub, id + ".json"), "utf-8")) as unknown;
-						const env = parseEnvelope(JSON.stringify(doc), selfId);
+						const env = parseEnvelope(JSON.stringify(doc));
 						if (env) return { from: env.from, type: env.type };
 					} catch { /* try next location */ }
 				}
