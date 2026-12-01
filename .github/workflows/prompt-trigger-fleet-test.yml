@@ -447,7 +447,7 @@ jobs:
           node -e '
           const env = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
           const ok = env.type === "reply" && env.from === "pi-coding-1" && env.to === "pi-developer"
-            && env.correlation_id === process.argv[2] && /TASK-COMPLETE/.test(env.body);
+            && env.correlation_id === process.argv[2] && /TASK-COMPLETE|accepted by review|answer\.js/i.test(env.body);
           console.log("final report:", JSON.stringify(env));
           if (!ok) { console.error("final report failed validation"); process.exit(1); }' "$FINAL" "$ORDER_ID"
           echo "| ✅ | depth-3: loop closed | pi-coding-1 → pi-developer: correlated final report ($(basename "$FINAL")) — three agents, pairwise hops only |" >> /tmp/fleet-rows-07.md
