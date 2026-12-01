@@ -77,6 +77,54 @@ window where a half-written envelope can be observed. A claimed message
 cannot be claimed twice (the rename is the lock), and an id already in
 the ledger goes straight to `processed/` (at-most-once).
 
+## Cascades: the dialog composes
+
+The two-way dialog above is the atom — chains of agents are built from it,
+never around it. The canonical cascade: `pi-developer` delegates a coding
+task to `pi-coding-1`, which runs its own review loop with `pi-review-1`
+and only then closes the loop with the origin.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant DEV as pi-developer
+    participant COD as pi-coding-1
+    participant REV as pi-review-1
+    participant EX as exchange tree
+
+    DEV->>EX: work order for pi-coding-1 — via send.sh
+    Note over COD: claim → validate → ledger → delivered as prompt
+
+    COD->>EX: review request to pi-review-1 — original constraints quoted verbatim
+    Note over REV: claim → prompt → review turn
+
+    loop each review round — an ordinary pairwise order
+        REV->>EX: reply to pi-coding-1 — verdict + findings
+        COD->>EX: fixes pushed — fresh review request, fresh msg-id
+    end
+
+    Note over COD: verdict = accepted — cleanup and final polish happen NOW<br/>knowing the code is complete
+    COD->>EX: final reply to pi-developer — DONE + reviewer verdict verbatim
+    Note over DEV: the origin consumes one final result<br/>intermediate hops are the worker's business
+```
+
+Two rules make this safe — both codified in the
+[prompt-agent skill](../skills/prompt-agent/SKILL.md) cascades section:
+
+1. **Report only after acceptance** — the worker closes the loop; cleanup
+   happens knowing the verdict, which is why the review reply goes to the
+   worker, never around it.
+2. **Peer verdicts travel verbatim** — the final report relays the
+   reviewer's verdict (quote or attachment), never a paraphrase; combined
+   with the PR on GitHub and CI as the authority layer, the origin stays
+   auditable despite not watching the review rounds.
+
+Why `pi-review-1` does not reply directly to `pi-developer`: it would break
+the pairwise correlation chain (a reply to a request the developer never
+made), inject mid-flight prompts into the originator's session, and take
+away the worker's knowledge that the task is accepted — the cleanup step
+would become the developer's job.
+
 ## What the agent sees, at each moment
 
 | Moment | Agent A (requester) | Agent B (receiver) |
