@@ -23,12 +23,11 @@ the worker has no access to your session, your workspace, or your memory.
 Everything it needs is in the prompt — anything missing becomes a
 BLOCKED round-trip.
 
-**Transport on this fleet:** the body of the work order travels inside a
-mailbox envelope (send with `send.sh` — see the mailbox skill,
-`/repo-skills/message-agent/SKILL.md`, for the mechanics: pre-flight, attachments,
-reply handling). The work order text is the envelope **body**; the reply comes
-back automatically as the next prompt. Never drop the order as a bare file
-into an exchange dir — that bypasses the envelope protocol.
+**Transport on this fleet:** the work order travels as the **body** of a
+mailbox envelope — send it with `send.sh`; the message-agent skill
+(`/repo-skills/message-agent/SKILL.md`) owns the mechanics (pre-flight,
+attachments, automatic correlated reply, no polling). Never drop the order
+as a bare file into an exchange dir — that bypasses the envelope protocol.
 
 ## The template
 
@@ -62,8 +61,8 @@ Report back via: <channel from the list below>
 
 ## Field rules
 
-- **Requester** — mandatory. The worker must know who will consume the
-  result and which channel listens for it. Anonymous orders are invalid.
+- **Requester** — mandatory: the worker must know who consumes the result
+  and which channel listens for it. Anonymous orders are invalid.
 - **Workspace** — the exact GitHub repo URL the work happens in. The
   worker clones it fresh (or reuses its own checkout if it already points
   at the same repo+branch) — it must **never** assume access to the
