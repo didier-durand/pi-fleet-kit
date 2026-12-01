@@ -13,7 +13,7 @@ description: >
 
 # Prompting Another Agent
 
-Skill version: 1.3.0 (semver — matches tag skill-prompt-agent-1.3.0)
+Skill version: 1.4.0 (semver — matches tag skill-prompt-agent-1.4.0)
 Author: Didier Durand
 Date: 2026-11-30
 
@@ -112,20 +112,24 @@ is a lost result.
 
 ## Cascades (delegation chains)
 
-Work orders compose: a worker may itself delegate sub-work to another agent
-under the same contract — e.g. a planning agent hands implementation to a
-coding peer and has the result reviewed before reporting back. The chain
-ends when every hop reports DONE and the origin consumes one final result.
+Work orders compose: a worker may delegate sub-work to another agent under
+the same contract, and may run review/verify check-loops with peers (each
+an ordinary pairwise order) before reporting back.
 
 Principles that keep a cascade from collapsing into confusion:
 
-- **Pairwise contracts only** — each hop is one self-sufficient work order
-  between two agents; no group chats, no broadcasts. Each agent in the chain
-  knows only its requester and (optionally) its own delegates.
-- **The origin sees only the end** — a requester consumes the final report
-  from its direct worker; intermediate hops are that worker's responsibility.
+- **Pairwise contracts only** — each hop is one self-sufficient order between
+  two agents; no group chats, no broadcasts; each agent knows only its
+  requester and (optionally) its own delegates.
+- **The origin sees only the end** — it consumes one final report from its
+  direct worker; intermediate hops are that worker's business.
+- **Report only after acceptance** — the worker closes the loop: cleanup,
+  final polish and the report all happen knowing the verdict, never before.
+- **Peer verdicts travel verbatim** — the final report relays the reviewer's
+  verdict (quote or attachment), never a paraphrase; the authority layer
+  (the GitHub PR, CI) stays auditable by the origin.
 - **Identity stays honest** — the `Requester` of each hop is the agent that
-  issued it; never forge an upstream name to reuse its authority.
+  issued it; never forge an upstream name.
 - **Pick peers by profile** — `/fleet/agent-registry.md` lists every agent
   and what it is best at; match the sub-task to the profile.
 - **Costs compound** — every hop is a full agent turn; prefer one
