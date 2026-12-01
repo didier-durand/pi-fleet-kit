@@ -389,7 +389,7 @@ services:
     depends_on: *otlp-depends
 
     command:
-      ["--model", "${PI_FLEET_MODEL_1}", "--continue",
+      ["--model", "${PI_FLEET_MODEL_2}", "--continue",
        "--extension", "/repo-extensions/pi-obs/index.ts",
        "--extension", "/repo-extensions/git-status/git-status.ts",
        "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
@@ -401,7 +401,7 @@ services:
     # extra_hosts:
     #   - "host.docker.internal:host-gateway"
 
-  # pi-review-2: second review agent (DeepSeek A/B model: PI_FLEET_MODEL_2)
+  # pi-review-2: second review agent (PI_FLEET_MODEL_1 — the GLM twin of the A/B pair)
   pi-review-2:
     # profile: what this agent is best at — shown in the generated fleet registry
     x-profile: "Review: reviews new code to improve it and verify it satisfies the requirements"
@@ -451,7 +451,7 @@ services:
     depends_on: *otlp-depends
 
     command:
-      ["--model", "${PI_FLEET_MODEL_2}", "--continue",
+      ["--model", "${PI_FLEET_MODEL_1}", "--continue",
        "--extension", "/repo-extensions/pi-obs/index.ts",
        "--extension", "/repo-extensions/git-status/git-status.ts",
        "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
