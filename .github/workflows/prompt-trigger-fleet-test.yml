@@ -438,7 +438,22 @@ jobs:
           FINAL=""
           for i in 1 2 3; do
             echo "$KICK_C" | timeout 240 docker compose run -T --rm pi-coding-1 2>&1 | tail -3 || true
-            FINAL=$(grep -l "\"correlation_id\":\"${ORDER_ID}\"" "$EXCHANGE/pi-developer/inbox/"msg-*.json 2>/dev/null | grep -v "$STATUS" | head -1)
+            # every correlated reply is a candidate — the cascade legitimately
+            # produces several (auto status, confirmations). The FINAL report
+            # is the one whose body ANNOUNCES completion: statuses say
+            # "awaiting", the final report says done.
+            for f in $(grep -l "\"correlation_id\":\"${ORDER_ID}\"" "$EXCHANGE/pi-developer/inbox/"msg-*.json 2>/dev/null); do
+              if node -e '
+                const env = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+                const ok = env.type === "reply" && env.from === "pi-coding-1" && env.to === "pi-developer"
+                  && env.correlation_id === process.argv[2]
+                  && /TASK-COMPLETE|accepted by review|answer\.js/i.test(env.body)
+                  && !/awaiting/i.test(env.body);
+                process.exit(ok ? 0 : 1);' "$f" "$ORDER_ID" >/dev/null 2>&1; then
+                FINAL="$f"
+                break
+              fi
+            done
             [ -n "$FINAL" ] && break
             echo "attempt $i: final report not yet in pi-developer's inbox; retrying"
             sleep 2
