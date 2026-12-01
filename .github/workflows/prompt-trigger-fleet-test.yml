@@ -371,7 +371,7 @@ jobs:
       - name: Depth-3 cascade (pi-developer → pi-coding-1 → pi-review-1)
         run: |
           EXCHANGE="$PI_FLEET_KIT_HOME/pi-exchange"
-          echo "| ℹ️ | depth-3 cascade | bridge active fleet-wide (base compose.yml) |" >> /tmp/fleet-rows-07.md
+          echo "| ℹ️ | depth-3 cascade | bridge active fleet-wide (base compose.yml) |" >> /tmp/fleet-rows-06.md
 
           # 1. the ORDER: host-side send.sh as pi-developer (the origin).
           #    The body IS the work order; the delivered prompt's header
@@ -382,7 +382,7 @@ jobs:
           ORDER_ID=$(echo "$ORDER_OUT" | sed -n 's/.*\/\(msg-[0-9-]*\.json\).*/\1/p' | sed 's/\.json$//')
           [ -n "$ORDER_ID" ] || { echo "order send produced no id: $ORDER_OUT" >&2; exit 1; }
           echo "order $ORDER_ID dropped into pi-coding-1's inbox"
-          echo "| ✅ | depth-3: hop 1 order | pi-developer → pi-coding-1: $ORDER_ID written by send.sh |" >> /tmp/fleet-rows-07.md
+          echo "| ✅ | depth-3: hop 1 order | pi-developer → pi-coding-1: $ORDER_ID written by send.sh |" >> /tmp/fleet-rows-06.md
 
           # 2. HOP A: pi-coding-1 consumes the order and delegates the
           #    review. Kick = essay (the tick buffer) — the order arrives
@@ -405,10 +405,10 @@ jobs:
             && env.body.includes("answer") && env.body.includes("42");
           console.log("review request:", JSON.stringify(env));
           if (!ok) { console.error("review request failed validation"); process.exit(1); }' "$REQ_R"
-          echo "| ✅ | depth-3: hop 2 delegate | pi-coding-1 (LLM + bash tool) → pi-review-1: $REQ_R_ID |" >> /tmp/fleet-rows-07.md
+          echo "| ✅ | depth-3: hop 2 delegate | pi-coding-1 (LLM + bash tool) → pi-review-1: $REQ_R_ID |" >> /tmp/fleet-rows-06.md
           # the automatic STATUS reply settled to the origin at coding-1's first settle
           STATUS=$(grep -l "\"correlation_id\":\"${ORDER_ID}\"" "$EXCHANGE/pi-developer/inbox/"msg-*.json 2>/dev/null | head -1)
-          [ -n "$STATUS" ] && echo "| ✅ | depth-3: automatic status reply | pi-coding-1 → pi-developer, correlated $ORDER_ID (first-turn settle) |" >> /tmp/fleet-rows-07.md
+          [ -n "$STATUS" ] && echo "| ✅ | depth-3: automatic status reply | pi-coding-1 → pi-developer, correlated $ORDER_ID (first-turn settle) |" >> /tmp/fleet-rows-06.md
 
           # 3. HOP B: pi-review-1 consumes the review request; its LLM
           #    reviews the inline code; the turn settles the verdict back
@@ -428,7 +428,7 @@ jobs:
           const ok = env.type === "reply" && env.from === "pi-review-1" && env.to === "pi-coding-1" && /ACCEPTED/.test(env.body);
           console.log("verdict envelope:", JSON.stringify(env));
           if (!ok) { console.error("verdict failed validation"); process.exit(1); }' "$VERDICT"
-          echo "| ✅ | depth-3: hop 3 verdict | pi-review-1 → pi-coding-1: ACCEPTED ($(basename "$VERDICT")) |" >> /tmp/fleet-rows-07.md
+          echo "| ✅ | depth-3: hop 3 verdict | pi-review-1 → pi-coding-1: ACCEPTED ($(basename "$VERDICT")) |" >> /tmp/fleet-rows-06.md
 
           # 4. HOP C: pi-coding-1 closes the loop — the FINAL report to the
           #    origin, correlated to the ORDER (the recipe travelled in the
@@ -465,7 +465,7 @@ jobs:
             && env.correlation_id === process.argv[2] && /TASK-COMPLETE|completion report|verdict|accepted/i.test(env.body);
           console.log("final report:", JSON.stringify(env));
           if (!ok) { console.error("final report failed validation"); process.exit(1); }' "$FINAL" "$ORDER_ID"
-          echo "| ✅ | depth-3: loop closed | pi-coding-1 → pi-developer: correlated final report ($(basename "$FINAL")) — three agents, pairwise hops only |" >> /tmp/fleet-rows-07.md
+          echo "| ✅ | depth-3: loop closed | pi-coding-1 → pi-developer: correlated final report ($(basename "$FINAL")) — three agents, pairwise hops only |" >> /tmp/fleet-rows-06.md
           echo "CASCADE_ORDER_ID=$ORDER_ID" >> "$GITHUB_ENV"
 
       - name: Validate the OTLP capture (collector file export)
@@ -515,12 +515,12 @@ jobs:
             S="$SP spans · $MN metrics · $LG logs"
             if [ "${SP:-0}" -gt 0 ] && [ "${MN:-0}" -gt 0 ]; then
               if [ "${LG:-0}" -eq 0 ]; then
-                echo "| ✅ | OTLP capture: \`pi-agent-$agent\` | $S (0 logs = no faults — healthy) |" >> /tmp/fleet-rows-06.md
+                echo "| ✅ | OTLP capture: \`pi-agent-$agent\` | $S (0 logs = no faults — healthy) |" >> /tmp/fleet-rows-07.md
               else
-                echo "| ⚠️ | OTLP capture: \`pi-agent-$agent\` | $S ($LG fault log record(s) — see capture) |" >> /tmp/fleet-rows-06.md
+                echo "| ⚠️ | OTLP capture: \`pi-agent-$agent\` | $S ($LG fault log record(s) — see capture) |" >> /tmp/fleet-rows-07.md
               fi
             else
-              echo "| ❌ | OTLP capture: \`pi-agent-$agent\` | incomplete: $S |" >> /tmp/fleet-rows-06.md
+              echo "| ❌ | OTLP capture: \`pi-agent-$agent\` | incomplete: $S |" >> /tmp/fleet-rows-07.md
             fi
           done
           # the 2-way exchange, proven in the spans: pi-coding-2's model span
@@ -776,9 +776,9 @@ jobs:
             "R14 end to end: pi-fleet-kit LLM creates a question file and ATTACHES it to the message; pi-developer LLM reads the file from attachments/<msg-id>/ via a tool and answers 15. The dialog key spans are reported step by step."
           section 05 "Two-way mailbox exchange (pi-coding-1 ⇄ pi-coding-2)" \
             "send.sh drops a request into pi-coding-2 inbox; its tick delivers it, its LLM answers PONG, and the settled reply is consumed by pi-coding-1 — the full request → reply → consume chain."
-          section 06 "OTLP capture — per-agent telemetry health" \
-            "The collector file export is validated: every telemetry-active agent carries spans AND metrics (0 fault logs = healthy)."
           section 07 "Depth-3 cascade (pi-developer → pi-coding-1 → pi-review-1)" \
             "The delegation chain end to end: order → implementation → delegated review → verdict → correlated final report. Pairwise hops only; a hop replying to the wrong peer, a lost obligation or a reply-of-reply loop fails the files."
+          section 06 "OTLP capture — per-agent telemetry health" \
+            "The collector file export is validated: every telemetry-active agent carries spans AND metrics (0 fault logs = healthy)."
           } >> "$GITHUB_STEP_SUMMARY"
           cat "$GITHUB_STEP_SUMMARY"
