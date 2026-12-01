@@ -29,7 +29,7 @@ name: prompt-trigger-fleet-test
 #      pi.model span with the answer), the reply settles correlated.
 #   2. attachment: pi-coding-1's LLM creates a question file and
 #      LLM answers; the settled reply lands in pi-coding-1's inbox
-#      its LLM reads it from the manifest path (the 15 answer on
+#      its LLM reads it from the manifest path (the secret word on
 #      span; pi-coding-1's turn on the delivered reply).
 #
 # Mechanism: with piped stdin and no TTY (docker compose run -T), pi uses
@@ -213,7 +213,7 @@ jobs:
       # file (the question), then sends a mailbox message that ATTACHES it
       # (the body refers to the attachment); pi-developer's LLM reads the
       # file from attachments/<msg-id>/ via its bash tool and answers the
-      # question — 15. The validation step checks the answer AND the key
+      # question — the secret word. The validation step checks the answer AND the key
       # spans of every step of the dialog.
       - name: Attachment exchange (pi-coding-1 → pi-developer)
         run: |
@@ -226,7 +226,7 @@ jobs:
           # command); pi-developer reads the file from attachments/<msg-id>/
           # and answers. The answer comes from a
           # live LLM (arithmetic is not deterministic on a flash model), so a
-          # round whose correlated reply does not say 15 is retried with a
+          # round whose correlated reply does not reveal the secret word is retried with a
           # FRESH request — bounded at 3 rounds.
           DEVKICK="Write a 400-word essay about lighthouses. Do not use any tools."
           ATT_OK=""
@@ -274,23 +274,23 @@ jobs:
             if (!ok) { console.error("attachment content does not match the header"); process.exit(1); }' \
               "$EXCHANGE/pi-developer/processed/$REQ_ID" "$EXCHANGE/pi-developer/attachments/${REQ_ID%.json}/mailbox-question.txt" || { echo "round $round: attachment mismatch" >&2; continue; }
 
-            # 4. the settled reply must carry the numeric answer (15)
+            # 4. the settled reply must reveal the secret word (HARBOR)
             REPLY=$(grep -l "\"correlation_id\":\"${REQ_ID%.json}\"" "$EXCHANGE/pi-coding-1/inbox/"msg-*.json 2>/dev/null | head -1)
             [ -n "$REPLY" ] || { echo "round $round: no reply correlating $REQ_ID" >&2; continue; }
             if node -e '
             const env = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
-            const ok = env.type === "reply" && /\b15\b/.test(env.body);
+            const ok = env.type === "reply" && /HARBOR/.test(env.body);
             console.log("reply envelope:", JSON.stringify(env));
-            if (!ok) { console.error("the reply does not answer 15"); process.exit(1); }' "$REPLY"; then
+            if (!ok) { console.error("the reply does not reveal the secret word"); process.exit(1); }' "$REPLY"; then
               echo "| ✅ | attachment exchange: request written | pi-coding-1 attached mailbox-question.txt (header lists name + bytes + sha256) |" >> /tmp/fleet-rows-04.md
               echo "| ✅ | attachment exchange: request consumed | pi-developer processed $REQ_ID (round $round) |" >> /tmp/fleet-rows-04.md
               echo "| ✅ | attachment exchange: file crossed the mount | sha256 matches the header (content: how much is 7 + 8 ?) |" >> /tmp/fleet-rows-04.md
-              echo "| ✅ | attachment exchange: answer correlated | $(basename "$REPLY") answers 15 (round $round) |" >> /tmp/fleet-rows-04.md
+              echo "| ✅ | attachment exchange: answer correlated | $(basename "$REPLY") reveals the secret word (round $round) |" >> /tmp/fleet-rows-04.md
               echo "ATT_REQ_FILE=$EXCHANGE/pi-developer/processed/$REQ_ID" >> "$GITHUB_ENV"
               ATT_OK=1
               break
             fi
-            echo "round $round: the reply did not answer 15 — resending a fresh request"
+            echo "round $round: the reply did not reveal the secret word — resending a fresh request"
           done
           [ -n "$ATT_OK" ] || { echo "the attachment dialog never produced a correct answer in 3 rounds" >&2; exit 1; }
 
@@ -545,7 +545,7 @@ jobs:
           #   1. question file created   — pi-coding-1 bash span writes /tmp/mailbox-question.txt
           #   2. request sent            — pi-coding-1 bash span result carries "sent:"; header lists the file
           #   3. delivered + file read   — pi.user.input carries the manifest line; pi-developer bash result carries the question
-          #   4. answered                — the latest pi.model span answers 15 (the correlated reply confirms host-side)
+          #   4. answered                — the latest pi.model span reveals HARBOR (the correlated reply confirms host-side)
           #   5. distributed trace       — pi-developer session span links to the sender trace (pi.mailbox.session_id)
           node -e '
           const fs = require("fs");
@@ -601,7 +601,7 @@ jobs:
           const read = dv.bashResults.some(t => t.includes("how much is 7 + 8")) || dv.bashInputs.some(t => t.includes("mailbox-question.txt"));
           modelTimeline.sort((x, y) => x.start.localeCompare(y.start));
           const lastDeveloper = [...modelTimeline].reverse().find(x => x.svc === "pi-agent-pi-developer");
-          const answered = lastDeveloper !== undefined && /\b15\b/.test(lastDeveloper.text);
+          const answered = lastDeveloper !== undefined && /HARBOR/.test(lastDeveloper.text);
           const links = [];
           for (const line of lines) {
             let rec; try { rec = JSON.parse(line); } catch { continue; }
@@ -631,7 +631,7 @@ jobs:
           row(delivered && read, "attachment dialog step 3/5 — delivered and read",
               "pi.user.input carries the manifest line; a pi-developer tool span reads the question text");
           row(answered, "attachment dialog step 4/5 — answered",
-              `the latest pi.model span of the dialog answers 15 (host-side, the correlated reply body confirms)`);
+              `the latest pi.model span of the dialog reveals HARBOR (host-side, the correlated reply body confirms)`);
           row(linked, "attachment dialog step 5/5 — distributed trace",
               `the pi-developer session span links to the sender trace (pi.mailbox.session_id = ${senderSessionId})`);
           if (!created || !sent || !delivered || !read || !answered || !linked) {
@@ -670,7 +670,7 @@ jobs:
           section 03 "Simple mailbox exchange (pi-review-1 → pi-developer)" \
             "pi-review-1 LLM runs send.sh through its bash tool; pi-developer tick delivers the request, its LLM answers 3 + 2 = 5 and the correlated reply settles back. Proven on mailbox files AND OTLP spans, including the distributed-trace link."
           section 04 "Attachment exchange (pi-coding-1 → pi-developer)" \
-            "R14 end to end: pi-coding-1 LLM creates a question file and ATTACHES it to the message; pi-developer LLM reads the file from attachments/<msg-id>/ via a tool and answers 15. The dialog key spans are reported step by step."
+            "R14 end to end: pi-coding-1 LLM creates a question file and ATTACHES it to the message; pi-developer LLM reads the file from attachments/<msg-id>/ via a tool and reveals the secret word (unanswerable without reading the file). The dialog key spans are reported step by step."
           section 07 "Depth-3 cascade (pi-developer → pi-coding-1 → pi-review-1)" \
             "The delegation chain end to end: order → implementation → delegated review → verdict → correlated final report. Pairwise hops only; a hop replying to the wrong peer, a lost obligation or a reply-of-reply loop fails the files."
           section 06 "OTLP capture — per-agent telemetry health" \
