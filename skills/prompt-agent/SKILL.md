@@ -88,13 +88,12 @@ Report back via: <channel from the list below>
 - **Task** — numbered, each item independently verifiable, ordered by
   priority. One task per prompt; batching related steps is fine, bundling
   unrelated work is not.
-- **Deliverable** — the definition of done, in the requester's terms:
-  what artifact, where it must land, and how it will be checked (e.g.
-  "tests green on the branch", "PR open with a house-standard body").
-- **Constraints** — everything the worker must not have to guess: skills
-  to apply (coding, review, research standards as applicable), what is
-  off-limits, how far it may go
-  (open a PR? push a branch? read-only analysis only?).
+- **Deliverable** — the definition of done, in the requester's terms: what
+  artifact, where it must land, how it will be checked (e.g. "tests green
+  on the branch", "PR open with a house-standard body").
+- **Constraints** — what the worker must not have to guess: skills to apply
+  (coding, review, research standards as applicable), off-limits actions,
+  how far it may go (open a PR? push a branch? read-only only?).
 - **Report back via** — exactly one channel from the list below, and it
   must be a channel the requester actually monitors.
 
