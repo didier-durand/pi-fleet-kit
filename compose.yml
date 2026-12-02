@@ -570,6 +570,9 @@ services:
       - SUBSTACK_COOKIES
       # X refresh token (host passthrough):
       - X_REFRESH_TOKEN
+      # X OAuth app credentials (host passthrough):
+      - X_CLIENT_ID
+      - X_CLIENT_SECRET
       - GITHUB_USER_EMAIL
       # Pi Packages auto-installed into the agent home on first launch:
       - PI_PACKAGES=npm:pi-web-access
