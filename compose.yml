@@ -567,7 +567,7 @@ services:
       # X service auth (host passthrough - value stays on the host):
       - X_ACCESS_TOKEN
       # Substack session cookie (host passthrough):
-      - SUBSTACK_COOKIE
+      - SUBSTACK_COOKIES
       - GITHUB_USER_EMAIL
       # Pi Packages auto-installed into the agent home on first launch:
       - PI_PACKAGES=npm:pi-web-access
