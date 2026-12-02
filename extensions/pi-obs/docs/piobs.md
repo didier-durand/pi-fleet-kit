@@ -16,7 +16,8 @@ privacy rules, same output encoding as the in-pi `/pi-obs report`
 command — plus what that command could never control: real process
 exit codes.
 
-Everything below is live-verified against `piobs 0.1.0` on the
+Everything below is live-verified against the shipped CLI (the version derives
+from package.json — see the `version` command below) on the
 checked-in fixtures (`tests/fixtures/sessions/`).
 
 ## Contents
@@ -66,7 +67,7 @@ piobs --help | -h
 | Command | What it does |
 |---|---|
 | `report` | Emit a deterministic OTel report of a finished session (the R3b replay): one complete OTLP/JSON export-request body per line, always on stdout. Flags add sinks (`--file`, `--otlp`). |
-| `version` | `piobs 0.1.0 (pi-obs)` |
+| `version` | `piobs <package.json version> (pi-obs)` |
 | `--help` / `-h` | The full usage text (also shown by `report --help`). Exit 0. |
 | *(no arguments)* | Same as `--help` — exit 0. |
 
@@ -264,6 +265,6 @@ help` prints it live in any session.
 ---
 
 *Regenerate nothing — this document is maintained by hand; every
-command shown was executed against `piobs 0.1.0` and the fixtures in
+command shown was executed against the shipped CLI and the fixtures in
 `tests/fixtures/sessions/`. When the CLI grammar changes, update
 `src/cli.ts`'s `HELP` and this document together.*

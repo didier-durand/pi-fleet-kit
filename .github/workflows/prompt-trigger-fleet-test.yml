@@ -70,7 +70,7 @@ jobs:
       # Compose-native activation, one env var each: the collector runs the
       # file-only capture config in CI (OTELCOL_CONFIG — its own config is
       # env-selected in compose). The mailbox bridge needs no override: it
-      # is active fleet-wide in the base compose.yml. Everything else
+      # is active on the cascade trio in the base compose.yml. Everything else
       # stays byte-identical to host usage.
       - name: Activate the ci collector config
         run: |
@@ -156,7 +156,7 @@ jobs:
       - name: Simple mailbox exchange (pi-review-1 → pi-developer)
         run: |
           EXCHANGE="$PI_FLEET_KIT_HOME/pi-exchange"
-          echo "| ℹ️ | simple exchange | bridge active fleet-wide (base compose.yml) |" >> /tmp/fleet-rows-03.md
+          echo "| ℹ️ | simple exchange | bridge active on the cascade trio |" >> /tmp/fleet-rows-03.md
 
           # 1. pi-review-1 SENDS: the LLM must run send.sh through its bash
           #    tool — a plain script call would not prove the LLM+tool path
@@ -218,7 +218,7 @@ jobs:
       - name: Attachment exchange (pi-coding-1 → pi-developer)
         run: |
           EXCHANGE="$PI_FLEET_KIT_HOME/pi-exchange"
-          echo "| ℹ️ | attachment exchange | bridge active fleet-wide (base compose.yml) |" >> /tmp/fleet-rows-04.md
+          echo "| ℹ️ | attachment exchange | bridge active on the cascade trio |" >> /tmp/fleet-rows-04.md
 
           # R14 end to end, round-based: pi-coding-1 creates a question file
           # and ATTACHES it to a mailbox message — through its mailbox skill
@@ -307,7 +307,7 @@ jobs:
       - name: Depth-3 cascade (pi-developer → pi-coding-1 → pi-review-1)
         run: |
           EXCHANGE="$PI_FLEET_KIT_HOME/pi-exchange"
-          echo "| ℹ️ | depth-3 cascade | bridge active fleet-wide (base compose.yml) |" >> /tmp/fleet-rows-05.md
+          echo "| ℹ️ | depth-3 cascade | bridge active on the cascade trio |" >> /tmp/fleet-rows-05.md
 
           # 1. the ORDER: host-side send.sh as pi-developer (the origin).
           #    The body IS the work order; the delivered prompt's header

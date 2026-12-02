@@ -27,7 +27,6 @@ pi-fleet-kit is a ready-made solution for running a **fleet of Pi coding agents 
 | [warp/](warp/README.md) | Warp terminal setup: tab configs, the agent launcher, the fleet app, diagnostics |
 | [skills/](skills/) | The 13 installable agent skills (Agent Skills spec) |
 | [docs/](docs/) | Supplementary docs: SSH signing-key registration · running the fleet on your own machine ([Run your own fleet](docs/run-your-own-fleet.md)) · how two agents talk ([The two-way mailbox dialog](docs/mailbox-dialog.md)) |
-| [sources/](sources/) | Summaries of external sources informing the fleet's practices |
 | [CI.md](CI.md) | The CI map: all workflows, their triggers, and their success-gated dependency chains |
 
 ## Running environment
@@ -39,7 +38,7 @@ flowchart TB
     subgraph HOST["HOST — macOS · Linux · Windows"]
     direction LR
     WARP["Warp terminal — one tab per agent · agent_run.sh → docker compose run --rm · one instance per agent (heartbeat + fixed name)<br/>agents_start.sh · tabs_install.sh · fleet_doctor.sh · fleet app (macOS)"]
-    FILES["Host files & shell env · $PI_FLEET_KIT_HOME/pi-fleet-kit — repo: compose · skills · extensions · $PI_FLEET_KIT_HOME/pi-agents/[agent] — workspace clones<br/>$PI_FLEET_KIT_HOME/pi-exchange/[agent] — mailbox exchange dirs (mounted /exchange, bridge active fleet-wide) · $PI_FLEET_KIT_HOME/.ssh — signing key · env: model key · GitHub token · git identity · .env = dollar-brace refs"]
+    FILES["Host files & shell env · $PI_FLEET_KIT_HOME/pi-fleet-kit — repo: compose · skills · extensions · $PI_FLEET_KIT_HOME/pi-agents/[agent] — workspace clones<br/>$PI_FLEET_KIT_HOME/pi-exchange/[agent] — mailbox exchange dirs (mounted /exchange — bridge active on the cascade trio: pi-developer, pi-coding-1, pi-review-1; dormant on the rest) · $PI_FLEET_KIT_HOME/.ssh — signing key · env: model key · GitHub token · git identity · .env = dollar-brace refs"]
   end
   subgraph DOCKER["Docker — compose project: pi-agents · image: ghcr.io/didier-durand/pi-sandbox"]
     direction LR
@@ -167,7 +166,6 @@ mirroring the host's setup.
 | `fleet/` | Fleet-level files shared with agents: `agent-registry.md` (the generated who-does-what table), mounted read-only at `/fleet` in every container. |
 | `docs/` | Supplementary docs: registering the agents' SSH signing key on GitHub · adapting and running the fleet on your own machine ([Run your own fleet](docs/run-your-own-fleet.md)) · the two-way mailbox dialog ([The two-way mailbox dialog](docs/mailbox-dialog.md)) |
 | `CI.md` | The CI map: all workflows, their triggers, and their success-gated dependency chains. |
-| `sources/` | Summaries of external sources informing the fleet's practices (e.g. `vuln-to-pr/` — a dataset of vulnerability-introducing pull requests). |
 | `LICENSE` | MIT license text. |
 | `warp/` | Warp editor config: Tab Configs for the agents (`tab_configs/`), a launcher (`agent_run.sh`), an all-agents launcher (`agents_start.sh`), a config installer (`tabs_install.sh`), a fleet diagnostic (`fleet_doctor.sh`), a macOS Dock app builder (`build_fleet_app.sh`), and feature-request drafts (`issues/`). |
 

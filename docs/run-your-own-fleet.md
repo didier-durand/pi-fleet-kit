@@ -41,6 +41,8 @@ Then export the credentials in your shell (or hardcode them in `.env` — it is 
 export OPENROUTER_API_KEY=…            # model access
 export GITHUB_TOKEN=…                  # optional
 export GITHUB_USER_NAME=… GITHUB_USER_EMAIL=…
+# personal-agent credentials follow the same pattern (used only by pi-personal):
+export X_ACCESS_TOKEN=… X_REFRESH_TOKEN=… X_CLIENT_ID=… X_CLIENT_SECRET=… SUBSTACK_COOKIES=…
 ```
 
 ## 3. Adapt the fleet to your needs
@@ -65,7 +67,7 @@ To **remove** an agent, delete its block (and optionally its named volume). To *
 Per agent, in its `command:`:
 
 - **Model**: `--model ${PI_FLEET_MODEL_1}` → any pi-supported model ID. The flag is a single fleet-wide knob with no compose-side fallback: set `PI_FLEET_MODEL_1` in `.env` (provider is the `provider/` prefix) and roll every agent with `docker compose up -d --force-recreate` — Pi home volumes persist, so auth and sessions survive and `--continue` resumes the newest session under the new model. CI proves the round-trip through OpenRouter with `OPENROUTER_MODEL` from a repo variable.
-- **Per-agent override (A/B)**: a service can interpolate a different knob — the fleet runs a two-model A/B with `PI_FLEET_MODEL_2` (DeepSeek V4.1 Flash, same price band, higher intelligence index) on `pi-coding-2` and `pi-review-2`. Compare the models live in Jaeger: filter traces by agent service and `gen_ai.request.model`; `pi.cost.total` is on every `pi.model` span, so cost per model is queryable too.
+- **Per-agent override (A/B)**: a service can interpolate a different knob — the fleet runs a two-model A/B with `PI_FLEET_MODEL_2` (DeepSeek V4.1 Flash, same price band, higher intelligence index) on `pi-coding-2` and — deliberately crossed for the cascade — `pi-review-1` (the reviewer runs a different model family than the coder it reviews). `pi-review-2` keeps `PI_FLEET_MODEL_1`. Compare the models live in Jaeger: filter traces by agent service and `gen_ai.request.model`; `pi.cost.total` is on every `pi.model` span, so cost per model is queryable too.
 - **Extensions**: `--extension /repo-extensions/<ext>/index.ts` — the repo is mounted read-only at `/repo-extensions`, so every agent is one git pull away from extension updates. `git-status` and `pi-obs` are loaded on every fleet agent.
 - **Skills**: `--skill /repo-skills/<name>` — the `skills/` tree is mounted per agent; give each agent only the skills it needs.
 
@@ -80,9 +82,9 @@ Agents export to `http://otlp-jaeger:4318` — a **network alias** owned by the 
 
 Enable/disable per-agent telemetry with `PI_OBS_ENABLED`; the pi-obs footer's error counters (`exporter faults`, `drop events`, `faulted hooks`) are your live health signal.
 
-### 3.4 The mailbox bridge (fleet-wide)
+### 3.4 The mailbox bridge (active on the cascade trio)
 
-The bridge is wired **fleet-wide in the base `compose.yml`**: every agent mounts the exchange tree (`pi-exchange:/exchange`), sets `PI_TRIGGER_DIR=/exchange/<agent>` (its basename = its mail id), loads the `prompt-trigger` extension and the `mailbox` skill (the send-path instructions). Removing those four lines from an agent block re-dormants it (no `PI_TRIGGER_DIR` → no tick, no widget).
+The bridge is wired **per agent**: the exchange-tree mount (`pi-exchange:/exchange`), the `prompt-trigger` extension, the `message-agent` + `prompt-agent` skills and `PI_TRIGGER_DIR=/exchange/<agent>` (its basename = its mail id). Currently active on the cascade trio — `pi-developer`, `pi-coding-1`, `pi-review-1` — and **dormant** on the other five (R7: the extension is loaded but never polls, sends or receives; the pre-flight in the message-agent skill reports it). To re-dormant an agent, remove its `PI_TRIGGER_DIR` line (no tick, no widget); to activate one, add the line back.
 
 ## 4. First bring-up
 
