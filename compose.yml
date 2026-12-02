@@ -564,6 +564,8 @@ services:
       # they are exported in the shell running docker compose):
       - GITHUB_TOKEN
       - GITHUB_USER_NAME
+      # X service auth (host passthrough - value stays on the host):
+      - X_ACCESS_TOKEN
       - GITHUB_USER_EMAIL
       # Pi Packages auto-installed into the agent home on first launch:
       - PI_PACKAGES=npm:pi-web-access
