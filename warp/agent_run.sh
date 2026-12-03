@@ -257,6 +257,44 @@ else
   echo "warning: PI_SANDBOX_IMAGE not set (neither in env nor in the compose .env)" >&2
 fi
 
+# --- Credentials: capture the LATEST host env from ~/.zshrc ------------------
+
+# The publishing tools persist ROTATED tokens to ~/.zshrc (X refresh tokens
+# rotate on every use; a cookie header changes when the user re-signs in).
+# A tab opened EARLIER holds the stale exported values, and the compose
+# passthrough (- GITHUB_TOKEN, - X_ACCESS_TOKEN, ...) resolves from THIS
+# invocation's environment - so the credentials must be re-read through a
+# zsh sourcing ~/.zshrc right before `docker compose run`, and those values
+# WIN over the ambient environment. Restricted to the credential allowlist:
+# nothing else is overridden (launchers may deliberately set PI_FLEET_KIT_HOME
+# or other config; .zshrc must not clobber launcher decisions). Values are
+# transferred line-based as NAME=value - every credential the tools use is
+# a single-line value (cookie headers and tokens have no embedded newlines).
+# Silent no-op when zsh or ~/.zshrc is absent (Linux, fresh machines).
+CRED_VARS=(OPENROUTER_API_KEY GITHUB_TOKEN GITHUB_USER_NAME GITHUB_USER_EMAIL X_ACCESS_TOKEN X_REFRESH_TOKEN X_CLIENT_ID X_CLIENT_SECRET SUBSTACK_COOKIES)
+refresh_credentials() {
+  command -v zsh >/dev/null 2>&1 || return 0
+  [[ -r "$HOME/.zshrc" ]] || return 0
+  local captured
+  captured="$(zsh -c '
+    source "$HOME/.zshrc" >/dev/null 2>&1 || true
+    for v in "$@"; do
+      print -r -- "$v=${(P)v}"
+    done' zsh "${CRED_VARS[@]}" 2>/dev/null)" || captured=""
+  local line name value known
+  while IFS= read -r line; do
+    [[ "$line" == *=* ]] || continue
+    name="${line%%=*}"
+    value="${line#*=}"
+    [[ -n "$value" ]] || continue   # an empty value must not wipe the env
+    known=0
+    for v in "${CRED_VARS[@]}"; do [[ "$v" == "$name" ]] && { known=1; break; }; done
+    (( known )) || continue          # paranoia: only allowlisted names
+    export "$name=$value"
+  done <<< "$captured"
+}
+refresh_credentials
+
 # Heartbeat: record this tab's docker client PID (the PID survives the exec
 # below), then watch it from a background loop. When the tab closes (or the
 # container exits), the client dies; the loop then removes the heartbeat —

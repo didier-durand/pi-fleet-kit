@@ -21,6 +21,8 @@ One Tab Config per agent defined in `../compose.yml`:
 | `tab_configs/pi_personal.toml` | pi-personal | magenta | `agent_run.sh pi-personal` |
 
 Each config opens a terminal in `$PI_FLEET_KIT_HOME/pi-fleet-kit` and runs `agent_run.sh` for
+
+> **Credential freshness:** every tab start re-reads the credential variables (`OPENROUTER_API_KEY`, `GITHUB_TOKEN`, the `X_*` set, `SUBSTACK_COOKIES`) through a `zsh` sourcing the **latest `~/.zshrc`** before `docker compose run` — so tokens rotated on disk (the X/LinkedIn tools persist them there) are captured without restarting Warp or re-exporting anything. Launcher-set config (`PI_FLEET_KIT_HOME`, …) is never overridden.
 that agent, so selecting it from the `+` menu drops you directly into the
 agent's sandbox. The compose service `command` includes `--continue`, so
 each launch resumes that agent's most recent session (fresh start: `/new`
