@@ -146,8 +146,12 @@ round followed:
 - **Never retag or delete** an existing `impl-plan-*` tag: the version
   history of the plan is history.
 
-## Related skills
+## Depends on
 
 - `write-specifications`
-- `write-code`
 - `prompt-agent`
+- `build-skill`
+
+## Used by
+
+- *(none)*

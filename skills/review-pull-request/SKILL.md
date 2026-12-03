@@ -130,9 +130,13 @@ names the file/section it concerns and a suggestion the creator can act on
 directly. Approve generously once the standard is met — the bar is the
 three-section body and an honest diff, not perfection.
 
-## Related skills
+## Depends on
 
-- `apply-pull-request-review`
 - `write-pull-request`
 - `best-practices-github`
 - `prompt-agent`
+
+## Used by
+
+- `apply-pull-request-review`
+- `write-code`

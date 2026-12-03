@@ -225,8 +225,12 @@ repository `.md` anchored (correct on GitHub).
   directory names; swap the hero embed in the `.md` when the live article
   changes its illustration.
 
-## Related skills
+## Depends on
 
 - `best-practices-publishing`
 - `research-web`
 - `prompt-agent`
+
+## Used by
+
+- *(none)*

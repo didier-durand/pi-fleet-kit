@@ -37,6 +37,10 @@ Greet the user warmly. Follow these rules:
 5. Finish by telling the user that if they saw both the greeting and the
    script output, skills are loading correctly.
 
-## Related skills
+## Depends on
 
 - `build-skill`
+
+## Used by
+
+- *(none)*

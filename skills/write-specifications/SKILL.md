@@ -139,9 +139,13 @@ the repo, so any agent or reader can pin a requirements baseline:
 - **Never retag or delete** an existing `specs-*` tag: the version history
   of the requirements is history.
 
-## Related skills
+## Depends on
 
-- `write-implementation-plan`
-- `write-code`
-- `prompt-agent`
 - `research-web`
+- `prompt-agent`
+- `build-skill`
+
+## Used by
+
+- `best-practices-publishing`
+- `write-implementation-plan`

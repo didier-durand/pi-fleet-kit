@@ -1,8 +1,10 @@
-# Skills
+# Skill graph
 
 The fleet's installable agent skills (Agent Skills spec — one `SKILL.md`
-per directory). The graph below mirrors the `Related skills` section at
-the bottom of every skill: an arrow `A → B` means A's section lists B.
+per directory). The graph encodes the `Depends on` sections of every
+skill: an arrow `A → B` means **A depends on B** (B needs, improves or
+completes A). Each skill's own sections list both directions: outgoing
+arrows are its `Depends on`, incoming arrows are its `Used by`.
 
 ```mermaid
 flowchart TD
@@ -36,29 +38,21 @@ flowchart TD
         RW["research-web"]
     end
 
-    MSG --> PA
     PA --> MSG
-    PA --> WS
-    PA --> WIP
-    PA --> WC
-    PA --> RPR
 
-    WS --> WIP
-    WS --> WC
-    WS --> PA
     WS --> RW
+    WS --> PA
+    WS --> BSK
     WIP --> WS
-    WIP --> WC
     WIP --> PA
+    WIP --> BSK
     WC --> BGH
     WC --> WPR
     WC --> RPR
     WC --> PA
     WPR --> WC
     WPR --> BGH
-    WPR --> RPR
-    WPR --> APR
-    RPR --> APR
+    WPR --> PA
     RPR --> WPR
     RPR --> BGH
     RPR --> PA
@@ -67,44 +61,35 @@ flowchart TD
     APR --> BGH
     APR --> PA
 
-    BGH --> BSK
-    BGH --> WC
-    BGH --> WPR
-    BGH --> RPR
-    BGH --> APR
     BPU --> RW
-    BPU --> BSUB
     BPU --> WS
     BSUB --> BPU
     BSUB --> RW
     BSUB --> PA
 
-    BSK --> WS
-    BSK --> WIP
-    BSK --> BGH
+    BGH --> BSK
     HW --> BSK
-    RW --> WS
-    RW --> BPU
 ```
 
 Reading the graph:
 
-- **Inter-agent protocol** — the two halves of a delegation: `message-agent`
-  (the transport, HOW) and `prompt-agent` (the work-order contract, WHAT).
-  They point at each other and at the artifact skills the work flows into.
-- **Authoring and shipping chain** — the delegation lifecycle:
-  `write-specifications` → `write-implementation-plan` → `write-code` →
-  `write-pull-request` → `review-pull-request` → `apply-pull-request-review`,
-  with the loop edges (each stage's Related list reaches forward and back).
-- **Best practices** — the standards skills that govern the chain's
-  artifacts (`best-practices-github`) and the publication pipelines
-  (`best-practices-publishing` → `best-practices-substack`).
-- **Meta and research** — `build-skill` (the meta-skill that authors the
-  others), `research-web` (the input stage), and `hello-world` (the
-  minimal example, pointing at its author).
+- **Inter-agent protocol** — the two halves of a delegation: `prompt-agent`
+  (the work-order contract, WHAT) depends on `message-agent` (the
+  transport, HOW) — an order is only complete when it can travel.
+- **Authoring and shipping chain** — the delegation lifecycle: each stage
+  depends on the previous one (`write-code` on `write-implementation-plan`
+  and the spec it implements; the PR on the code; the review on the PR;
+  the applied fixes on the review) and on the order contract that
+  delivers it.
+- **Best practices** — the standards skills: `best-practices-github`
+  builds only on the house skill standard; the publication pipeline
+  (`best-practices-publishing` → `best-practices-substack`) builds on
+  research and specs.
+- **Meta and research** — `hello-world` and the best-practices skills
+  depend on `build-skill` (they were authored per its conventions);
+  `build-skill` and `research-web` depend on nothing.
 
-**Maintenance rule:** the graph is the union of the per-skill
-`Related skills` sections — when you add or remove an edge there, update
-it here in the same commit. Each skill's own `SKILL.md` is the detailed
-reference; install them per agent with the compose wiring
-(`--skill /repo-skills/<name>` — see the root README's per-agent table).
+**Maintenance rule:** the `Depends on` sections are the single source of
+truth — the `Used by` sections and this graph are their exact inverse
+(enforced by `utils/check-skill-graph.sh` on every commit). When an edge
+changes, update the source skill's `Depends on` and regenerate both.

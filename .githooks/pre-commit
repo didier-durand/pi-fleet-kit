@@ -25,6 +25,15 @@ if ! git diff --cached --quiet -- compose.yml; then
   fi
 fi
 
+# --- Layer 0b: skill-graph consistency --------------------------------------
+if git diff --cached --quiet -- skills/; then :; else
+  if ! bash "$(git rev-parse --show-toplevel)/utils/check-skill-graph.sh"; then
+    echo "ERROR: the skill sections / skill-graph.md are inconsistent - refusing to commit." >&2
+    echo "Fix: \"Used by\" must be the exact inverse of \"Depends on\"; the graph must match." >&2
+    fail=1
+  fi
+fi
+
 # --- Layer 1: .env must contain references, not literals -------------------
 if ! git diff --cached --quiet -- .env; then
   violations=$(git show :.env 2>/dev/null | grep -nE \

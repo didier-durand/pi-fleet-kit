@@ -207,9 +207,14 @@ Then check both directions:
   described, every claim traces to a commit; title names the dominant
   change.
 
-## Related skills
+## Depends on
 
 - `write-code`
 - `best-practices-github`
-- `review-pull-request`
+- `prompt-agent`
+
+## Used by
+
 - `apply-pull-request-review`
+- `review-pull-request`
+- `write-code`

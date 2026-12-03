@@ -186,8 +186,13 @@ The delivery gate and the non-negotiables recap live in the companion file
 not in this SKILL.md.
 
 
-## Related skills
+## Depends on
 
-- `write-specifications`
-- `write-implementation-plan`
+- *(none)*
+
+## Used by
+
 - `best-practices-github`
+- `hello-world`
+- `write-implementation-plan`
+- `write-specifications`

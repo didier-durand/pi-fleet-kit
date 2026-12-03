@@ -164,9 +164,13 @@ standard** — never hand-faked to merely look right:
 - **Leave tests green and stronger than found**: every change ships with
   the tests that pin its behavior.
 
-## Related skills
+## Depends on
 
 - `best-practices-github`
 - `write-pull-request`
 - `review-pull-request`
 - `prompt-agent`
+
+## Used by
+
+- `write-pull-request`

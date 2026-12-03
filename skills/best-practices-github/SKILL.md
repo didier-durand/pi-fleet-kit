@@ -294,10 +294,13 @@ Rules:
 | 1.1.0 | 2026-12-03 | Amend-recovery procedure + tag-orphan check (§4); house-conventions override (§4); rationale-complete review rounds + task traceability (§5); history-rewrite protocol (§7); retag exception protocol + multi-stream tags (§8); CI priority-zero + branch-protection-as-admin (§9); non-negotiables updated. |
 | 1.0.1 | 2026-11-24 | (original v1.0.1) |
 
-## Related skills
+## Depends on
 
 - `build-skill`
+
+## Used by
+
+- `apply-pull-request-review`
+- `review-pull-request`
 - `write-code`
 - `write-pull-request`
-- `review-pull-request`
-- `apply-pull-request-review`

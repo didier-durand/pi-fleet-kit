@@ -157,7 +157,12 @@ the user or target audience dictates otherwise:
 5. One regional norm per document (defaults: French-FR over CA, US over
    UK), quotes exempt.
 
-## Related skills
+## Depends on
 
-- `write-specifications`
+- *(none)*
+
+## Used by
+
 - `best-practices-publishing`
+- `best-practices-substack`
+- `write-specifications`

@@ -113,9 +113,13 @@ not a style discussion, it goes to the operator.
    "some findings quietly unaddressed, re-review requested anyway" is the
    one outcome this skill exists to prevent.
 
-## Related skills
+## Depends on
 
 - `review-pull-request`
 - `write-pull-request`
 - `best-practices-github`
 - `prompt-agent`
+
+## Used by
+
+- *(none)*

@@ -172,6 +172,10 @@ file. On success send.sh also prints
 5. Reply: automatic, arrives as the next prompt — no polling, no cross-dir reads.
 6. Failure: fix per the outcome table, resend; never hand-write envelopes.
 
-## Related skills
+## Depends on
+
+- *(none)*
+
+## Used by
 
 - `prompt-agent`

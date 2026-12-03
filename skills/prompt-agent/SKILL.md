@@ -149,10 +149,16 @@ Notes: <deviations from the task, open questions, follow-ups>
   what would unblock it. Never report DONE with open doubts; never go
   silent — a worker that cannot proceed reports BLOCKED immediately.
 
-## Related skills
+## Depends on
 
 - `message-agent`
-- `write-specifications`
-- `write-implementation-plan`
-- `write-code`
+
+## Used by
+
+- `apply-pull-request-review`
+- `best-practices-substack`
 - `review-pull-request`
+- `write-code`
+- `write-implementation-plan`
+- `write-pull-request`
+- `write-specifications`
