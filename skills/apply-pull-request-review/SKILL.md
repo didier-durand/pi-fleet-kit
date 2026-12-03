@@ -115,6 +115,7 @@ not a style discussion, it goes to the operator.
 
 ## Depends on
 
+- `review-dialog`
 - `review-pull-request`
 - `write-pull-request`
 - `best-practices-github`

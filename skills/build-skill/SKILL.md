@@ -87,7 +87,10 @@ description: >
 Rules:
 - `SKILL.md` is self-contained: the agent should succeed with it alone.
   Supporting files are for bulk (long references, multi-use scripts) — never
-  split one logical instruction across files.
+  split one logical instruction across files. ONE sanctioned exception: a
+  skill whose mechanics are shared by several siblings declares a single
+  `Depends on` carrying them (the review family and `review-dialog`) — the
+  dependency must be material, never provenance.
 - Use relative paths (`scripts/x.sh`) — Pi resolves them against the skill
   directory. Never absolute paths, never `~` assumptions.
 - Keep `SKILL.md` under ~2500 words (`wc -w`) — words, not lines: lines are

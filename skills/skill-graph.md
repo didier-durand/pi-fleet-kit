@@ -12,6 +12,7 @@ flowchart TD
         direction LR
         MSG["message-agent"]
         PA["prompt-agent"]
+        RDG["review-dialog"]
     end
 
     subgraph CHAIN["Authoring and shipping chain"]
@@ -57,16 +58,18 @@ flowchart TD
     RPR --> WPR
     RPR --> BGH
     RPR --> PA
+    RPR --> RDG
     APR --> RPR
     APR --> WPR
     APR --> BGH
     APR --> PA
+    APR --> RDG
     RSP --> WS
-    RSP --> RPR
     RSP --> PA
+    RSP --> RDG
     IPL --> WIP
-    IPL --> RPR
     IPL --> PA
+    IPL --> RDG
 
     BPU --> RW
     BSUB --> BPU
@@ -79,6 +82,9 @@ Reading the graph:
 - **Inter-agent protocol** — the two halves of a delegation: `prompt-agent`
   (the work-order contract, WHAT) depends on `message-agent` (the
   transport, HOW) — an order is only complete when it can travel.
+  `review-dialog` is the shared review protocol: every review skill
+  (code, spec, plan) and the apply side declare it as their one shared
+  dependency.
 - **Authoring and shipping chain** — the delegation lifecycle: each stage
   depends on the previous one (`write-code` on `write-implementation-plan`
   and the spec it implements; the PR on the code; the review on the PR;

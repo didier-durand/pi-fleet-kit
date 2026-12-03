@@ -12,28 +12,16 @@ description: >
 
 # Implementation Plan Review
 
-Skill version: 1.1.1 (semver — matches tag skill-review-implementation-plan-1.1.1)
+Skill version: 1.2.0 (semver — matches tag skill-review-implementation-plan-1.2.0)
 Author: Didier Durand
 Date: 2026-12-03
 
-## Hard constraints — never violated
-
-- **Do not modify the plan under review.** No edits, no commits, no
-  "quick reorders while you're here". The creator applies changes; you
-  report findings.
-- **Stay read-only** on the document and its repo (`cat`, `git log`,
-  `git diff`, `git tag -l`). **Posting a review on the plan-revision PR is
-  the dialog channel, not a modification** — what remains forbidden in
-  every case: merging, closing/reopening, editing the PR body or title,
-  and any commit/push.
-- **Judge against exactly the house standard** — the
-  write-implementation-plan skill
-  (`/repo-skills/write-implementation-plan/SKILL.md`) is the normative
-  reference. Do not demand anything beyond it (no methodology imports,
-  no ceremony the standard doesn't define).
-- The plan must trace to its **specification**: keep the spec at hand —
-  a plan task with no requirement behind it is scope creep; a spec
-  requirement with no task is a silent drop.
+The plan-review CHECKLIST of the review family. The shared review
+protocol — read-only constraints, severity-tagged findings, the
+structured output block, the PR-first dialog channel (trigger message,
+gh pr review mechanics, one PR carrying all rounds), tone — comes from
+the review-dialog skill (`Depends on` below). This file defines what an
+implementation plan must satisfy.
 
 ## What the plan must satisfy — the emphasis areas
 
@@ -110,58 +98,10 @@ Also checkable in the same pass:
 5. **`APPROVED` means execution may start**: zero BLOCKERs, graph
    complete, every task verifiable. SUGGESTIONs never block.
 
-## Dialog channel — where the review goes
-
-**Preferred: a GitHub PR on the plan revision** — the PR is the review
-record: every round (findings, verdict, who approved what and when) lives
-in GitHub history, and merging the approved revision IS the sign-off.
-
-The division of labor between requester and reviewer:
-
-- **The requester** proposes the plan revision as a PR (branch + PR even
-  for single-file edits) and then asks for the review with a MINIMAL
-  trigger message — mailbox or direct — that names the PR
-  (`owner/repo#<n>`). **The message is only the trigger**; the CONTENT
-  (the plan, its revision, its diff) lives in GitHub, on the PR. Never
-  paste the plan into the request: the PR is the artifact under review
-  and its history is the audit trail.
-- **The reviewer** posts the structured output above as the review on
-  that PR:
-  - `CHANGES REQUESTED` → `gh pr review <n> --request-changes --body "<output>"`
-  - `APPROVED` → `gh pr review <n> --approve --body "<output>"`
-  - Unresolved SUGGESTIONs alongside an approval: `--approve --body ...`
-    mentioning them as non-blocking follow-ups (never downgrade to a
-    blocking state just because suggestions exist).
-
-Fallbacks, in order of preference:
-
-- **Mailbox-origin request without a PR**: reply through the transport,
-  correlated to the request — the delivered prompt's header line carries
-  the recipe (`send.sh <from> <body> --type=reply --correlation-id=<id>`) —
-  and state ONCE that the next revision should arrive as a PR (the
-  history stays in the mailbox only as long as the exchange dirs do).
-- **Direct / local request** (the user or a colleague asks in chat or
-  hands you the file): deliver the same structured output directly to
-  the requester — never post anywhere.
-
-The creator's revised plan comes back **on the SAME PR branch** — a new
-revision (new header version + `impl-plan-*` tag on the new commit)
-triggers your re-review. One PR carries all rounds; it stays open until
-`APPROVED` and merged. The rounds follow the house review-round rules
-(best-practices-github §5): every round states what changed since the
-last one and why — from both sides.
-
-## Tone
-
-- Review the document, never the author. Every finding cites the
-  standard clause it rests on.
-- The best plan finding is a *better wave table*: when scheduling is
-  wrong, propose the corrected graph, not just the complaint.
-
 ## Depends on
 
+- `review-dialog`
 - `write-implementation-plan`
-- `review-pull-request`
 - `prompt-agent`
 
 ## Used by

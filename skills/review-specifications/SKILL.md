@@ -12,26 +12,16 @@ description: >
 
 # Specification Review
 
-Skill version: 1.1.2 (semver — matches tag skill-review-specifications-1.1.2)
+Skill version: 1.2.0 (semver — matches tag skill-review-specifications-1.2.0)
 Author: Didier Durand
 Date: 2026-12-03
 
-## Hard constraints — never violated
-
-- **Do not modify the spec under review.** No edits, no commits, no
-  rewrites "while you're in there". The creator applies changes; you
-  report findings.
-- **Stay read-only** on the document and its repo: `cat`, `git log`,
-  `git diff`, `git tag -l` — nothing that mutates state. **Posting a
-  review on the spec-revision PR is the dialog channel, not a
-  modification** — what remains forbidden in every case: merging,
-  closing/reopening, editing the PR body or title, and any commit/push.
-- **Judge against exactly the house standard** — the write-specifications
-  skill (`/repo-skills/write-specifications/SKILL.md`) is the normative
-  reference. Do not require anything beyond it: no style preferences, no
-  length demands, no template sections the standard doesn't define.
-- If a fix seems obvious and small, the temptation to "just do it" is
-  exactly what this skill forbids — write it down as a finding instead.
+The spec-review CHECKLIST of the review family. The shared review
+protocol — read-only constraints, severity-tagged findings, the
+structured output block, the PR-first dialog channel (trigger message,
+gh pr review mechanics, one PR carrying all rounds), tone — comes from
+the review-dialog skill (`Depends on` below). This file defines what a
+specification must satisfy.
 
 ## What the spec must satisfy
 
@@ -90,7 +80,7 @@ section (every one of these is checkable in one pass):
      before approval.
    - `SUGGESTION` — would improve clarity, traceability or precision;
      creator's choice.
-4. **Output format** (delivered per the dialog channel below):
+4. **Output format** (the review-dialog block, with these spec PASS/FAIL lines):
    ```text
    Spec <title>, v<version> — review <round k>
    Structure: PASS | FAIL (what's missing/misplaced)
@@ -104,60 +94,10 @@ section (every one of these is checkable in one pass):
    BLOCKERs, header/tag aligned. Unresolved SUGGESTIONs do not block
    approval — note them as non-blocking follow-ups.
 
-## Dialog channel — where the review goes
-
-**Preferred: a GitHub PR on the spec revision** — the PR is the review
-record: every round (findings, verdict, who approved what and when) lives
-in GitHub history, and merging the approved revision IS the sign-off.
-
-The division of labor between requester and reviewer:
-
-- **The requester** proposes the spec revision as a PR (branch + PR even
-  for single-file edits) and then asks for the review with a MINIMAL
-  trigger message — mailbox or direct — that names the PR
-  (`owner/repo#<n>`). **The message is only the trigger**; the CONTENT
-  (the spec, its revision, its diff) lives in GitHub, on the PR. Never
-  paste the spec into the request: the PR is the artifact under review
-  and its history is the audit trail.
-- **The reviewer** posts the structured output above as the review on
-  that PR:
-
-- `CHANGES REQUESTED` → `gh pr review <n> --request-changes --body "<output>"`
-- `APPROVED` → `gh pr review <n> --approve --body "<output>"`
-- Unresolved SUGGESTIONs alongside an approval: `--approve --body ...`
-  mentioning them as non-blocking follow-ups (never downgrade to a
-  blocking state just because suggestions exist).
-
-Fallbacks, in order of preference:
-
-- **Mailbox-origin request without a PR**: reply through the transport,
-  correlated to the request — the delivered prompt's header line carries
-  the recipe (`send.sh <from> <body> --type=reply --correlation-id=<id>`) —
-  and state ONCE that the next revision should arrive as a PR (the
-  history stays in the mailbox only as long as the exchange dirs do).
-- **Direct / local request** (the user or a colleague asks in chat or
-  hands you the file): deliver the same structured output directly to
-  the requester — never post anywhere.
-
-The creator's revised spec comes back **on the SAME PR branch** — a new
-revision (new header version + `specs-*` tag on the new commit) triggers
-your re-review. One PR carries all rounds; it stays open until
-`APPROVED` and merged. The rounds follow the house review-round rules
-(best-practices-github §5): every round states what changed since the
-last one and why — from both sides.
-
-## Tone
-
-- Review the document, never the author. Every finding cites the
-  standard clause it rests on ("§What makes a requirement good —
-  verifiable"), so the discussion is about the text, not taste.
-- Sharpen, don't volume: if a finding would add pages of hedge, it is
-  wrong — propose the precise fix instead.
-
 ## Depends on
 
+- `review-dialog`
 - `write-specifications`
-- `review-pull-request`
 - `prompt-agent`
 
 ## Used by
