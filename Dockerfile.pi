@@ -30,8 +30,11 @@ ARG PYTHON_VERSION=3.12.16
 RUN PY_ARCH=$(case "${TARGETARCH:-$(uname -m)}" in arm64|aarch64) echo aarch64 ;; *) echo x86_64 ;; esac) \
  && curl -fsSL -o /tmp/python.tar.gz \
       "https://github.com/astral-sh/python-build-standalone/releases/download/${PYTHON_RELEASE}/cpython-${PYTHON_VERSION}%2B${PYTHON_RELEASE}-${PY_ARCH}-unknown-linux-gnu-install_only.tar.gz" \
+ && rm -rf /usr/local/python \
  && tar -C /usr/local -xzf /tmp/python.tar.gz \
  && rm /tmp/python.tar.gz \
+ && ln -s /usr/local/python/bin/python3 /usr/local/bin/python3 \
+ && ln -s /usr/local/python/bin/pip3 /usr/local/bin/pip3 \
  && /usr/local/bin/python3 --version \
  && /usr/local/bin/python3 -m pip --version
 
