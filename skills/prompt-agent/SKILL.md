@@ -148,3 +148,11 @@ Notes: <deviations from the task, open questions, follow-ups>
   is missing (credentials, unclear requirement, conflicting state) and
   what would unblock it. Never report DONE with open doubts; never go
   silent — a worker that cannot proceed reports BLOCKED immediately.
+
+## Related skills
+
+- `message-agent`
+- `write-specifications`
+- `write-implementation-plan`
+- `write-code`
+- `review-pull-request`

@@ -145,3 +145,9 @@ round followed:
   force-push — increment and retry.
 - **Never retag or delete** an existing `impl-plan-*` tag: the version
   history of the plan is history.
+
+## Related skills
+
+- `write-specifications`
+- `write-code`
+- `prompt-agent`

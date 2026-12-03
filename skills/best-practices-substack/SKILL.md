@@ -224,3 +224,9 @@ repository `.md` anchored (correct on GitHub).
 - Keep one directory per article with its own images and teasers; dated
   directory names; swap the hero embed in the `.md` when the live article
   changes its illustration.
+
+## Related skills
+
+- `best-practices-publishing`
+- `research-web`
+- `prompt-agent`

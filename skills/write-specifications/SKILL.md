@@ -138,3 +138,10 @@ the repo, so any agent or reader can pin a requirements baseline:
   force-push — increment and retry.
 - **Never retag or delete** an existing `specs-*` tag: the version history
   of the requirements is history.
+
+## Related skills
+
+- `write-implementation-plan`
+- `write-code`
+- `prompt-agent`
+- `research-web`

@@ -206,3 +206,10 @@ Then check both directions:
 - Body and commit series match in both directions: every commit is
   described, every claim traces to a commit; title names the dominant
   change.
+
+## Related skills
+
+- `write-code`
+- `best-practices-github`
+- `review-pull-request`
+- `apply-pull-request-review`

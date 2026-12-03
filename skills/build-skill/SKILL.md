@@ -185,3 +185,9 @@ The delivery gate and the non-negotiables recap live in the companion file
 [checklist.md](checklist.md) — bulk material belongs in supporting files,
 not in this SKILL.md.
 
+
+## Related skills
+
+- `write-specifications`
+- `write-implementation-plan`
+- `best-practices-github`

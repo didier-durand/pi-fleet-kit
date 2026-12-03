@@ -145,3 +145,9 @@ Run this checklist on the finished draft and fix violations:
 4. Voices separated: fact / attribution / interpretation / speculation.
 5. `## Sources` section: short description + URL per source, URLs validated.
 6. Final review pass against the checklist before delivery.
+
+## Related skills
+
+- `research-web`
+- `best-practices-substack`
+- `write-specifications`

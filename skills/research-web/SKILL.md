@@ -156,3 +156,8 @@ the user or target audience dictates otherwise:
    corrections reported.
 5. One regional norm per document (defaults: French-FR over CA, US over
    UK), quotes exempt.
+
+## Related skills
+
+- `write-specifications`
+- `best-practices-publishing`

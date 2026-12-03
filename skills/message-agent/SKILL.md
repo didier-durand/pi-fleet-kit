@@ -145,3 +145,7 @@ file. On success send.sh also prints
 3. Files: sent via `--attach` only; received paths arrive in the manifest line — verify, copy, clean up.
 4. Reply: automatic, arrives as the next prompt — no polling, no cross-dir reads.
 5. Failure: fix per the outcome table, resend; never hand-write envelopes.
+
+## Related skills
+
+- `prompt-agent`

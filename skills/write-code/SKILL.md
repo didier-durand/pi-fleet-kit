@@ -163,3 +163,10 @@ standard** — never hand-faked to merely look right:
   reformatting, no opportunistic rewrites of untouched logic.
 - **Leave tests green and stronger than found**: every change ships with
   the tests that pin its behavior.
+
+## Related skills
+
+- `best-practices-github`
+- `write-pull-request`
+- `review-pull-request`
+- `prompt-agent`
