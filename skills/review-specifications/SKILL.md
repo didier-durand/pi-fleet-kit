@@ -12,7 +12,7 @@ description: >
 
 # Specification Review
 
-Skill version: 1.1.0 (semver — matches tag skill-review-specifications-1.1.0)
+Skill version: 1.1.1 (semver — matches tag skill-review-specifications-1.1.1)
 Author: Didier Durand
 Date: 2026-12-03
 
@@ -109,8 +109,18 @@ section (every one of these is checkable in one pass):
 **Preferred: a GitHub PR on the spec revision** — the PR is the review
 record: every round (findings, verdict, who approved what and when) lives
 in GitHub history, and merging the approved revision IS the sign-off.
-The creator proposes the spec revision as a PR (branch + PR even for
-single-file edits); you post the structured output above as the review:
+
+The division of labor between requester and reviewer:
+
+- **The requester** proposes the spec revision as a PR (branch + PR even
+  for single-file edits) and then asks for the review with a MINIMAL
+  trigger message — mailbox or direct — that names the PR
+  (`owner/repo#<n>`). **The message is only the trigger**; the CONTENT
+  (the spec, its revision, its diff) lives in GitHub, on the PR. Never
+  paste the spec into the request: the PR is the artifact under review
+  and its history is the audit trail.
+- **The reviewer** posts the structured output above as the review on
+  that PR:
 
 - `CHANGES REQUESTED` → `gh pr review <n> --request-changes --body "<output>"`
 - `APPROVED` → `gh pr review <n> --approve --body "<output>"`
