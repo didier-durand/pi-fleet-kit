@@ -140,4 +140,5 @@ three-section body and an honest diff, not perfection.
 
 - `apply-pull-request-review`
 - `review-specifications`
+- `review-implementation-plan`
 - `write-code`

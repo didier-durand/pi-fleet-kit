@@ -23,6 +23,7 @@ flowchart TD
         RPR["review-pull-request"]
         APR["apply-pull-request-review"]
         RSP["review-specifications"]
+        IPL["review-implementation-plan"]
     end
 
     subgraph BP["Best practices"]
@@ -45,6 +46,7 @@ flowchart TD
     WS --> PA
     WIP --> WS
     WIP --> PA
+    WC --> WIP
     WC --> BGH
     WC --> WPR
     WC --> RPR
@@ -62,6 +64,9 @@ flowchart TD
     RSP --> WS
     RSP --> RPR
     RSP --> PA
+    IPL --> WIP
+    IPL --> RPR
+    IPL --> PA
 
     BPU --> RW
     BSUB --> BPU
@@ -79,7 +84,9 @@ Reading the graph:
   and the spec it implements; the PR on the code; the review on the PR;
   the applied fixes on the review) and on the order contract that
   delivers it. `review-specifications` judges specs against the
-  write-specifications standard (it does not modify them).
+  write-specifications standard (it does not modify them);
+  `review-implementation-plan` judges plans the same way — granularity,
+  wave schedule, verification-first.
 - **Best practices** — the standards skills: `best-practices-github`
   builds only on the house skill standard; the publication pipeline
   (`best-practices-publishing` → `best-practices-substack`) builds on

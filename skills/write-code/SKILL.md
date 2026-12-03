@@ -166,6 +166,7 @@ standard** — never hand-faked to merely look right:
 
 ## Depends on
 
+- `write-implementation-plan`
 - `best-practices-github`
 - `write-pull-request`
 - `review-pull-request`

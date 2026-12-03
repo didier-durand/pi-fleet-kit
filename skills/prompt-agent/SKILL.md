@@ -157,6 +157,7 @@ Notes: <deviations from the task, open questions, follow-ups>
 
 - `apply-pull-request-review`
 - `review-specifications`
+- `review-implementation-plan`
 - `best-practices-substack`
 - `review-pull-request`
 - `write-code`
