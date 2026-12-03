@@ -133,7 +133,7 @@ Each agent loads **only the skills assigned to it** — defined in
 | Agent | Skills |
 |---|---|
 | `pi-fleet-kit` | `build-skill`, `best-practices-github`, `message-agent` |
-| `pi-developer-1` | `best-practices-github`, `write-specifications`, `write-implementation-plan`, `prompt-agent`, `message-agent` |
+| `pi-developer-1` | `best-practices-github`, `write-specifications`, `write-implementation-plan`, `research-web`, `prompt-agent`, `message-agent` |
 | `pi-developer-2` | `best-practices-github`, `write-specifications`, `write-implementation-plan`, `prompt-agent`, `message-agent` |
 | `pi-coding-1` | `best-practices-github`, `write-code`, `write-pull-request`, `prompt-agent`, `message-agent` |
 | `pi-coding-2` | `best-practices-github`, `write-code`, `write-pull-request`, `message-agent` |

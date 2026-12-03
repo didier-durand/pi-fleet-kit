@@ -157,6 +157,8 @@ services:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-specifications:/repo-skills/write-specifications:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-implementation-plan:/repo-skills/write-implementation-plan:ro
       # Peer messaging (the message-agent skill — the transport for agent-to-agent mail):
+      # Spec-input dependency (write-specifications depends on research-web):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/research-web:/repo-skills/research-web:ro
       # Inter-agent work orders (the prompt-agent skill — the WHAT of delegation):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/prompt-agent:/repo-skills/prompt-agent:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/message-agent:/repo-skills/message-agent:ro
@@ -203,6 +205,7 @@ services:
        "--skill", "/repo-skills/best-practices-github",
        "--skill", "/repo-skills/write-specifications",
        "--skill", "/repo-skills/write-implementation-plan",
+       "--skill", "/repo-skills/research-web",
        "--skill", "/repo-skills/prompt-agent",
        "--skill", "/repo-skills/message-agent"]
     # Uncomment to reach MCP servers or services running on the host:
