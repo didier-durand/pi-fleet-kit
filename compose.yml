@@ -226,6 +226,11 @@ services:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-specifications:/repo-skills/write-specifications:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-implementation-plan:/repo-skills/write-implementation-plan:ro
       # Peer messaging (the message-agent skill — the transport for agent-to-agent mail):
+      # Spec and plan review (review-specifications + review-implementation-plan):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/review-specifications:/repo-skills/review-specifications:ro
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/review-implementation-plan:/repo-skills/review-implementation-plan:ro
+      # Their shared review protocol:
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/review-dialog:/repo-skills/review-dialog:ro
       # Inter-agent work orders (the prompt-agent skill — the WHAT of delegation):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/prompt-agent:/repo-skills/prompt-agent:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/message-agent:/repo-skills/message-agent:ro
@@ -272,6 +277,9 @@ services:
        "--skill", "/repo-skills/best-practices-github",
        "--skill", "/repo-skills/write-specifications",
        "--skill", "/repo-skills/write-implementation-plan",
+       "--skill", "/repo-skills/review-specifications",
+       "--skill", "/repo-skills/review-implementation-plan",
+       "--skill", "/repo-skills/review-dialog",
        "--skill", "/repo-skills/prompt-agent",
        "--skill", "/repo-skills/message-agent"]
     # Uncomment to reach MCP servers or services running on the host:
