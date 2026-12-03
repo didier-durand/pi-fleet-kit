@@ -29,6 +29,18 @@ if [[ -n "${GITHUB_TOKEN:-}" ]]; then
   git config --global credential.helper '!f() { echo "username=x-access-token"; echo "password=${GITHUB_TOKEN}"; }; f'
 fi
 
+# Pre-flight warnings (the most common fleet gotcha): the bare `- GITHUB_TOKEN`
+# compose entry passes the HOST value through silently — when the shell that
+# launched compose did not export it, the container gets an EMPTY token and
+# git commit/push fails later, far from the cause.
+if [ -z "${GITHUB_TOKEN:-}" ]; then
+  echo "[entrypoint] WARNING: GITHUB_TOKEN is empty — git commit/push to GitHub WILL fail." >&2
+  echo "[entrypoint]            export it in the host shell (or .env) and relaunch this agent." >&2
+fi
+if [ -z "${GITHUB_USER_NAME:-}" ] || [ -z "${GITHUB_USER_EMAIL:-}" ]; then
+  echo "[entrypoint] WARNING: git identity incomplete (GITHUB_USER_NAME / GITHUB_USER_EMAIL empty) — commits will carry no author." >&2
+fi
+
 # Optional commit signing: if a dedicated SSH signing key is mounted
 # (compose: $PI_FLEET_KIT_HOME/.ssh/pi-agent-signing -> /home/pi/.ssh/signing_key), configure
 # git to sign every commit with it. The key must be a SIGNING-ONLY key whose
