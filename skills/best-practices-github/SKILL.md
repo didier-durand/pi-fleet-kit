@@ -11,9 +11,14 @@ description: >
 
 # GitHub Best Practices for Agents
 
-Skill version: 1.0.1 (semver — matches tag skill-best-practices-github-1.0.1)
+Skill version: 1.1.0 (semver — matches tag skill-best-practices-github-1.1.0)
 Author: Didier Durand
-Date: 2026-11-24
+Date: 2026-12-03
+
+Revised from v1.0.1 with lessons from a full calculator-corpus build
+session: hardened amend/retag rules, a history-rewrite protocol, a CI
+priority-zero rule, rationale-complete review dialogs, and task-id
+traceability enforcement. See the revision table at the bottom.
 
 
 Work through the sections in order: verify the environment FIRST (sections 1–2),
@@ -87,12 +92,22 @@ Decision table:
 
 - Reference issues in the body (`Refs #123`, or `Fixes #123` to auto-close on
   merge to the default branch).
+- **House conventions override this generic format.** If the repo (or its
+  plan/spec docs) mandates a task-id prefix (`TASK T<n>.<m>: …`) or a
+  different `<type>` vocabulary, follow that — never blend conventions.
 - **Never commit secrets, tokens, `.env`, credentials, or large binaries**
   without asking. Check `git status` before `git add`; prefer explicit paths
   over `git add -A`/`git add .` when the worktree is messy.
 - Run the repo's own checks (lint/tests) BEFORE committing when they're fast;
   note in the commit or PR what was run.
-- Don't amend/rebase pushed, shared history — only your own unpushed commits.
+- **Amending pushed history**: DON'T. `git commit --amend` on a pushed
+  commit diverges the remote (next push rejected with "Updates were
+  rejected… fast-forwards"). **Recovery when it happens anyway**:
+  `git reset --soft origin/<branch>` (keeps the work staged), commit
+  the correction as a NEW commit, push. If the amended commit was the
+  target of a TAG, the tag now points at an ORPHANED commit — re-point
+  the tag to the replacement commit and verify tag↔commit alignment
+  (`git rev-list -1 <tag> | git log --oneline -1`) before pushing.
 
 ## 5. Branches and pull requests
 
@@ -116,8 +131,22 @@ Decision table:
 - Fill the repo's PR template fields if a template exists.
 - **DRAFT PR for incomplete work** (`gh pr create --draft`) so reviewers don't
   waste time; mark ready when complete.
-- After review feedback: push additional commits to the SAME branch (don't
-  open a new PR); squash-fixup commits only before merge if the repo allows.
+- **Review rounds are iterative and rationale-complete — both sides.**
+  The implementing agent pushes fixes to the SAME branch (each push
+  re-runs CI) and every round summary states: (a) what changed since
+  the last round, (b) WHY — including why a suggested alternative was
+  rejected, (c) verification performed, (d) unresolved points. The
+  reviewer states the RISK or SPEC DEVIATION behind each requested
+  change, not only the edit. **A round without rationale on either
+  side is not a complete round** — repeat it. Stalled rounds escalate
+  to the operator; never merge unreviewed and never skip a round to
+  make progress.
+- **Task traceability**: if the repo uses plan-task conventions
+  (branch `task/<id>-<slug>`, commit prefix `TASK <id>:`, PR title
+  `T<n>.<m>: …`), respect them — and enforce them mechanically
+  (commit-msg hook + a PR-title check job in CI) so a non-conforming
+  artifact cannot be created. The git history is then a post-mortem
+  audit trail mapping every commit/PR/check-run back to a plan task.
 
 ```bash
 # canonical PR creation
@@ -151,6 +180,19 @@ EOF
 - **Never** `git push --force` to shared branches; if a push is rejected,
   pull/rebase first. `--force-with-lease` on YOUR feature branch only, and
   only to fix your own mistake.
+- **History rewrite protocol** (message corrections, mass renumbering) —
+  a ONE-WAY DOOR requiring operator sign-off; never on repos other
+  people clone:
+  1. backup FIRST (branch + tag at the pre-rewrite head);
+  2. `FILTER_BRANCH_SQUELCH_WARNING=1 git filter-branch --msg-filter
+     'sed -e s/OLD/NEW/ …'` — apply replacements in DESCENDING version
+     order so produced values are never re-matched;
+  3. every commit AFTER the first changed one gets a NEW hash —
+     re-point EVERY tag on those commits (even tags whose own message
+     was unchanged), verify tag↔commit alignment for each;
+  4. `git push --force-with-lease origin main` + re-push the re-pointed
+     tags;
+  5. disclose the rewrite (a history-table row in the affected doc).
 - Don't disable hooks (`--no-verify`) or skip CI without saying so explicitly
   and why.
 - Delete merged branches: `git push origin --delete <branch>` + local prune
@@ -188,11 +230,25 @@ Rules:
   doesn't exist: `git rev-parse -q --verify refs/tags/<name>`. If it does,
   STOP and report — version reuse means something is wrong; re-tagging is
   only allowed with explicit user instruction.
+- **Retag exception protocol** (operator-instructed corrections only —
+  e.g. a tag pointing at an orphaned commit after an amend, or a
+  version-sequence linearization): conditions — the tag is YOUNG, has
+  ZERO consumers, and the correction is DISCLOSED in the retag commit;
+  mechanics — `git push origin :refs/tags/<name>` (delete remote), fix
+  the local tag, re-create on the corrected commit, push. NEVER retag
+  a tag others already consumed.
+- **Multiple version streams coexist** in one repo (e.g. `specs-*` and
+  `impl-plan-*` tags interleaved in history). Each stream is an
+  independent sequence: renumbering ONE stream's tags is that stream's
+  decision and must not touch the other stream's tags.
 - One tag per version event. If a commit bumps several artifacts, create
   all matching tags in the same push.
 - If the bump was committed but the tag forgotten, tag the commit that
   introduced the version (find it with `git log -1 --format=%H -- <file>`),
   not HEAD.
+- **After ANY commit amend, verify tag↔commit alignment**: an amended
+  commit gets a new hash; a tag that pointed at the old hash is now an
+  orphan pointing at a commit unreachable from the branch.
 
 ## 9. CI awareness
 
@@ -200,11 +256,19 @@ Rules:
   `gh pr checks` (or `gh run list --branch <branch>`). If red, fetch the log
   (`gh run view <id> --log-failed`) and either fix or report the failure —
   don't hand over a red PR claiming it's done.
+- **CI-green is priority-zero**: a red run on ANY branch (main or PR)
+  blocks ALL further work — no new task starts, no other PR merges,
+  nothing continues — until every run is green again. The standing
+  rollback is revert-to-last-green-commit on the default branch; a fix
+  that needs a spec change goes through re-specification first.
 - Read `.github/workflows/*.yml` before adding CI steps: respect the repo's
   existing runner, matrix, and action-pinning conventions
   (actions pinned by SHA is a common requirement — follow the house style).
 - Don't retrigger CI repeatedly hoping for a different result; investigate
   flakiness instead.
+- **Branch protection**: requiring CI check-runs on the default branch
+  (via repo settings) is an ADMIN action — agents cannot self-serve it;
+  report it as an explicit operator step when a plan mandates it.
 
 ## 10. Quick reference — the non-negotiables
 
@@ -215,4 +279,17 @@ Rules:
 5. Version bumps and versioned-doc headers get their annotated tag in the
    same push — and an existing tag is never moved (§8).
 6. CI checked before claiming success (§9).
-7. No force-pushes to shared branches, ever (§7).
+7. No force-pushes to shared branches, ever (§7) — a sanctioned history
+   rewrite (§7 protocol) is the only exception and needs sign-off.
+8. CI-green blocks everything: a red run on any branch is fixed BEFORE
+   any further task, merge, or push (§9).
+
+
+---
+
+## Revision history
+
+| Version | Date | Change |
+|---|---|---|
+| 1.1.0 | 2026-12-03 | Amend-recovery procedure + tag-orphan check (§4); house-conventions override (§4); rationale-complete review rounds + task traceability (§5); history-rewrite protocol (§7); retag exception protocol + multi-stream tags (§8); CI priority-zero + branch-protection-as-admin (§9); non-negotiables updated. |
+| 1.0.1 | 2026-11-24 | (original v1.0.1) |
