@@ -11,7 +11,7 @@ description: >
 
 # Build a Skill
 
-Skill version: 1.2.1 (semver — matches tag skill-build-skill-1.2.1)
+Skill version: 1.3.0 (semver — matches tag skill-build-skill-1.3.0)
 Author: Didier Durand
 Date: 2026-11-24
 
@@ -55,6 +55,22 @@ exact commands > descriptions of commands.
 ├── scripts/          # ONLY if logic is reusable or too fiddly for inline bash
 └── references/       # ONLY if large reference material must stay out of SKILL.md
 ```
+
+Dependency sections — the evidence standard (every edge in `Depends on` must
+pass one of these tests; anything else is a relation, not a dependency, and
+goes nowhere):
+
+- **Explicit pipeline/reference**: the skill's own text invokes or instructs
+  the other skill (e.g. best-practices-publishing runs Research as stage 1).
+- **Material improvement**: the skill would be materially worse without it
+  (prompt-agent needs message-agent — an order that cannot travel is not an order).
+- **No transitive shortcuts**: if the dependency is already covered by a path
+  (substack → publishing → research-web), do NOT also add the direct edge.
+- **No provenance**: \"authored per X\" is what git history and the version
+  tags express — never a dependency section (authorship is not runtime use).
+- **Both directions are one fact**: `Depends on` is the source of truth;
+  `Used by` is its exact inverse (checked, never hand-maintained separately),
+  and skills/skill-graph.md re-renders from the same edges.
 
 Frontmatter — the two fields that matter most:
 
@@ -144,6 +160,7 @@ A complete skill SKILL.md contains, in this order:
 4. **The procedure** — numbered steps, each with its exact commands and its expected outcome; failure actions inline (what to do when step N fails)
 5. **Conventions/rules** — the short list of non-negotiables (the agent must not have to guess)
 6. **Quick reference** — the non-negotiables compressed to one glanceable list at the END (mirrors and reinforces §3)
+7. **Depends on / Used by** — the two dependency sections at the bottom (§2.1): every skill declares what it builds on, and the fleet derives what depends on it. Enforced: utils/check-skill-graph.sh runs on every commit that touches skills/
 
 Omit a section only by conscious decision — "N/A because ..." — not by oversight.
 
