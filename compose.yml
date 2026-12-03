@@ -186,8 +186,9 @@ services:
       # tool I/O land on the spans as pi.content.text — R2 redaction applies
       - PI_OBS_CAPTURE_PROMPTS=1
       - PI_OBS_CAPTURE_TOOL_IO=1
-      # Mailbox bridge: this agent's exchange dir (its basename = its mail id)
-      - PI_TRIGGER_DIR=/exchange/pi-developer
+      # Mailbox bridge: ACTIVE on this agent (PI_MAILBOX=1 - the entrypoint
+      # derives the mail dir /exchange/<agent id> from the service identity).
+      - PI_MAILBOX=1
     # Default model (adjust the model ID to taste), and --continue to resume
     # the most recent session automatically (fresh start: /new inside pi):
     # Telemetry coupling (see x-otlp-depends): any agent run brings the
@@ -251,8 +252,9 @@ services:
       # tool I/O land on the spans as pi.content.text — R2 redaction applies
       - PI_OBS_CAPTURE_PROMPTS=1
       - PI_OBS_CAPTURE_TOOL_IO=1
-      # Mailbox bridge: this agent's exchange dir (its basename = its mail id)
-      - PI_TRIGGER_DIR=/exchange/pi-coding-1
+      # Mailbox bridge: ACTIVE on this agent (PI_MAILBOX=1 - the entrypoint
+      # derives the mail dir /exchange/<agent id> from the service identity).
+      - PI_MAILBOX=1
     # Default model (adjust the model ID to taste), and --continue to resume
     # the most recent session automatically (fresh start: /new inside pi):
     # Telemetry coupling (see x-otlp-depends): any agent run brings the
@@ -380,8 +382,9 @@ services:
       # tool I/O land on the spans as pi.content.text — R2 redaction applies
       - PI_OBS_CAPTURE_PROMPTS=1
       - PI_OBS_CAPTURE_TOOL_IO=1
-      # Mailbox bridge: this agent's exchange dir (its basename = its mail id)
-      - PI_TRIGGER_DIR=/exchange/pi-review-1
+      # Mailbox bridge: ACTIVE on this agent (PI_MAILBOX=1 - the entrypoint
+      # derives the mail dir /exchange/<agent id> from the service identity).
+      - PI_MAILBOX=1
     # Default model (adjust the model ID to taste), and --continue to resume
     # the most recent session automatically (fresh start: /new inside pi):
     # Telemetry coupling (see x-otlp-depends): any agent run brings the

@@ -48,5 +48,8 @@ jobs:
         with:
           node-version: 24
 
+      - name: Compose identity consistency (name defined once, derived everywhere)
+        run: utils/check-compose-consistency.sh
+
       - name: Validate the message-agent skill
         run: utils/check-message-agent-skill.sh

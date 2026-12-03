@@ -16,6 +16,19 @@
 #                              read by pi itself)
 set -euo pipefail
 
+# Agent identity: ONE source of truth - the compose service name, riding
+# into the container on PI_OBS_RESOURCE_SERVICE=pi-agent-<name>. The mail
+# dir is DERIVED from it when the bridge is activated (PI_MAILBOX=1): the
+# agent name appears once in its service block, never in the trigger wiring.
+case "${PI_OBS_RESOURCE_SERVICE:-}" in
+  pi-agent-?*) PI_AGENT_ID="${PI_OBS_RESOURCE_SERVICE#pi-agent-}" ;;
+  *) PI_AGENT_ID="${PI_AGENT_ID:-}" ;;
+esac
+export PI_AGENT_ID
+if [ "${PI_MAILBOX:-0}" = "1" ] && [ -n "$PI_AGENT_ID" ]; then
+  export PI_TRIGGER_DIR="/exchange/$PI_AGENT_ID"
+fi
+
 # Git commit identity (empty vars are fine; git just won't have a name/email
 # set, which only matters when the agent commits):
 git config --global user.name  "${GITHUB_USER_NAME:-}"

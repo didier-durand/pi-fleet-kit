@@ -62,7 +62,7 @@ table="$(awk -v root="$ROOT" '
       line = substr(line, RSTART + RLENGTH)
     }
   }
-  svc != "" && /- PI_TRIGGER_DIR=/ { trig = "set" }
+  svc != "" && /- PI_MAILBOX=1/ { trig = "set" }
   svc != "" && /- PI_PACKAGES=/ {
     line = $0; sub(/^.*PI_PACKAGES=/, "", line); gsub(/"/, "", line)
     pkgs = (pkgs == "" ? line : pkgs ", " line)

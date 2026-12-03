@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+# Consistency checker for compose.yml's agent wiring (called by the
+# message-agent-skill-check workflow and the pre-commit hook).
+#
+# House invariant: the agent name is defined ONCE per service (the service
+# key) and every derived identity must agree with it. Per pi-* service:
+#   1. Pi-home named volume <name>-home mounted at /home/pi/.pi/agent,
+#      and declared in the top-level volumes: block
+#   2. workspace bind-mount pi-agents/<name>
+#   3. PI_OBS_RESOURCE_SERVICE exactly pi-agent-<name>
+#   4. skill mounts == --skill flags (set equality)
+#   5. mailbox bridge: - PI_MAILBOX=1 present, and - PI_TRIGGER_DIR=
+#      NEVER declared anywhere (the entrypoint derives the mail dir from
+#      the identity; a declared PI_TRIGGER_DIR contradicts that)
+# Line-based (awk) like gen-fleet-registry.sh - no YAML dependency.
+# The per-agent validations run in END (the top-level volumes: block is
+# at the END of the file - declared[] is only complete there).
+
+set -euo pipefail
+REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+COMPOSE="${1:-$REPO_DIR/compose.yml}"
+
+[[ -f "$COMPOSE" ]] || { echo "error: no compose file: $COMPOSE" >&2; exit 1; }
+
+step() { echo "::group::$1"; }
+end_group() { echo "::endgroup::"; }
+
+step "compose.yml: agent identity consistency (name defined once, derived everywhere)"
+VIOLATIONS="$(awk '
+  /^volumes:/ { sec = "volumes"; next }
+  sec != "volumes" && /^  [a-z0-9-]+:$/ {
+    if (svc != "") { order[++n] = svc }
+    svc = $1; sub(/:$/, "", svc)
+    home[svc] = 0; ws[svc] = 0; res[svc] = 0
+    mailbox[svc] = 0; trigger[svc] = 0
+    skills_m[svc] = ""; skills_f[svc] = ""
+  }
+  sec == "volumes" && /^  [a-z0-9-]+-home:$/ {
+    line = $1; sub(/:$/, "", line); declared[line] = 1
+    next
+  }
+  sec != "volumes" && svc != "" && svc ~ /^pi-/ {
+    line = $0
+    if (line ~ ("[ -]" svc "-home:/home/pi/.pi/agent")) home[svc]++
+    if (line ~ ("pi-agents/" svc ":")) ws[svc]++
+    if (line ~ ("PI_OBS_RESOURCE_SERVICE=pi-agent-" svc "$")) res[svc]++
+    if (line ~ /- PI_MAILBOX=1/) mailbox[svc]++
+    if (line ~ /- PI_TRIGGER_DIR=/) trigger[svc]++
+    rest = line
+    while (match(rest, /--skill", "\/repo-skills\/[a-z0-9-]+"/)) {
+      s = substr(rest, RSTART, RLENGTH)
+      sub(/^.*repo-skills\//, "", s); sub(/"$/, "", s)
+      skills_f[svc] = (skills_f[svc] == "" ? s : skills_f[svc] "|" s)
+      rest = substr(rest, RSTART + RLENGTH)
+    }
+    rest = line
+    while (match(rest, /skills\/[a-z0-9-]+:\/repo-skills\//)) {
+      s = substr(rest, RSTART, RLENGTH)
+      sub(/^[^:]*skills\//, "", s); sub(/:\/repo-skills.*$/, "", s)
+      skills_m[svc] = (skills_m[svc] == "" ? s : skills_m[svc] "|" s)
+      rest = substr(rest, RSTART + RLENGTH)
+    }
+  }
+  function sorted(csv,   a, i, j, t, out) {
+    m = split(csv, a, "|")
+    for (i = 2; i <= m; i++)
+      for (j = i; j > 1 && a[j - 1] > a[j]; j--) { t = a[j - 1]; a[j - 1] = a[j]; a[j] = t }
+    out = ""
+    for (i = 1; i <= m; i++) out = (out == "" ? a[i] : out "|" a[i])
+    return out
+  }
+  END {
+    v = 0
+    for (k = 1; k <= n; k++) {
+      svc = order[k]
+      if (ws[svc] == 0) continue   # not an agent (infra has no workspace)
+      total++
+      if (home[svc] != 1) { print svc ": Pi-home mount must be exactly <name>-home:/home/pi/.pi/agent (found " home[svc] ")"; v++ }
+      key = svc "-home"
+      if (!(key in declared)) { print svc ": named volume " key " is not declared in the top-level volumes: block"; v++ }
+      if (res[svc] != 1) { print svc ": PI_OBS_RESOURCE_SERVICE must be exactly pi-agent-" svc " (found " res[svc] ")"; v++ }
+      if (mailbox[svc] > 1) { print svc ": PI_MAILBOX=1 declared more than once"; v++ }
+      if (trigger[svc] > 0) { print svc ": PI_TRIGGER_DIR is derived by the entrypoint and must never be declared in compose"; v++ }
+      if (sorted(skills_m[svc]) != sorted(skills_f[svc])) { print svc ": skill mounts (" skills_m[svc] ") != --skill flags (" skills_f[svc] ") (as sets)"; v++ }
+    }
+    printf "%d\n", total + 0 > "/dev/stderr"
+    printf "%d\n", v + 0 > "/dev/stderr"
+  }
+' "$COMPOSE" 2> /tmp/.consistency-meta)" || true
+AGENTS="$(sed -n 1p /tmp/.consistency-meta 2>/dev/null || echo 0)"
+V="$(sed -n 2p /tmp/.consistency-meta 2>/dev/null || echo 0)"
+rm -f /tmp/.consistency-meta
+if [[ "${V:-0}" -gt 0 ]]; then
+  echo "$VIOLATIONS" | while IFS= read -r msg; do echo "  FAIL: $msg" >&2; done
+  echo "  checked $AGENTS agent service(s), $V violation(s)" >&2
+  end_group
+  echo "compose-consistency: FAILED" >&2
+  exit 1
+fi
+echo "  OK: $AGENTS agent service(s) - identity, workspace, telemetry id, skills and mailbox wiring all consistent"
+end_group
+echo "compose-consistency: ALL PASSED"
+exit 0

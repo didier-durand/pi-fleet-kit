@@ -16,6 +16,15 @@ set -euo pipefail
 
 fail=0
 
+# --- Layer 0: compose.yml agent-identity consistency ------------------------
+if ! git diff --cached --quiet -- compose.yml; then
+  if ! bash "$(git rev-parse --show-toplevel)/utils/check-compose-consistency.sh" "$(git rev-parse --show-toplevel)/compose.yml"; then
+    echo "ERROR: compose.yml fails the agent-identity consistency check - refusing to commit." >&2
+    echo "Fix: the agent name must match across volume / workspace / telemetry id / skills / mail wiring." >&2
+    fail=1
+  fi
+fi
+
 # --- Layer 1: .env must contain references, not literals -------------------
 if ! git diff --cached --quiet -- .env; then
   violations=$(git show :.env 2>/dev/null | grep -nE \
