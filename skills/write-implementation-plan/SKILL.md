@@ -12,7 +12,7 @@ description: >
 
 # Implementation Plans
 
-Skill version: 1.0.0 (semver — matches tag skill-write-implementation-plan-1.0.0)
+Skill version: 1.0.1 (semver — matches tag skill-write-implementation-plan-1.0.1)
 Author: Didier Durand
 Date: 2026-11-24
 
@@ -122,6 +122,15 @@ is either scope creep or a missing spec entry.
 - **Cheap to change**: plans are revised as reality lands — a superseded
   plan is updated or replaced and re-shared, never silently abandoned.
   The spec stays authoritative; the plan serves it.
+
+## Cross-model review
+
+When requesting the plan review, prefer a reviewer running a DIFFERENT
+LLM than the one that wrote the plan — same-family models share blind
+spots, and the most independent review comes from a different model
+family. In this fleet the reviewer's model is visible in the fleet
+registry and compose (the cascade pairs GLM authoring with DeepSeek
+review).
 
 ## Versioning: tag every committed revision
 

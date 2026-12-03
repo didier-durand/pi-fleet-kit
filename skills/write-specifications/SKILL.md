@@ -11,7 +11,7 @@ description: >
 
 # Specifications
 
-Skill version: 1.0.0 (semver — matches tag skill-write-specifications-1.0.0)
+Skill version: 1.0.1 (semver — matches tag skill-write-specifications-1.0.1)
 Author: Didier Durand
 Date: 2026-11-24
 
@@ -110,6 +110,12 @@ to the requester:
   reality changes the requirements, change the spec first — plans, code,
   and tests follow it, never the reverse. Mark each approved requirement
   as such (owner + date) and keep a short change log at the bottom.
+- **Cross-model review**: when requesting the spec review, prefer a
+  reviewer running a DIFFERENT LLM than the one that wrote the spec —
+  same-family models share blind spots, and the most independent review
+  comes from a different model family. In this fleet the reviewer's model
+  is visible in the fleet registry and compose (the cascade pairs GLM
+  authoring with DeepSeek review).
 - **Review before build**: a spec is done when the requester confirms the
   acceptance criteria are what "done" means — not when the document is
   written. Circulating for that confirmation is part of writing it.
