@@ -6,6 +6,8 @@ Code coverage of the Pi extensions (L = Lines, B = Branches):
 [![prompt-trigger coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fdidier-durand%2Fpi-fleet-kit%2Fbadges%2Fprompt-trigger.json&cacheSeconds=300&v=2)](https://github.com/didier-durand/pi-fleet-kit/actions/workflows/prompt-trigger-unit-tests.yml)
 [![git-status coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fdidier-durand%2Fpi-fleet-kit%2Fbadges%2Fgit-status.json&cacheSeconds=300&v=2)](https://github.com/didier-durand/pi-fleet-kit/actions/workflows/git-status-unit-tests.yml)
 
+> 📰 **Want the story?** — [I run a fleet of AI coding agents](https://didierdurand.substack.com/p/i-run-a-fleet-of-ai-coding-agents) on Substack: how the fleet is built, why it exists, and what it takes to keep multi-agent work honest.
+>
 > 🏠 **LIVED-IN, NOT A DEMO** — this repository is the fleet I run continuously every day on my own machine or servers — on-prem or in the cloud. It is not a reference example maintained for readers: it is my actual working setup, kept in working order because it is in daily use. As my requirements grow, the repo is updated to always match them — new capabilities land here because the fleet needs them, not to chase trends.
 >
 > 🤖 **Note:** every artifact of this repo — code, docs included — is 100% automatically produced by a pair of (Pi Agent, GLM 5.3 Flash) running in the `pi-fleet-kit` container of the fleet itself. The repository is its own dogfood: the agents you get by running this solution wrote the solution.
