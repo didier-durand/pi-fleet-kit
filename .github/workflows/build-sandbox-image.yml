@@ -120,7 +120,15 @@ jobs:
           ')
           echo "$TOOLS"
           [ "$(echo "$TOOLS" | wc -l)" = "4" ] || { echo "toolchain check failed: expected 4 tools" >&2; exit 1; }
+          # collect the component versions FROM the image itself (its own
+          # binaries report them) — they become content tags at promotion
+          PI_VERSION="$(printf '%s' "$PI_OUT" | grep -oE '[0-9]+\\.[0-9]+\\.[0-9]+([-][0-9A-Za-z-]+)?' | head -1)"
+          NODE_VERSION="$(printf '%s\n' "$TOOLS" | sed -n 's/^node v//p')"
+          test -n "$PI_VERSION" && test -n "$NODE_VERSION" || { echo "version collection failed" >&2; exit 1; }
+          echo "| ✅ | Component versions (from the image) | linux/amd64 | pi-agent $PI_VERSION · node $NODE_VERSION |" >> /tmp/job-summary.md
           echo "| ✅ | Entrypoint smoke run (\`pi --version\`) | linux/amd64 | $PI_OUT |" >> /tmp/job-summary.md
+          echo "PI_VERSION=$PI_VERSION" >> "$GITHUB_ENV"
+          echo "NODE_VERSION=$NODE_VERSION" >> "$GITHUB_ENV"
           echo "$TOOLS" | while IFS= read -r line; do
             TOOL=$(echo "$line" | awk '{print $1}')
             echo "| ✅ | Tool: $TOOL | linux/amd64 | $line |" >> /tmp/job-summary.md
@@ -140,6 +148,11 @@ jobs:
           ')
           echo "$TOOLS"
           [ "$(echo "$TOOLS" | wc -l)" = "4" ] || { echo "toolchain check failed: expected 4 tools" >&2; exit 1; }
+          # integrity: both platforms are one manifest — the versions must agree
+          ARM_PI="$(printf '%s' "$PI_OUT" | grep -oE '[0-9]+\\.[0-9]+\\.[0-9]+([-][0-9A-Za-z-]+)?' | head -1)"
+          ARM_NODE="$(printf '%s\n' "$TOOLS" | sed -n 's/^node v//p')"
+          [ "$ARM_PI" = "$PI_VERSION" ] && [ "$ARM_NODE" = "$NODE_VERSION" ] || { echo "version mismatch across platforms: pi $ARM_PI vs $PI_VERSION · node $ARM_NODE vs $NODE_VERSION" >&2; exit 1; }
+          echo "| ✅ | Component versions match across platforms | linux/arm64 (QEMU) | pi-agent $ARM_PI · node $ARM_NODE |" >> /tmp/job-summary.md
           echo "| ✅ | Entrypoint smoke run (\`pi --version\`) | linux/arm64 (QEMU) | $PI_OUT |" >> /tmp/job-summary.md
           echo "$TOOLS" | while IFS= read -r line; do
             TOOL=$(echo "$line" | awk '{print $1}')
@@ -163,6 +176,9 @@ jobs:
           if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
             TAGS=(latest "${GITHUB_REF_NAME#v}")
           fi
+          # content tags: the main components' versions, collected from the
+          # image itself during the smoke run — queryable provenance
+          TAGS+=(pi-agent-"${PI_VERSION}" node-"${NODE_VERSION}")
           for tag in "${TAGS[@]}"; do
             docker buildx imagetools create -t "$REPO:$tag" "$SOURCE"
             echo "| ✅ | Promoted to \`:$tag\` | both platforms | verified digest ${{ steps.build.outputs.digest }} |" >> /tmp/job-summary.md
