@@ -96,6 +96,17 @@ Fallbacks, in order of preference:
   hands you the file): deliver the same structured output directly to
   the requester — never post anywhere.
 
+### The wrapper composes with the content
+
+When the artifact revision rides a PR, **two checklists apply to the same
+review**: the artifact checklist (spec sections, plan waves, PR-body
+standard — whichever the artifact review skill defines) AND the PR
+wrapper itself: the body sections (Summary / Evidence / Merge Danger) and
+claim-vs-diff honesty are the domain of `review-pull-request`. Post
+wrapper findings in the same review — one dialog, both checklists. A
+reviewed outside a PR (mailbox, direct) has no wrapper: the artifact
+checklist alone applies.
+
 ## The iterative dialog — one PR, all rounds
 
 - **Round 1**: full review per the artifact checklist, verdict
