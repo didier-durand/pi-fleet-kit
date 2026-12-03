@@ -12,7 +12,7 @@ One Tab Config per agent defined in `../compose.yml`:
 | File | Tab name | Color | Launches |
 |---|---|---|---|
 | `tab_configs/pi_fleet_kit.toml` | pi-fleet-kit | yellow | `agent_run.sh pi-fleet-kit` |
-| `tab_configs/pi_developer.toml` | pi-developer | white | `agent_run.sh pi-developer` |
+| `tab_configs/pi_developer.toml` | pi-developer-1 | white | `agent_run.sh pi-developer-1` |
 | `tab_configs/pi_coding_1.toml` | pi-coding-1 | blue | `agent_run.sh pi-coding-1` |
 | `tab_configs/pi_coding_2.toml` | pi-coding-2 | blue | `agent_run.sh pi-coding-2` |
 | `tab_configs/pi_review_1.toml` | pi-review-1 | cyan | `agent_run.sh pi-review-1` |
@@ -101,7 +101,7 @@ are skipped rather than duplicated.
 provides no way to reposition them (there is no position parameter in the
 URI scheme). Tabs opened one at a time therefore accumulate in "reopened
 last = far right" order. To restore the canonical order (pi-fleet-kit,
-pi-developer, pi-coding-1, pi-coding-2, pi-review-1, pi-review-2, pi-research, pi-personal), run `agents_start.sh -R`: it stops all
+pi-developer-1, pi-coding-1, pi-coding-2, pi-review-1, pi-review-2, pi-research, pi-personal), run `agents_start.sh -R`: it stops all
 agent containers (sessions are kept on disk and resumed via `--continue`),
 then reopens every tab in compose order (pi-fleet-kit, pi-coding-1,
 pi-review-1, pi-research, pi-personal) — close the leftover old tabs

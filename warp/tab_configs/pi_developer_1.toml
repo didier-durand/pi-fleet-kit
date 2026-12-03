@@ -1,12 +1,12 @@
-# Tab Config: pi-developer agent (Docker sandbox)
+# Tab Config: pi-developer-1 agent (Docker sandbox)
 # Install: copy to $HOME/.warp/tab_configs/  (macOS stable)
 # The compose service command includes --continue, so each launch resumes
 # this agent's most recent session (fresh start: /new inside pi).
 # agent_run.sh enforces one instance per agent: if the agent is already
 # running (its tab already open), the new tab just prints a notice.
 
-name = "pi-developer"
-title = "pi-developer"
+name = "pi-developer-1"
+title = "pi-developer-1"
 color = "white"
 
 [[panes]]
@@ -14,5 +14,5 @@ id = "main"
 type = "terminal"
 # no 'directory': Warp's directory field expands only ~ and {{param}} — not
 # env vars — and agent_run.sh self-locates the repo from its own path.
-commands = ["${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/warp/agent_run.sh pi-developer"]
+commands = ["${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/warp/agent_run.sh pi-developer-1"]
 	is_focused = true

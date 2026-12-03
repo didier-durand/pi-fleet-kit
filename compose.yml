@@ -6,7 +6,7 @@
 #   pi-agents/<agent>/     agent workspace clones (bind-mounted as /workspace)
 #   pi-exchange/<agent>/   mailbox exchange dirs (mounted WHOLE at /exchange:
 #                          the prompt-trigger bridge is ACTIVE on the cascade
-#                          trio (pi-developer, pi-coding-1, pi-review-1) and
+#                          trio (pi-developer-1, pi-coding-1, pi-review-1) and
 #                          DORMANT on the other agents (R7); dirs must
 #                          pre-exist and be host-owned — docker
 #                          would otherwise create missing bind-mount sources
@@ -139,19 +139,19 @@ services:
   # pi-coding-1: general-purpose coding agent. Same image and credential
   # passthrough as the other agents, but fully independent state (own Pi home
   # volume, own workspace) so sessions, auth and files never mix.
-  # pi-developer: full-stack developer agent — codes against the house
+  # pi-developer-1: full-stack developer agent (the GLM twin) — codes against the house
   # standard (write-code), ships PRs in house-standard bodies
   # (write-pull-request), with fully independent state (own Pi home volume,
   # own workspace, own exchange dir) so sessions, auth and files never mix.
-  pi-developer:
+  pi-developer-1:
     # profile: what this agent is best at — shown in the generated fleet registry
     x-profile: "Pool conductor: interacts on the TUI with the pi-coding and pi-review pools — specs and plans up front, dispatch and follow-up over the mailbox"
     image: ${PI_SANDBOX_IMAGE}
     volumes:
       # Private Pi home (config, auth, sessions, extensions):
-      - pi-developer-home:/home/pi/.pi/agent
+      - pi-developer-1-home:/home/pi/.pi/agent
       # The agent's working folder:
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents/pi-developer:/workspace
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents/pi-developer-1:/workspace
       # Skills for THIS agent only:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-github:/repo-skills/best-practices-github:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-specifications:/repo-skills/write-specifications:ro
@@ -181,7 +181,7 @@ services:
       # Pi Packages auto-installed into the agent home on first launch:
       - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
-      - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-developer
+      - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-developer-1
       # content capture (owner's decision): prompts, answers and
       # tool I/O land on the spans as pi.content.text — R2 redaction applies
       - PI_OBS_CAPTURE_PROMPTS=1
@@ -197,6 +197,72 @@ services:
 
     command:
       ["--model", "${PI_FLEET_MODEL_1}", "--continue",
+       "--extension", "/repo-extensions/pi-obs/index.ts",
+       "--extension", "/repo-extensions/git-status/git-status.ts",
+       "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
+       "--skill", "/repo-skills/best-practices-github",
+       "--skill", "/repo-skills/write-specifications",
+       "--skill", "/repo-skills/write-implementation-plan",
+       "--skill", "/repo-skills/prompt-agent",
+       "--skill", "/repo-skills/message-agent"]
+    # Uncomment to reach MCP servers or services running on the host:
+    # extra_hosts:
+    #   - "host.docker.internal:host-gateway"
+
+  pi-developer-2:
+    # profile: what this agent is best at — shown in the generated fleet registry
+    x-profile: "Pool conductor: interacts on the TUI with the pi-coding and pi-review pools — specs and plans up front, dispatch and follow-up over the mailbox"
+    image: ${PI_SANDBOX_IMAGE}
+    volumes:
+      # Private Pi home (config, auth, sessions, extensions):
+      - pi-developer-2-home:/home/pi/.pi/agent
+      # The agent's working folder:
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents/pi-developer-2:/workspace
+      # Skills for THIS agent only:
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-github:/repo-skills/best-practices-github:ro
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-specifications:/repo-skills/write-specifications:ro
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-implementation-plan:/repo-skills/write-implementation-plan:ro
+      # Peer messaging (the message-agent skill — the transport for agent-to-agent mail):
+      # Inter-agent work orders (the prompt-agent skill — the WHAT of delegation):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/prompt-agent:/repo-skills/prompt-agent:ro
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/message-agent:/repo-skills/message-agent:ro
+      # Read-only repo mount: extensions stay one git pull away from all
+      # agents (git-status is loaded via --extension below):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/extensions:/repo-extensions:ro
+      # Mailbox exchange tree: WHOLE tree (send.sh reaches sibling inboxes
+      # via PI_TRIGGER_DIR/../<to>/inbox — the atomic claim needs one fs):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-exchange:/exchange
+      # Fleet registry + shared fleet-level files (read-only):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/fleet:/fleet:ro
+      # Dedicated SSH signing key (host: $PI_FLEET_KIT_HOME/.ssh/pi-agent-signing). Signing-only
+      # key registered on GitHub as "Signing key" -> Verified badges.
+      - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing:/home/pi/.ssh/signing_key:ro
+    environment:
+      - OPENROUTER_API_KEY
+      # GitHub auth (host passthrough — no need to define these in .env if
+      # they are exported in the shell running docker compose):
+      - GITHUB_TOKEN
+      - GITHUB_USER_NAME
+      - GITHUB_USER_EMAIL
+      # Pi Packages auto-installed into the agent home on first launch:
+      - PI_PACKAGES=npm:pi-web-access
+      - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
+      - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-developer-2
+      # content capture (owner's decision): prompts, answers and
+      # tool I/O land on the spans as pi.content.text — R2 redaction applies
+      - PI_OBS_CAPTURE_PROMPTS=1
+      - PI_OBS_CAPTURE_TOOL_IO=1
+      # Mailbox bridge: ACTIVE on this agent (PI_MAILBOX=1 - the entrypoint
+      # derives the mail dir /exchange/<agent id> from the service identity).
+      - PI_MAILBOX=1
+    # Default model (adjust the model ID to taste), and --continue to resume
+    # the most recent session automatically (fresh start: /new inside pi):
+    # Telemetry coupling (see x-otlp-depends): any agent run brings the
+    # collector, Jaeger and the archive watchdog up first.
+    depends_on: *otlp-depends
+
+    command:
+      ["--model", "${PI_FLEET_MODEL_2}", "--continue",
        "--extension", "/repo-extensions/pi-obs/index.ts",
        "--extension", "/repo-extensions/git-status/git-status.ts",
        "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
@@ -722,7 +788,8 @@ volumes:
   # + watchdog state/alerts (one volume — docker cp reads it in CI)
   otel-capture:
   pi-fleet-kit-home:
-  pi-developer-home:
+  pi-developer-1-home:
+  pi-developer-2-home:
   pi-coding-1-home:
   pi-coding-2-home:
   pi-review-1-home:

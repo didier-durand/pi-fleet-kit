@@ -86,7 +86,7 @@ if [[ -n "$SWIFTC" ]]; then
 import Cocoa
 
 final class FleetDelegate: NSObject, NSApplicationDelegate {
-    let agents = ["pi-fleet-kit", "pi-developer", "pi-coding-1", "pi-coding-2", "pi-review-1", "pi-review-2", "pi-research", "pi-personal"]
+    let agents = ["pi-fleet-kit", "pi-developer-1", "pi-developer-2", "pi-coding-1", "pi-coding-2", "pi-review-1", "pi-review-2", "pi-research", "pi-personal"]
     let grace: TimeInterval = 60
     var lastSeenUp = Date()
 

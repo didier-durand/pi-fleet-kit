@@ -81,14 +81,14 @@ the ledger goes straight to `processed/` (at-most-once).
 ## Cascades: the dialog composes
 
 The two-way dialog above is the atom — chains of agents are built from it,
-never around it. The canonical cascade: `pi-developer` delegates a coding
+never around it. The canonical cascade: `pi-developer-1` delegates a coding
 task to `pi-coding-1`, which runs its own review loop with `pi-review-1`
 and only then closes the loop with the origin.
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant DEV as pi-developer
+    participant DEV as pi-developer-1
     participant COD as pi-coding-1
     participant REV as pi-review-1
     participant EX as exchange tree
@@ -129,7 +129,7 @@ delivered, free of reply-of-reply side effects. The recipe travels inside
 every delivered prompt's header line, so the worker never needs memory or
 lookup.
 
-Why `pi-review-1` does not reply directly to `pi-developer`: it would break
+Why `pi-review-1` does not reply directly to `pi-developer-1`: it would break
 the pairwise correlation chain (a reply to a request the developer never
 made), inject mid-flight prompts into the originator's session, and take
 away the worker's knowledge that the task is accepted — the cleanup step

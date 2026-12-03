@@ -1,6 +1,6 @@
 # Run your own fleet
 
-`pi-fleet-kit` ships with an executable proof that the fleet comes up **exactly as configured** on a bare machine: the [`prompt-trigger-fleet-test`](../.github/workflows/prompt-trigger-fleet-test.yml) CI workflow clones nothing but this repo on a clean GitHub runner, sets three environment variables, and brings the whole fleet up — 8 agents + the observability backend — with the **stored `compose.yml` unmodified**. Every agent gets a real prompt, a real LLM round-trip, and its telemetry is captured and asserted.
+`pi-fleet-kit` ships with an executable proof that the fleet comes up **exactly as configured** on a bare machine: the [`prompt-trigger-fleet-test`](../.github/workflows/prompt-trigger-fleet-test.yml) CI workflow clones nothing but this repo on a clean GitHub runner, sets three environment variables, and brings the whole fleet up — 9 agents + the observability backend — with the **stored `compose.yml` unmodified**. Every agent gets a real prompt, a real LLM round-trip, and its telemetry is captured and asserted.
 
 This doc walks the same path for your own machine: what the workflow does, why each step exists, and what you change to make the fleet yours. When you are done you will have the same guarantee CI has: agents that answer, a backend that captures, and a way to verify both.
 
@@ -84,7 +84,7 @@ Enable/disable per-agent telemetry with `PI_OBS_ENABLED`; the pi-obs footer's er
 
 ### 3.4 The mailbox bridge (active on the cascade trio)
 
-The bridge is wired **per agent**: the exchange-tree mount (`pi-exchange:/exchange`), the `prompt-trigger` extension, the `message-agent` + `prompt-agent` skills and `PI_TRIGGER_DIR=/exchange/<agent>` (its basename = its mail id). Currently active on the cascade trio — `pi-developer`, `pi-coding-1`, `pi-review-1` — and **dormant** on the other five (R7: the extension is loaded but never polls, sends or receives; the pre-flight in the message-agent skill reports it). To re-dormant an agent, remove its `PI_TRIGGER_DIR` line (no tick, no widget); to activate one, add the line back.
+The bridge is wired **per agent**: the exchange-tree mount (`pi-exchange:/exchange`), the `prompt-trigger` extension, the `message-agent` + `prompt-agent` skills and `PI_TRIGGER_DIR=/exchange/<agent>` (its basename = its mail id). Currently active on the cascade trio — `pi-developer-1`, `pi-coding-1`, `pi-review-1` — and **dormant** on the other five (R7: the extension is loaded but never polls, sends or receives; the pre-flight in the message-agent skill reports it). To re-dormant an agent, remove its `PI_TRIGGER_DIR` line (no tick, no widget); to activate one, add the line back.
 
 ## 4. First bring-up
 

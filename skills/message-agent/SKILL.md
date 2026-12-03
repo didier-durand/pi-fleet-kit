@@ -3,7 +3,7 @@ name: message-agent
 description: >
   Send messages, delegated tasks or files to another fleet agent over the
   prompt-trigger mailbox. Use when the agent (or user) says "send a message
-  to pi-coding-2", "ask another agent", "delegate this to pi-developer",
+  to pi-coding-2", "ask another agent", "delegate this to pi-developer-1",
   "have pi-review-1 look at this", "send these files to a peer", or when a
   peer-to-peer request over /exchange is needed. Covers the send path only:
   replies are delivered automatically by the receiving agent's extension.
@@ -44,11 +44,11 @@ verifies the chosen id exists and is reachable on the wire.
 
 | Check | Status | Action |
 |---|---|---|
-| `PI_TRIGGER_DIR` set and contains `.sender` | missing | The mailbox bridge is NOT active on this agent — tell the user "mailbox not wired for this agent (dormant: `compose.yml` sets `PI_TRIGGER_DIR` only on the cascade trio - pi-developer, pi-coding-1, pi-review-1)"; stop |
+| `PI_TRIGGER_DIR` set and contains `.sender` | missing | The mailbox bridge is NOT active on this agent — tell the user "mailbox not wired for this agent (dormant: `compose.yml` sets `PI_TRIGGER_DIR` only on the cascade trio - pi-developer-1, pi-coding-1, pi-review-1)"; stop |
 | `bash /repo-extensions/prompt-trigger/send.sh` exists | missing | Extension not mounted — same conclusion as above; stop |
 | Recipient exchange dir exists: `"$PI_TRIGGER_DIR/../<to>"` | missing | Unknown or unwired recipient — list peers with `ls "$PI_TRIGGER_DIR/.."` and confirm the exact id with the user; stop |
 
-The full fleet roster: `pi-fleet-kit` `pi-developer` `pi-coding-1` `pi-coding-2`
+The full fleet roster: `pi-fleet-kit` `pi-developer-1` `pi-coding-1` `pi-coding-2`
 `pi-review-1` `pi-review-2` `pi-research` `pi-personal` (the recipient id is the
 exchange dir name, nothing else).
 
@@ -116,7 +116,7 @@ When the answer cannot fit in one turn (e.g. a review loop with a peer):
   original order (the delivered prompt's header line carries both):
 
   ```bash
-  bash /repo-extensions/prompt-trigger/send.sh pi-developer /tmp/final.txt \
+  bash /repo-extensions/prompt-trigger/send.sh pi-developer-1 /tmp/final.txt \
     --type=reply --correlation-id=<id from the mailbox header line>
   ```
 

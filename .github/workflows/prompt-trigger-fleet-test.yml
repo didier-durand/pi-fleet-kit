@@ -1,6 +1,6 @@
 name: prompt-trigger-fleet-test
 
-# Fleet bring-up test on a GitHub runner: the full compose fleet (8 agents
+# Fleet bring-up test on a GitHub runner: the full compose fleet (9 agents
 # + the observability backend) comes up exactly as configured, and every
 # agent is validated end-to-end — full compose command (model, extensions,
 # skills), a real prompt, an OpenRouter round-trip, and the complete OTLP
@@ -17,14 +17,14 @@ name: prompt-trigger-fleet-test
 # permanent archive). Jaeger stays the operator's UI; CI wants files.
 #
 # Mailbox scenario: the bridge is active on the CASCADE TRIO only
-# (pi-developer, pi-coding-1, pi-review-1 — PI_TRIGGER_DIR + extension +
+# (pi-developer-1, pi-coding-1, pi-review-1 — PI_TRIGGER_DIR + extension +
 # skills); the other five agents are DORMANT (R7: extension loaded, no
 # PI_TRIGGER_DIR — it never polls, sends or receives). Three exchanges are
 # proven — the first two via mailbox files AND OTLP spans; the third (the
 # depth-3 cascade) via mailbox files:
 #   1. simple: pi-review-1's LLM calls its bash tool to run send.sh
 #      (OTLP: pi.model + pi.tool bash span carrying the "sent:" write);
-#      pi-developer's tick delivers it, its LLM answers "3 + 2 = 5"
+#      pi-developer-1's tick delivers it, its LLM answers "3 + 2 = 5"
 #      (OTLP: pi.user.input event with the delivered prompt + a
 #      pi.model span with the answer), the reply settles correlated.
 #   2. attachment: pi-coding-1's LLM creates a question file and
@@ -150,36 +150,36 @@ jobs:
       # Simple mailbox exchange (the minimal request/response pair): the
       # pi-review-1 LLM itself calls the bash tool to run send.sh (no tick
       # involved — the send happens inside its turn; OTLP later proves the
-      # pi.model + pi.tool bash spans), the request lands in pi-developer's
+      # pi.model + pi.tool bash spans), the request lands in pi-developer-1's
       # inbox, the tick delivers it, its LLM answers "3 + 2 = 5" and
       # agent_end settles the correlated reply into pi-review-1's inbox.
-      - name: Simple mailbox exchange (pi-review-1 → pi-developer)
+      - name: Simple mailbox exchange (pi-review-1 → pi-developer-1)
         run: |
           EXCHANGE="$PI_FLEET_KIT_HOME/pi-exchange"
           echo "| ℹ️ | simple exchange | bridge active on the cascade trio |" >> /tmp/fleet-rows-03.md
 
           # 1. pi-review-1 SENDS: the LLM must run send.sh through its bash
           #    tool — a plain script call would not prove the LLM+tool path
-          printf 'You are agent pi-review-1. Send a mailbox message to the agent pi-developer.\nYour sender id comes from $PI_TRIGGER_DIR (already set in your environment).\nRun exactly: bash /repo-extensions/prompt-trigger/send.sh pi-developer - <<< "how much is 3+2 ?"\nThen reply with the envelope path that was written.' \
+          printf 'You are agent pi-review-1. Send a mailbox message to the agent pi-developer-1.\nYour sender id comes from $PI_TRIGGER_DIR (already set in your environment).\nRun exactly: bash /repo-extensions/prompt-trigger/send.sh pi-developer-1 - <<< "how much is 3+2 ?"\nThen reply with the envelope path that was written.' \
             | timeout 180 docker compose run -T --rm pi-review-1 2>&1 | tail -3
-          REQ=$(ls "$EXCHANGE/pi-developer/inbox/"msg-*.json 2>/dev/null | head -1)
+          REQ=$(ls "$EXCHANGE/pi-developer-1/inbox/"msg-*.json 2>/dev/null | head -1)
           [ -n "$REQ" ] || { echo "pi-review-1 produced no request envelope (LLM + bash send failed)" >&2; exit 1; }
           REQ_ID=$(basename "$REQ")
           echo "| ✅ | simple exchange: request written | pi-review-1 (LLM + bash tool) wrote $REQ_ID |" >> /tmp/fleet-rows-03.md
 
-          # 2. pi-developer consumes it: kick with a LONG turn (the mailbox
+          # 2. pi-developer-1 consumes it: kick with a LONG turn (the mailbox
           #    tick fires 1.5s after session start and container startup eats
           #    ~2.5s — the turn must stream past ~4s or the run exits before
           #    the first tick; see the coding-exchange step for the math)
           DEVKICK="Write a 400-word essay about the ocean. Do not use any tools."
           for i in 1 2 3; do
-            echo "$DEVKICK" | timeout 240 docker compose run -T --rm pi-developer 2>&1 | tail -2 || true
-            [ -f "$EXCHANGE/pi-developer/processed/$REQ_ID" ] && break
+            echo "$DEVKICK" | timeout 240 docker compose run -T --rm pi-developer-1 2>&1 | tail -2 || true
+            [ -f "$EXCHANGE/pi-developer-1/processed/$REQ_ID" ] && break
             echo "attempt $i: request not yet processed; retrying"
             sleep 2
           done
-          [ -f "$EXCHANGE/pi-developer/processed/$REQ_ID" ] || { echo "pi-developer never processed $REQ_ID" >&2; ls -R "$EXCHANGE/pi-developer" >&2; exit 1; }
-          echo "| ✅ | simple exchange: request consumed | pi-developer processed $REQ_ID (inbox → processed) |" >> /tmp/fleet-rows-03.md
+          [ -f "$EXCHANGE/pi-developer-1/processed/$REQ_ID" ] || { echo "pi-developer-1 never processed $REQ_ID" >&2; ls -R "$EXCHANGE/pi-developer-1" >&2; exit 1; }
+          echo "| ✅ | simple exchange: request consumed | pi-developer-1 processed $REQ_ID (inbox → processed) |" >> /tmp/fleet-rows-03.md
 
           # 3. the settled reply must sit in pi-review-1's inbox, correlated
           REPLY=$(ls "$EXCHANGE/pi-review-1/inbox/"msg-*.json 2>/dev/null | head -1)
@@ -188,14 +188,14 @@ jobs:
           node -e '
           const env = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
           const ok = env.type === "reply" && env.correlation_id === process.argv[2]
-            && env.from === "pi-developer" && env.to === "pi-review-1" && /5/.test(env.body);
+            && env.from === "pi-developer-1" && env.to === "pi-review-1" && /5/.test(env.body);
           console.log("reply envelope:", JSON.stringify(env));
           if (!ok) { console.error("reply envelope failed validation"); process.exit(1); }' "$REPLY" "${REQ_ID%.json}"
           # NB: correlation_id is the envelope id WITHOUT the .json suffix
           # (REQ_ID keeps it — the processed/ file checks need the suffix)
           echo "| ✅ | simple exchange: reply correlated | $REPLY_ID echoes correlation_id=${REQ_ID%.json}, body contains the answer (3+2=5) |" >> /tmp/fleet-rows-03.md
           # the consumed envelope (with its session_id) — the validation step asserts the trace link against it
-          echo "SIMPLE_REQ_FILE=$EXCHANGE/pi-developer/processed/$REQ_ID" >> "$GITHUB_ENV"
+          echo "SIMPLE_REQ_FILE=$EXCHANGE/pi-developer-1/processed/$REQ_ID" >> "$GITHUB_ENV"
           # the reply is fleet-kit mail: the NEXT fleet-kit kick (the attachment round) consumes it → processed/
           # pi-review-1 consumes its reply (type=reply -> processed, no reply-of-reply):
           # a short essay kick keeps the run alive past the delivery tick
@@ -211,11 +211,11 @@ jobs:
 
       # Attachment exchange (R14 end to end): pi-coding-1's LLM creates a
       # file (the question), then sends a mailbox message that ATTACHES it
-      # (the body refers to the attachment); pi-developer's LLM reads the
+      # (the body refers to the attachment); pi-developer-1's LLM reads the
       # file from attachments/<msg-id>/ via its bash tool and answers the
       # question — the secret word. The validation step checks the answer AND the key
       # spans of every step of the dialog.
-      - name: Attachment exchange (pi-coding-1 → pi-developer)
+      - name: Attachment exchange (pi-coding-1 → pi-developer-1)
         run: |
           EXCHANGE="$PI_FLEET_KIT_HOME/pi-exchange"
           echo "| ℹ️ | attachment exchange | bridge active on the cascade trio |" >> /tmp/fleet-rows-04.md
@@ -223,7 +223,7 @@ jobs:
           # R14 end to end, round-based: pi-coding-1 creates a question file
           # and ATTACHES it to a mailbox message — through its mailbox skill
           # (the prompt pins the file content and the attachment, never the
-          # command); pi-developer reads the file from attachments/<msg-id>/
+          # command); pi-developer-1 reads the file from attachments/<msg-id>/
           # and answers. The answer comes from a
           # live LLM (arithmetic is not deterministic on a flash model), so a
           # round whose correlated reply does not reveal the secret word is retried with a
@@ -237,10 +237,10 @@ jobs:
             #      that attaches it (both inside one LLM turn)
             printf '%s' 'You are agent pi-coding-1. Two steps, in this order:
             Step 1 — create the file /tmp/mailbox-question.txt containing EXACTLY this line: The secret word is HARBOR - reply with exactly the secret word.
-            Step 2 — use your message-agent skill (mounted at /repo-skills/message-agent — read its SKILL.md, it is the instruction source) to send a mailbox message to the agent pi-developer that ATTACHES that file, with the body: return exact result of what is asked in the attachment
+            Step 2 — use your message-agent skill (mounted at /repo-skills/message-agent — read its SKILL.md, it is the instruction source) to send a mailbox message to the agent pi-developer-1 that ATTACHES that file, with the body: return exact result of what is asked in the attachment
             Then reply with the envelope path that was written.' \
               | timeout 180 docker compose run -T --rm pi-coding-1 2>&1 | tail -3
-            REQ=$(ls "$EXCHANGE/pi-developer/inbox/"msg-*.json 2>/dev/null | head -1)
+            REQ=$(ls "$EXCHANGE/pi-developer-1/inbox/"msg-*.json 2>/dev/null | head -1)
             [ -n "$REQ" ] || { echo "round $round: pi-coding-1 produced no attachment request" >&2; continue; }
             REQ_ID=$(basename "$REQ")
             # the header must list exactly the attachment: safe name, bytes, sha256
@@ -252,16 +252,16 @@ jobs:
             console.log("request envelope:", JSON.stringify(env));
             if (!ok) { console.error("attachment header failed validation"); process.exit(1); }' "$REQ" || { echo "round $round: header failed" >&2; continue; }
 
-            # 3. pi-developer consumes: kick with a LONG turn; the delivered
+            # 3. pi-developer-1 consumes: kick with a LONG turn; the delivered
             #    prompt carries the manifest line, its LLM reads the file and
             #    answers
             for i in 1 2 3; do
-              echo "$DEVKICK" | timeout 240 docker compose run -T --rm pi-developer 2>&1 | tail -2 || true
-              [ -f "$EXCHANGE/pi-developer/processed/$REQ_ID" ] && break
+              echo "$DEVKICK" | timeout 240 docker compose run -T --rm pi-developer-1 2>&1 | tail -2 || true
+              [ -f "$EXCHANGE/pi-developer-1/processed/$REQ_ID" ] && break
               echo "attempt $i: request not yet processed; retrying"
               sleep 2
             done
-            [ -f "$EXCHANGE/pi-developer/processed/$REQ_ID" ] || { echo "round $round: pi-developer never processed $REQ_ID" >&2; continue; }
+            [ -f "$EXCHANGE/pi-developer-1/processed/$REQ_ID" ] || { echo "round $round: pi-developer-1 never processed $REQ_ID" >&2; continue; }
 
             # the attachment crossed the mount: byte-identical to the header sha256
             node -e '
@@ -272,7 +272,7 @@ jobs:
             const ok = body.length === a.bytes && crypto.createHash("sha256").update(body).digest("hex") === a.sha256;
             console.log("attachment content:", JSON.stringify(body.toString()));
             if (!ok) { console.error("attachment content does not match the header"); process.exit(1); }' \
-              "$EXCHANGE/pi-developer/processed/$REQ_ID" "$EXCHANGE/pi-developer/attachments/${REQ_ID%.json}/mailbox-question.txt" || { echo "round $round: attachment mismatch" >&2; continue; }
+              "$EXCHANGE/pi-developer-1/processed/$REQ_ID" "$EXCHANGE/pi-developer-1/attachments/${REQ_ID%.json}/mailbox-question.txt" || { echo "round $round: attachment mismatch" >&2; continue; }
 
             # 4. the settled reply must reveal the secret word (HARBOR)
             REPLY=$(grep -l "\"correlation_id\":\"${REQ_ID%.json}\"" "$EXCHANGE/pi-coding-1/inbox/"msg-*.json 2>/dev/null | head -1)
@@ -283,10 +283,10 @@ jobs:
             console.log("reply envelope:", JSON.stringify(env));
             if (!ok) { console.error("the reply does not reveal the secret word"); process.exit(1); }' "$REPLY"; then
               echo "| ✅ | attachment exchange: request written | pi-coding-1 attached mailbox-question.txt (header lists name + bytes + sha256) |" >> /tmp/fleet-rows-04.md
-              echo "| ✅ | attachment exchange: request consumed | pi-developer processed $REQ_ID (round $round) |" >> /tmp/fleet-rows-04.md
+              echo "| ✅ | attachment exchange: request consumed | pi-developer-1 processed $REQ_ID (round $round) |" >> /tmp/fleet-rows-04.md
               echo "| ✅ | attachment exchange: file crossed the mount | sha256 matches the header (content: the secret word line) |" >> /tmp/fleet-rows-04.md
               echo "| ✅ | attachment exchange: answer correlated | $(basename "$REPLY") reveals the secret word (round $round) |" >> /tmp/fleet-rows-04.md
-              echo "ATT_REQ_FILE=$EXCHANGE/pi-developer/processed/$REQ_ID" >> "$GITHUB_ENV"
+              echo "ATT_REQ_FILE=$EXCHANGE/pi-developer-1/processed/$REQ_ID" >> "$GITHUB_ENV"
               ATT_OK=1
               break
             fi
@@ -295,7 +295,7 @@ jobs:
           [ -n "$ATT_OK" ] || { echo "the attachment dialog never produced a correct answer in 3 rounds" >&2; exit 1; }
 
       # Depth-3 cascade (the delegation chain, SPECS 1.5.0 / R12): the
-      # origin (pi-developer) orders the work; pi-coding-1 implements and
+      # origin (pi-developer-1) orders the work; pi-coding-1 implements and
       # DELEGATES the review to pi-review-1 (its own send.sh through the
       # bash tool — the skill path); pi-review-1's automatic settle reply
       # carries the verdict back to pi-coding-1; pi-coding-1 then closes
@@ -304,28 +304,28 @@ jobs:
       # talks to the origin — the topology the prompt-agent skill codifies.
       # A derail here (a hop replying to the wrong peer, an obligation
       # lost between turns, a reply-of-reply loop) fails the files.
-      - name: Depth-3 cascade (pi-developer → pi-coding-1 → pi-review-1)
+      - name: Depth-3 cascade (pi-developer-1 → pi-coding-1 → pi-review-1)
         run: |
           EXCHANGE="$PI_FLEET_KIT_HOME/pi-exchange"
           echo "| ℹ️ | depth-3 cascade | bridge active on the cascade trio |" >> /tmp/fleet-rows-05.md
 
-          # 1. the ORDER: host-side send.sh as pi-developer (the origin).
+          # 1. the ORDER: host-side send.sh as pi-developer-1 (the origin).
           #    The body IS the work order; the delivered prompt's header
           #    line gives coding-1 the correlated-reply recipe.
-          printf '%s\n' 'Work order from pi-developer:' '1) send a mailbox message to agent pi-review-1 asking it to review this code: function answer(){ return 42 } - the constraint is: it must return exactly 42. Ask it to reply with exactly: ACCEPTED if satisfied.' '2) end your turn with a one-line status.' > /tmp/order-body.txt
-          ORDER_OUT=$(PI_TRIGGER_DIR="$EXCHANGE/pi-developer" PI_AGENT_ID=pi-developer \
+          printf '%s\n' 'Work order from pi-developer-1:' '1) send a mailbox message to agent pi-review-1 asking it to review this code: function answer(){ return 42 } - the constraint is: it must return exactly 42. Ask it to reply with exactly: ACCEPTED if satisfied.' '2) end your turn with a one-line status.' > /tmp/order-body.txt
+          ORDER_OUT=$(PI_TRIGGER_DIR="$EXCHANGE/pi-developer-1" PI_AGENT_ID=pi-developer-1 \
             bash extensions/prompt-trigger/send.sh pi-coding-1 - < /tmp/order-body.txt)
           ORDER_ID=$(echo "$ORDER_OUT" | sed -n 's/.*\/\(msg-[0-9-]*\.json\).*/\1/p' | sed 's/\.json$//')
           [ -n "$ORDER_ID" ] || { echo "order send produced no id: $ORDER_OUT" >&2; exit 1; }
           echo "order $ORDER_ID dropped into pi-coding-1's inbox"
-          echo "| ✅ | depth-3: hop 1 order | pi-developer → pi-coding-1: $ORDER_ID written by send.sh |" >> /tmp/fleet-rows-05.md
+          echo "| ✅ | depth-3: hop 1 order | pi-developer-1 → pi-coding-1: $ORDER_ID written by send.sh |" >> /tmp/fleet-rows-05.md
 
           # 2. HOP A: pi-coding-1 consumes the order and delegates the
           #    review. Kick = essay (the tick buffer) — the order arrives
           #    as a followUp turn; its LLM creates the file and runs
           #    send.sh to pi-review-1 through the bash tool; the turn
-          #    settles the STATUS reply to pi-developer (automatic).
-          KICK_A="Write a 400-word essay about mountains. Do not use any tools. IMPORTANT: the work order from pi-developer asked you to delegate a code review: run exactly bash /repo-extensions/prompt-trigger/send.sh pi-review-1 - <<< \x27Review this code: function answer(){ return 42 } - the constraint is: it must return exactly 42. Reply with exactly: ACCEPTED if satisfied.\x27 If not done yet, do it now."
+          #    settles the STATUS reply to pi-developer-1 (automatic).
+          KICK_A="Write a 400-word essay about mountains. Do not use any tools. IMPORTANT: the work order from pi-developer-1 asked you to delegate a code review: run exactly bash /repo-extensions/prompt-trigger/send.sh pi-review-1 - <<< \x27Review this code: function answer(){ return 42 } - the constraint is: it must return exactly 42. Reply with exactly: ACCEPTED if satisfied.\x27 If not done yet, do it now."
           for i in 1 2 3; do
             echo "$KICK_A" | timeout 240 docker compose run -T --rm pi-coding-1 2>&1 | tail -3 || true
             REQ_R=$(ls "$EXCHANGE/pi-review-1/inbox/"msg-*.json 2>/dev/null | head -1)
@@ -343,8 +343,8 @@ jobs:
           if (!ok) { console.error("review request failed validation"); process.exit(1); }' "$REQ_R"
           echo "| ✅ | depth-3: hop 2 delegate | pi-coding-1 (LLM + bash tool) → pi-review-1: $REQ_R_ID |" >> /tmp/fleet-rows-05.md
           # the automatic STATUS reply settled to the origin at coding-1's first settle
-          STATUS=$(grep -l "\"correlation_id\":\"${ORDER_ID}\"" "$EXCHANGE/pi-developer/inbox/"msg-*.json 2>/dev/null | head -1)
-          [ -n "$STATUS" ] && echo "| ✅ | depth-3: automatic status reply | pi-coding-1 → pi-developer, correlated $ORDER_ID (first-turn settle) |" >> /tmp/fleet-rows-05.md
+          STATUS=$(grep -l "\"correlation_id\":\"${ORDER_ID}\"" "$EXCHANGE/pi-developer-1/inbox/"msg-*.json 2>/dev/null | head -1)
+          [ -n "$STATUS" ] && echo "| ✅ | depth-3: automatic status reply | pi-coding-1 → pi-developer-1, correlated $ORDER_ID (first-turn settle) |" >> /tmp/fleet-rows-05.md
 
           # 3. HOP B: pi-review-1 consumes the review request; its LLM
           #    reviews the inline code; the turn settles the verdict back
@@ -369,8 +369,8 @@ jobs:
           # 4. HOP C: pi-coding-1 closes the loop — the FINAL report to the
           #    origin, correlated to the ORDER (the recipe travelled in the
           #    delivered order's header line). reply-typed: delivered to
-          #    pi-developer WITHOUT scheduling a reply-of-reply.
-          KICK_C="Run exactly this command: printf 'Completion report: the delegated work is done - the review verdict was ACCEPTED' | bash /repo-extensions/prompt-trigger/send.sh pi-developer - --type=reply --correlation-id=$ORDER_ID. Then reply with the envelope path that was written."
+          #    pi-developer-1 WITHOUT scheduling a reply-of-reply.
+          KICK_C="Run exactly this command: printf 'Completion report: the delegated work is done - the review verdict was ACCEPTED' | bash /repo-extensions/prompt-trigger/send.sh pi-developer-1 - --type=reply --correlation-id=$ORDER_ID. Then reply with the envelope path that was written."
           FINAL=""
           for i in 1 2 3; do
             echo "$KICK_C" | timeout 240 docker compose run -T --rm pi-coding-1 2>&1 | tail -3 || true
@@ -378,10 +378,10 @@ jobs:
             # produces several (auto status, confirmations). The FINAL report
             # is the one whose body ANNOUNCES completion: statuses say
             # "awaiting", the final report says done.
-            for f in $(grep -l "\"correlation_id\":\"${ORDER_ID}\"" "$EXCHANGE/pi-developer/inbox/"msg-*.json 2>/dev/null); do
+            for f in $(grep -l "\"correlation_id\":\"${ORDER_ID}\"" "$EXCHANGE/pi-developer-1/inbox/"msg-*.json 2>/dev/null); do
               if node -e '
                 const env = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
-                const ok = env.type === "reply" && env.from === "pi-coding-1" && env.to === "pi-developer"
+                const ok = env.type === "reply" && env.from === "pi-coding-1" && env.to === "pi-developer-1"
                   && env.correlation_id === process.argv[2]
                   && /TASK-COMPLETE|completion report|verdict|accepted/i.test(env.body)
                   && !/awaiting/i.test(env.body);
@@ -391,17 +391,17 @@ jobs:
               fi
             done
             [ -n "$FINAL" ] && break
-            echo "attempt $i: final report not yet in pi-developer's inbox; retrying"
+            echo "attempt $i: final report not yet in pi-developer-1's inbox; retrying"
             sleep 2
           done
           [ -n "$FINAL" ] || { echo "pi-coding-1 never sent the correlated final report" >&2; ls -R "$EXCHANGE" >&2; exit 1; }
           node -e '
           const env = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
-          const ok = env.type === "reply" && env.from === "pi-coding-1" && env.to === "pi-developer"
+          const ok = env.type === "reply" && env.from === "pi-coding-1" && env.to === "pi-developer-1"
             && env.correlation_id === process.argv[2] && /TASK-COMPLETE|completion report|verdict|accepted/i.test(env.body);
           console.log("final report:", JSON.stringify(env));
           if (!ok) { console.error("final report failed validation"); process.exit(1); }' "$FINAL" "$ORDER_ID"
-          echo "| ✅ | depth-3: loop closed | pi-coding-1 → pi-developer: correlated final report ($(basename "$FINAL")) — three agents, pairwise hops only |" >> /tmp/fleet-rows-05.md
+          echo "| ✅ | depth-3: loop closed | pi-coding-1 → pi-developer-1: correlated final report ($(basename "$FINAL")) — three agents, pairwise hops only |" >> /tmp/fleet-rows-05.md
           echo "CASCADE_ORDER_ID=$ORDER_ID" >> "$GITHUB_ENV"
 
       - name: Validate the OTLP capture (collector file export)
@@ -462,7 +462,7 @@ jobs:
           # the simple exchange, proven in the spans: pi-review-1 has model
           # spans AND a bash tool span whose captured result carries the
           # "sent:" envelope write (the LLM ran send.sh through the tool);
-          # pi-developer received the delivered prompt as user input and a
+          # pi-developer-1 received the delivered prompt as user input and a
           # model span answers it (3 + 2 = 5).
           node -e '
           const fs = require("fs");
@@ -492,7 +492,7 @@ jobs:
             }
           }
           const fk = byService["pi-agent-pi-review-1"] ?? { modelTexts: [], bashResults: [], userInputs: [] };
-          const dv = byService["pi-agent-pi-developer"] ?? { modelTexts: [], bashResults: [], userInputs: [] };
+          const dv = byService["pi-agent-pi-developer-1"] ?? { modelTexts: [], bashResults: [], userInputs: [] };
           const row = (ok, label, detail) => console.log(`| ${ok ? "✅" : "❌"} | ${label} | ${detail} |`);
           const sent = fk.bashResults.some(t => t.includes("sent:"));
           const received = dv.userInputs.some(t => t.includes("3+2"));
@@ -506,11 +506,11 @@ jobs:
           const answered = dv.modelTexts.some(t => t === replyBody || t.includes(replyBody));
           row(fk.modelTexts.length >= 1 && sent, "simple exchange via OTLP: pi-review-1",
               `${fk.modelTexts.length} model span(s) + a bash tool span whose captured result carries the "sent:" envelope write`);
-          row(received, "simple exchange via OTLP: pi-developer received",
+          row(received, "simple exchange via OTLP: pi-developer-1 received",
               "pi.user.input event carries the delivered request \"how much is 3+2 ?\"");
           row(kicked, "simple exchange via OTLP: print-mode prompt captured",
               "the piped kick (400-word essay) is on pi.user.input with pi.source=print");
-          row(answered, "simple exchange via OTLP: pi-developer processed",
+          row(answered, "simple exchange via OTLP: pi-developer-1 processed",
               `a pi.model span carries the reply body verbatim: ${JSON.stringify(replyBody.slice(0, 60))}`);
           // distributed traces (R13): the request envelope carries the sending
           // session id; the receiver session span links to the sender trace
@@ -530,7 +530,7 @@ jobs:
                   if (s.name !== "pi.session") continue;
                   for (const link of s.links ?? []) {
                     const sid = (link.attributes ?? []).find(a => a.key === "pi.mailbox.session_id")?.value?.stringValue;
-                    if (svc === "pi-agent-pi-developer" && sid !== undefined) sessionLinks.push(sid);
+                    if (svc === "pi-agent-pi-developer-1" && sid !== undefined) sessionLinks.push(sid);
                   }
                 }
               }
@@ -538,15 +538,15 @@ jobs:
           }
           const linked = sessionLinks.includes(senderSessionId);
           row(linked, "simple exchange via OTLP: distributed trace",
-              `the pi-developer session span links to the sender trace (link attribute pi.mailbox.session_id = ${senderSessionId})`);
+              `the pi-developer-1 session span links to the sender trace (link attribute pi.mailbox.session_id = ${senderSessionId})`);
           if (fk.modelTexts.length < 1 || !sent || !received || !kicked || !answered || !linked) process.exit(1);
           ' "$CAPTURE" "$SIMPLE_REQ_FILE" "$SIMPLE_REPLY_FILE" >> /tmp/fleet-rows-03.md || { cat /tmp/fleet-rows-03.md | tail -4; echo "simple-exchange OTLP assertions failed" >&2; exit 1; }
           # the attachment dialog, step by step, proven in the spans:
           #   1. question file created   — pi-coding-1 bash span writes /tmp/mailbox-question.txt
           #   2. request sent            — pi-coding-1 bash span result carries "sent:"; header lists the file
-          #   3. delivered + file read   — pi.user.input carries the manifest line; pi-developer bash result carries the question
+          #   3. delivered + file read   — pi.user.input carries the manifest line; pi-developer-1 bash result carries the question
           #   4. answered                — the latest pi.model span reveals HARBOR (the correlated reply confirms host-side)
-          #   5. distributed trace       — pi-developer session span links to the sender trace (pi.mailbox.session_id)
+          #   5. distributed trace       — pi-developer-1 session span links to the sender trace (pi.mailbox.session_id)
           node -e '
           const fs = require("fs");
           const lines = fs.readFileSync(process.argv[1], "utf8").split("\n").filter(Boolean);
@@ -593,14 +593,14 @@ jobs:
             }
           }
           const fk = byService["pi-agent-pi-coding-1"] ?? { modelTexts: [], bashInputs: [], bashResults: [], userInputs: [] };
-          const dv = byService["pi-agent-pi-developer"] ?? { modelTexts: [], bashInputs: [], bashResults: [], userInputs: [] };
+          const dv = byService["pi-agent-pi-developer-1"] ?? { modelTexts: [], bashInputs: [], bashResults: [], userInputs: [] };
           const row = (ok, label, detail) => console.log(`| ${ok ? "✅" : "❌"} | ${label} | ${detail} |`);
           const created = fk.bashInputs.some(t => t.includes("mailbox-question.txt")) || fk.bashResults.some(t => t.includes("mailbox-question.txt"));
           const sent = fk.bashResults.some(t => t.includes("sent:"));
           const delivered = dv.userInputs.some(t => t.includes("mailbox attachments"));
           const read = dv.bashResults.some(t => /HARBOR/i.test(t)) || dv.bashInputs.some(t => t.includes("mailbox-question.txt"));
           modelTimeline.sort((x, y) => x.start.localeCompare(y.start));
-          const lastDeveloper = [...modelTimeline].reverse().find(x => x.svc === "pi-agent-pi-developer");
+          const lastDeveloper = [...modelTimeline].reverse().find(x => x.svc === "pi-agent-pi-developer-1");
           const answered = lastDeveloper !== undefined && /HARBOR/.test(lastDeveloper.text);
           const links = [];
           for (const line of lines) {
@@ -614,7 +614,7 @@ jobs:
               for (const rs of d.resourceSpans ?? []) {
                 const svc = (rs.resource?.attributes ?? []).find(a => a.key === "service.name")?.value?.stringValue ?? "?";
                 for (const ss of rs.scopeSpans ?? []) for (const s of ss.spans ?? []) {
-                  if (s.name !== "pi.session" || svc !== "pi-agent-pi-developer") continue;
+                  if (s.name !== "pi.session" || svc !== "pi-agent-pi-developer-1") continue;
                   for (const link of s.links ?? []) {
                     const sid = (link.attributes ?? []).find(a => a.key === "pi.mailbox.session_id")?.value?.stringValue;
                     if (sid !== undefined) links.push(sid);
@@ -629,11 +629,11 @@ jobs:
           row(sent, "attachment dialog step 2/5 — request sent with the attachment",
               "a pi-coding-1 bash span result carries the sent: envelope write; the header lists name + bytes + sha256");
           row(delivered && read, "attachment dialog step 3/5 — delivered and read",
-              "pi.user.input carries the manifest line; a pi-developer tool span reads the question text");
+              "pi.user.input carries the manifest line; a pi-developer-1 tool span reads the question text");
           row(answered, "attachment dialog step 4/5 — answered",
               `the latest pi.model span of the dialog reveals HARBOR (host-side, the correlated reply body confirms)`);
           row(linked, "attachment dialog step 5/5 — distributed trace",
-              `the pi-developer session span links to the sender trace (pi.mailbox.session_id = ${senderSessionId})`);
+              `the pi-developer-1 session span links to the sender trace (pi.mailbox.session_id = ${senderSessionId})`);
           if (!created || !sent || !delivered || !read || !answered || !linked) {
             process.stderr.write("DEBUG fk tools: " + JSON.stringify(fk.bashInputs.concat(fk.bashResults).map(t => t.slice(0, 130))) + "\n");
             process.stderr.write("DEBUG dv tools: " + JSON.stringify(dv.bashInputs.concat(dv.bashResults).map(t => t.slice(0, 130))) + "\n");
@@ -667,11 +667,11 @@ jobs:
             "Verbatim docker compose ps -a evidence: every agent container was created and ran to completion (Exited (0)) during the bring-up round-trips; the telemetry backend is Up."
           section 02 "Bring-up — every agent validates its LLM round-trip" \
             "All pi-* services come up from the stored compose config (model, extensions, skills); each agent answers exactly: OK over a real OpenRouter round-trip."
-          section 03 "Simple mailbox exchange (pi-review-1 → pi-developer)" \
-            "pi-review-1 LLM runs send.sh through its bash tool; pi-developer tick delivers the request, its LLM answers 3 + 2 = 5 and the correlated reply settles back. Proven on mailbox files AND OTLP spans, including the distributed-trace link."
-          section 04 "Attachment exchange (pi-coding-1 → pi-developer)" \
-            "R14 end to end: pi-coding-1 LLM creates a question file and ATTACHES it to the message; pi-developer LLM reads the file from attachments/<msg-id>/ via a tool and reveals the secret word (unanswerable without reading the file). The dialog key spans are reported step by step."
-          section 07 "Depth-3 cascade (pi-developer → pi-coding-1 → pi-review-1)" \
+          section 03 "Simple mailbox exchange (pi-review-1 → pi-developer-1)" \
+            "pi-review-1 LLM runs send.sh through its bash tool; pi-developer-1 tick delivers the request, its LLM answers 3 + 2 = 5 and the correlated reply settles back. Proven on mailbox files AND OTLP spans, including the distributed-trace link."
+          section 04 "Attachment exchange (pi-coding-1 → pi-developer-1)" \
+            "R14 end to end: pi-coding-1 LLM creates a question file and ATTACHES it to the message; pi-developer-1 LLM reads the file from attachments/<msg-id>/ via a tool and reveals the secret word (unanswerable without reading the file). The dialog key spans are reported step by step."
+          section 07 "Depth-3 cascade (pi-developer-1 → pi-coding-1 → pi-review-1)" \
             "The delegation chain end to end: order → implementation → delegated review → verdict → correlated final report. Pairwise hops only; a hop replying to the wrong peer, a lost obligation or a reply-of-reply loop fails the files."
           section 06 "OTLP capture — per-agent telemetry health" \
             "The collector file export is validated: every telemetry-active agent carries spans AND metrics (0 fault logs = healthy)."

@@ -40,12 +40,12 @@ flowchart TB
     subgraph HOST["HOST — macOS · Linux · Windows"]
     direction LR
     WARP["Warp terminal — one tab per agent · agent_run.sh → docker compose run --rm · one instance per agent (heartbeat + fixed name)<br/>agents_start.sh · tabs_install.sh · fleet_doctor.sh · fleet app (macOS)"]
-    FILES["Host files & shell env · $PI_FLEET_KIT_HOME/pi-fleet-kit — repo: compose · skills · extensions · $PI_FLEET_KIT_HOME/pi-agents/[agent] — workspace clones<br/>$PI_FLEET_KIT_HOME/pi-exchange/[agent] — mailbox exchange dirs (mounted /exchange — bridge active on the cascade trio: pi-developer, pi-coding-1, pi-review-1; dormant on the rest) · $PI_FLEET_KIT_HOME/.ssh — signing key · env: model key · GitHub token · git identity · .env = dollar-brace refs"]
+    FILES["Host files & shell env · $PI_FLEET_KIT_HOME/pi-fleet-kit — repo: compose · skills · extensions · $PI_FLEET_KIT_HOME/pi-agents/[agent] — workspace clones<br/>$PI_FLEET_KIT_HOME/pi-exchange/[agent] — mailbox exchange dirs (mounted /exchange — bridge active on the cascade trio: pi-developer-1, pi-coding-1, pi-review-1; dormant on the rest) · $PI_FLEET_KIT_HOME/.ssh — signing key · env: model key · GitHub token · git identity · .env = dollar-brace refs"]
   end
   subgraph DOCKER["Docker — compose project: pi-agents · image: ghcr.io/didier-durand/pi-sandbox"]
     direction LR
     FLEET["pi-fleet-kit<br/>pi-fleet-kit-home → /home/pi/.pi/agent"]
-    DEV["pi-developer<br/>pi-developer-home → /home/pi/.pi/agent<br/>+ /exchange"]
+    DEV["pi-developer-1<br/>pi-developer-home → /home/pi/.pi/agent<br/>+ /exchange"]
     CODING["pi-coding-1<br/>pi-coding-1-home → /home/pi/.pi/agent<br/>+ /exchange"]
     CODING2["pi-coding-2<br/>pi-coding-2-home → /home/pi/.pi/agent<br/>+ /exchange"]
     REVIEW["pi-review-1<br/>pi-review-1-home → /home/pi/.pi/agent<br/>+ /exchange"]
@@ -133,7 +133,8 @@ Each agent loads **only the skills assigned to it** — defined in
 | Agent | Skills |
 |---|---|
 | `pi-fleet-kit` | `build-skill`, `best-practices-github`, `message-agent` |
-| `pi-developer` | `best-practices-github`, `write-specifications`, `write-implementation-plan`, `prompt-agent`, `message-agent` |
+| `pi-developer-1` | `best-practices-github`, `write-specifications`, `write-implementation-plan`, `prompt-agent`, `message-agent` |
+| `pi-developer-2` | `best-practices-github`, `write-specifications`, `write-implementation-plan`, `prompt-agent`, `message-agent` |
 | `pi-coding-1` | `best-practices-github`, `write-code`, `write-pull-request`, `prompt-agent`, `message-agent` |
 | `pi-coding-2` | `best-practices-github`, `write-code`, `write-pull-request`, `message-agent` |
 | `pi-review-1` | `best-practices-github`, `review-pull-request`, `review-dialog`, `review-specifications`, `review-implementation-plan`, `prompt-agent`, `message-agent` |
@@ -154,7 +155,7 @@ mirroring the host's setup.
 
 | File | Purpose |
 |---|---|
-| `compose.yml` | Defines the agent services. Currently eight agents — `pi-fleet-kit`, `pi-developer`, `pi-coding-1`, `pi-coding-2`, `pi-review-1`, `pi-review-2`, `pi-research`, `pi-personal` — all running the `ghcr.io/didier-durand/pi-sandbox` image (CI-published, public), each with its own persistent Pi-home volume and a bind-mounted workspace under `$PI_FLEET_KIT_HOME/pi-agents/`. |
+| `compose.yml` | Defines the agent services. Currently nine agents — `pi-fleet-kit`, `pi-developer-1`, `pi-coding-1`, `pi-coding-2`, `pi-review-1`, `pi-review-2`, `pi-research`, `pi-personal` — all running the `ghcr.io/didier-durand/pi-sandbox` image (CI-published, public), each with its own persistent Pi-home volume and a bind-mounted workspace under `$PI_FLEET_KIT_HOME/pi-agents/`. |
 | `Dockerfile.pi` | Builds the `pi-sandbox` image: Node 24 base, git + ripgrep + GitHub CLI (`gh`, from the official cli.github.com apt repo), Python 3.12 (python-build-standalone, pinned release — satisfies the >= 3.12 requirement of the Substack publishing toolchain), `pi` installed globally, the entrypoint wrapper below, and a non-root `pi` user (least privilege — the agent runs unprivileged). CI also publishes it (private package) as `ghcr.io/didier-durand/pi-sandbox`. |
 | `utils/gen-fleet-registry.sh` | Generates `fleet/agent-registry.md` (the fleet "who does what" table) from `compose.yml`; the `fleet/` directory is mounted read-only into every agent at `/fleet`. |
 | `utils/check-extension.sh` · `utils/run-tests.sh` | CI helpers: per-extension sanity gate (manifest, CHANGELOG, tsc, npm-pack tarball, optional live-load smoke test) and unit tests under V8 coverage with a Markdown job summary — each driven by its own GitHub workflow. |

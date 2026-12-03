@@ -102,13 +102,13 @@ flowchart LR
    `test-sandbox-image` (live LLM: minimal prompt + knowledge prompt,
    both platforms), `git-status-docker-tests` and `pi-obs-docker-tests`
    (each extension's unit suite inside the sandbox), and
-   **prompt-trigger-fleet-test** (the whole 8-agent fleet brought up on a
+   **prompt-trigger-fleet-test** (the whole 9-agent fleet brought up on a
    bare runner from the stored compose.yml unmodified — the mailbox bridge is
-   active on the cascade trio (pi-developer, pi-coding-1, pi-review-1) and
+   active on the cascade trio (pi-developer-1, pi-coding-1, pi-review-1) and
    dormant on the other five (R7); exchange dirs derived from compose itself;
    three real
    exchanges are proven — simple (mailbox files + OTLP), attachment (files
-   + OTLP), and a depth-3 cascade pi-developer → pi-coding-1 → pi-review-1
+   + OTLP), and a depth-3 cascade pi-developer-1 → pi-coding-1 → pi-review-1
    with a correlated final report (mailbox files)) → **pi-obs-otlp-live** (a real prompt through the sandbox
    with pi-obs exporting OTLP; the captured spans must correlate the
    prompt with the answer on one traceId, displayed as a span tree in
