@@ -12,7 +12,7 @@ description: >
 
 # Writing Code
 
-Skill version: 1.1.0 (semver — matches tag skill-write-code-1.1.0)
+Skill version: 1.1.1 (semver — matches tag skill-write-code-1.1.1)
 Author: Didier Durand
 Date: 2026-11-24
 
@@ -163,6 +163,14 @@ standard** — never hand-faked to merely look right:
   reformatting, no opportunistic rewrites of untouched logic.
 - **Leave tests green and stronger than found**: every change ships with
   the tests that pin its behavior.
+
+## Requesting the review
+
+When the code is ready for review, prefer a reviewer running a DIFFERENT
+LLM than the one that wrote it — same-family models share blind spots,
+and the most independent review comes from a different model family. In
+this fleet the reviewer's model is visible in the fleet registry and
+compose (the cascade pairs GLM authoring with DeepSeek review).
 
 ## Depends on
 
