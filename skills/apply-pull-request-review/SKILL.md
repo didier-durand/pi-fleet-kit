@@ -1,5 +1,5 @@
 ---
-name: apply-pull-request
+name: apply-pull-request-review
 description: >
   Creator-side mirror of the review dialog: takes the reviewer's last
   round of findings (severity-tagged BLOCKERs and SUGGESTIONs) and makes
@@ -16,7 +16,7 @@ description: >
 
 # Applying a Pull Request Review
 
-Skill version: 1.0.0 (semver — matches tag skill-apply-pull-request-1.0.0)
+Skill version: 1.0.1 (semver — matches tag skill-apply-pull-request-review-1.0.1)
 Author: Didier Durand
 Date: 2026-11-24
 
