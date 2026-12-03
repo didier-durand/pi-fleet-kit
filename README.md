@@ -27,7 +27,7 @@ pi-fleet-kit is a ready-made solution for running a **fleet of Pi coding agents 
 | [extensions/prompt-trigger](extensions/prompt-trigger/README.md) | File-triggered prompts and the agent-to-agent mailbox: envelopes via `send.sh`, correlated replies, footer counters, `/pi-trigger list` |
 | [extensions/pi-obs](extensions/pi-obs/README.md) | Session observability: token/cost footer, `/pi-obs` reports, OpenTelemetry export to Jaeger |
 | [warp/](warp/README.md) | Warp terminal setup: tab configs, the agent launcher, the fleet app, diagnostics |
-| [skills/](skills/) | The 14 installable agent skills (Agent Skills spec) |
+| [skills/](skills/) | The 15 installable agent skills (Agent Skills spec) |
 | [docs/](docs/) | Supplementary docs: SSH signing-key registration · running the fleet on your own machine ([Run your own fleet](docs/run-your-own-fleet.md)) · how two agents talk ([The two-way mailbox dialog](docs/mailbox-dialog.md)) |
 | [CI.md](CI.md) | The CI map: all workflows, their triggers, and their success-gated dependency chains |
 
@@ -136,7 +136,7 @@ Each agent loads **only the skills assigned to it** — defined in
 | `pi-developer` | `best-practices-github`, `write-specifications`, `write-implementation-plan`, `prompt-agent`, `message-agent` |
 | `pi-coding-1` | `best-practices-github`, `write-code`, `write-pull-request`, `prompt-agent`, `message-agent` |
 | `pi-coding-2` | `best-practices-github`, `write-code`, `write-pull-request`, `message-agent` |
-| `pi-review-1` | `best-practices-github`, `review-pull-request`, `prompt-agent`, `message-agent` |
+| `pi-review-1` | `best-practices-github`, `review-pull-request`, `review-specifications`, `prompt-agent`, `message-agent` |
 | `pi-review-2` | `best-practices-github`, `review-pull-request`, `message-agent` |
 | `pi-research` | `best-practices-publishing`, `best-practices-github`, `research-web`, `message-agent` |
 | `pi-personal` | `best-practices-publishing`, `hello-world`, `best-practices-github`, `research-web`, `message-agent` |

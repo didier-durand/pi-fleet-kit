@@ -147,3 +147,4 @@ the repo, so any agent or reader can pin a requirements baseline:
 ## Used by
 
 - `write-implementation-plan`
+- `review-specifications`

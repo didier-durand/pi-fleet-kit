@@ -156,6 +156,7 @@ Notes: <deviations from the task, open questions, follow-ups>
 ## Used by
 
 - `apply-pull-request-review`
+- `review-specifications`
 - `best-practices-substack`
 - `review-pull-request`
 - `write-code`
