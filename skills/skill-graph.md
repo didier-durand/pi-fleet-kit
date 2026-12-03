@@ -60,9 +60,7 @@ flowchart TD
     APR --> PA
 
     BPU --> RW
-    BPU --> WS
     BSUB --> BPU
-    BSUB --> RW
     BSUB --> PA
 
 ```

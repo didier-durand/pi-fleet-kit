@@ -146,5 +146,4 @@ the repo, so any agent or reader can pin a requirements baseline:
 
 ## Used by
 
-- `best-practices-publishing`
 - `write-implementation-plan`

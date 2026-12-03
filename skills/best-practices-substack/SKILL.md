@@ -228,7 +228,6 @@ repository `.md` anchored (correct on GitHub).
 ## Depends on
 
 - `best-practices-publishing`
-- `research-web`
 - `prompt-agent`
 
 ## Used by

@@ -149,7 +149,6 @@ Run this checklist on the finished draft and fix violations:
 ## Depends on
 
 - `research-web`
-- `write-specifications`
 
 ## Used by
 

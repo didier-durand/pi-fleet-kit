@@ -164,5 +164,4 @@ the user or target audience dictates otherwise:
 ## Used by
 
 - `best-practices-publishing`
-- `best-practices-substack`
 - `write-specifications`
