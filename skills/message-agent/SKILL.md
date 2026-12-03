@@ -11,9 +11,34 @@ description: >
 
 # Mailbox: message a peer agent
 
-Skill version: 1.3.0 (semver — matches tag skill-message-agent-1.3.0)
+Skill version: 1.4.0 (semver — matches tag skill-message-agent-1.4.0)
 Author: Didier Durand
 Date: 2026-11-30
+
+## Choosing the recipient
+
+If the user named the recipient, use that id (and verify it exists in the
+pre-flight below). When the USER did not say who — or the task says what,
+not whom — choose the recipient by role, in this order:
+
+1. **Match the task to a profile.** Read the fleet registry
+   (`/fleet/agent-registry.md`): every agent carries a **Profile** — what it
+   is best at (e.g. `Coding: ...`, `Review: ...`, `Research: ...`). Send the
+   message to the peer whose profile matches the work.
+2. **Filter by reachability.** The registry's `Prompt trigger` column tells
+   you whether the peer can actually receive mail (`active`) or is dormant
+   (`dormant` — its extension never polls). A dormant peer cannot receive a
+   message: pick an active one with a matching profile.
+3. **Break ties inside a pool.** Several peers may share the same profile
+   (e.g. the coding pool twins). They are interchangeable: pick any one —
+   prefer a peer already working on the task (continuation beats cold
+   start), otherwise the first match.
+4. **Ambiguous or no match?** If no active profile matches the task — or
+   two very different candidates seem plausible — do not guess: say so and
+   ask the user to pick.
+
+The choice happens BEFORE the pre-flight below; the pre-flight then
+verifies the chosen id exists and is reachable on the wire.
 
 ## Pre-flight
 
@@ -140,11 +165,12 @@ file. On success send.sh also prints
 
 ## Quick reference
 
-1. Pre-flight: `PI_TRIGGER_DIR` + `.sender` + `send.sh` present, recipient id confirmed.
-2. Send: `bash /repo-extensions/prompt-trigger/send.sh <to> <body|-> [--attach=<file>]...` — remember the printed `msg-<id>`.
-3. Files: sent via `--attach` only; received paths arrive in the manifest line — verify, copy, clean up.
-4. Reply: automatic, arrives as the next prompt — no polling, no cross-dir reads.
-5. Failure: fix per the outcome table, resend; never hand-write envelopes.
+1. Choose the recipient by registry profile (dormant peers excluded); ambiguous → ask the user.
+2. Pre-flight: `PI_TRIGGER_DIR` + `.sender` + `send.sh` present, recipient id confirmed.
+3. Send: `bash /repo-extensions/prompt-trigger/send.sh <to> <body|-> [--attach=<file>]...` — remember the printed `msg-<id>`.
+4. Files: sent via `--attach` only; received paths arrive in the manifest line — verify, copy, clean up.
+5. Reply: automatic, arrives as the next prompt — no polling, no cross-dir reads.
+6. Failure: fix per the outcome table, resend; never hand-write envelopes.
 
 ## Related skills
 
