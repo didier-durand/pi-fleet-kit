@@ -12,7 +12,7 @@ description: >
 
 # Implementation Plan Review
 
-Skill version: 1.1.0 (semver — matches tag skill-review-implementation-plan-1.1.0)
+Skill version: 1.1.1 (semver — matches tag skill-review-implementation-plan-1.1.1)
 Author: Didier Durand
 Date: 2026-12-03
 
@@ -144,9 +144,12 @@ Fallbacks, in order of preference:
   hands you the file): deliver the same structured output directly to
   the requester — never post anywhere.
 
-The creator's revised plan comes back as a new PR (preferred) or the
-same channel the request used: a new revision (new header version + tag)
-triggers your re-review.
+The creator's revised plan comes back **on the SAME PR branch** — a new
+revision (new header version + `impl-plan-*` tag on the new commit)
+triggers your re-review. One PR carries all rounds; it stays open until
+`APPROVED` and merged. The rounds follow the house review-round rules
+(best-practices-github §5): every round states what changed since the
+last one and why — from both sides.
 
 ## Tone
 
