@@ -193,6 +193,5 @@ not in this SKILL.md.
 ## Used by
 
 - `best-practices-github`
-- `hello-world`
 - `write-implementation-plan`
 - `write-specifications`

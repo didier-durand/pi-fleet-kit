@@ -39,7 +39,7 @@ Greet the user warmly. Follow these rules:
 
 ## Depends on
 
-- `build-skill`
+- *(none)*
 
 ## Used by
 

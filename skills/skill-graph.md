@@ -68,7 +68,6 @@ flowchart TD
     BSUB --> PA
 
     BGH --> BSK
-    HW --> BSK
 ```
 
 Reading the graph:
@@ -85,9 +84,9 @@ Reading the graph:
   builds only on the house skill standard; the publication pipeline
   (`best-practices-publishing` → `best-practices-substack`) builds on
   research and specs.
-- **Meta and research** — `hello-world` and the best-practices skills
-  depend on `build-skill` (they were authored per its conventions);
-  `build-skill` and `research-web` depend on nothing.
+- **Meta and research** — `best-practices-github` was authored per the
+  house skill standard (`build-skill`); `build-skill` and `research-web`
+  depend on nothing; `hello-world` is a standalone leaf example.
 
 **Maintenance rule:** the `Depends on` sections are the single source of
 truth — the `Used by` sections and this graph are their exact inverse
