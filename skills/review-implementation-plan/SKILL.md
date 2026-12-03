@@ -12,7 +12,7 @@ description: >
 
 # Implementation Plan Review
 
-Skill version: 1.0.0 (semver — matches tag skill-review-implementation-plan-1.0.0)
+Skill version: 1.1.0 (semver — matches tag skill-review-implementation-plan-1.1.0)
 Author: Didier Durand
 Date: 2026-12-03
 
@@ -22,7 +22,10 @@ Date: 2026-12-03
   "quick reorders while you're here". The creator applies changes; you
   report findings.
 - **Stay read-only** on the document and its repo (`cat`, `git log`,
-  `git diff`, `git tag -l`).
+  `git diff`, `git tag -l`). **Posting a review on the plan-revision PR is
+  the dialog channel, not a modification** — what remains forbidden in
+  every case: merging, closing/reopening, editing the PR body or title,
+  and any commit/push.
 - **Judge against exactly the house standard** — the
   write-implementation-plan skill
   (`/repo-skills/write-implementation-plan/SKILL.md`) is the normative
@@ -109,14 +112,41 @@ Also checkable in the same pass:
 
 ## Dialog channel — where the review goes
 
-Determined by where the review request came from:
+**Preferred: a GitHub PR on the plan revision** — the PR is the review
+record: every round (findings, verdict, who approved what and when) lives
+in GitHub history, and merging the approved revision IS the sign-off.
 
-- **Mailbox-origin request**: reply through the transport, correlated to
-  the request — the delivered prompt's header line carries the recipe
-  (`send.sh <from> <body> --type=reply --correlation-id=<id>`). One reply
-  per round.
-- **Direct / local request**: deliver the same structured output to the
-  requester — never post anywhere.
+The division of labor between requester and reviewer:
+
+- **The requester** proposes the plan revision as a PR (branch + PR even
+  for single-file edits) and then asks for the review with a MINIMAL
+  trigger message — mailbox or direct — that names the PR
+  (`owner/repo#<n>`). **The message is only the trigger**; the CONTENT
+  (the plan, its revision, its diff) lives in GitHub, on the PR. Never
+  paste the plan into the request: the PR is the artifact under review
+  and its history is the audit trail.
+- **The reviewer** posts the structured output above as the review on
+  that PR:
+  - `CHANGES REQUESTED` → `gh pr review <n> --request-changes --body "<output>"`
+  - `APPROVED` → `gh pr review <n> --approve --body "<output>"`
+  - Unresolved SUGGESTIONs alongside an approval: `--approve --body ...`
+    mentioning them as non-blocking follow-ups (never downgrade to a
+    blocking state just because suggestions exist).
+
+Fallbacks, in order of preference:
+
+- **Mailbox-origin request without a PR**: reply through the transport,
+  correlated to the request — the delivered prompt's header line carries
+  the recipe (`send.sh <from> <body> --type=reply --correlation-id=<id>`) —
+  and state ONCE that the next revision should arrive as a PR (the
+  history stays in the mailbox only as long as the exchange dirs do).
+- **Direct / local request** (the user or a colleague asks in chat or
+  hands you the file): deliver the same structured output directly to
+  the requester — never post anywhere.
+
+The creator's revised plan comes back as a new PR (preferred) or the
+same channel the request used: a new revision (new header version + tag)
+triggers your re-review.
 
 ## Tone
 
