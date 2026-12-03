@@ -143,7 +143,6 @@ the repo, so any agent or reader can pin a requirements baseline:
 
 - `research-web`
 - `prompt-agent`
-- `build-skill`
 
 ## Used by
 

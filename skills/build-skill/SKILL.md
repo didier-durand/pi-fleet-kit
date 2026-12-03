@@ -192,6 +192,4 @@ not in this SKILL.md.
 
 ## Used by
 
-- `best-practices-github`
-- `write-implementation-plan`
-- `write-specifications`
+- *(none)*

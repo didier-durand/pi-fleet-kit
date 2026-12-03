@@ -296,7 +296,7 @@ Rules:
 
 ## Depends on
 
-- `build-skill`
+- *(none)*
 
 ## Used by
 

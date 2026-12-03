@@ -150,7 +150,6 @@ round followed:
 
 - `write-specifications`
 - `prompt-agent`
-- `build-skill`
 
 ## Used by
 

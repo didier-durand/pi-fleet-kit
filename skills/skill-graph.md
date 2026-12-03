@@ -42,10 +42,8 @@ flowchart TD
 
     WS --> RW
     WS --> PA
-    WS --> BSK
     WIP --> WS
     WIP --> PA
-    WIP --> BSK
     WC --> BGH
     WC --> WPR
     WC --> RPR
@@ -67,7 +65,6 @@ flowchart TD
     BSUB --> RW
     BSUB --> PA
 
-    BGH --> BSK
 ```
 
 Reading the graph:
@@ -84,9 +81,10 @@ Reading the graph:
   builds only on the house skill standard; the publication pipeline
   (`best-practices-publishing` → `best-practices-substack`) builds on
   research and specs.
-- **Meta and research** — `best-practices-github` was authored per the
-  house skill standard (`build-skill`); `build-skill` and `research-web`
-  depend on nothing; `hello-world` is a standalone leaf example.
+- **Meta and research** — `build-skill` is the meta-skill: it is loaded
+  when a skill is being created or refactored, but no skill depends on it
+  at runtime — it, `research-web` and `hello-world` are dependency-free
+  leaves.
 
 **Maintenance rule:** the `Depends on` sections are the single source of
 truth — the `Used by` sections and this graph are their exact inverse
