@@ -45,8 +45,10 @@ flowchart TD
 
     WS --> RW
     WS --> PA
+    WS --> RDG
     WIP --> WS
     WIP --> PA
+    WIP --> RDG
     WC --> WIP
     WC --> BGH
     WC --> WPR

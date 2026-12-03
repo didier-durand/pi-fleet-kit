@@ -12,7 +12,7 @@ description: >
 
 # Implementation Plans
 
-Skill version: 1.0.1 (semver — matches tag skill-write-implementation-plan-1.0.1)
+Skill version: 1.1.0 (semver — matches tag skill-write-implementation-plan-1.1.0)
 Author: Didier Durand
 Date: 2026-11-24
 
@@ -157,6 +157,7 @@ round followed:
 
 ## Depends on
 
+- `review-dialog`
 - `write-specifications`
 - `prompt-agent`
 

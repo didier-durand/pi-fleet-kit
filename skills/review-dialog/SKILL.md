@@ -145,3 +145,5 @@ perfection.
 - `review-specifications`
 - `review-implementation-plan`
 - `apply-pull-request-review`
+- `write-specifications`
+- `write-implementation-plan`
