@@ -102,8 +102,8 @@ jobs:
           echo "| ✅ | Downloaded from GHCR | linux/arm64 | digest pull (--platform) |" >> /tmp/job-summary.md
 
       # Identical checks on both platforms: entrypoint + pi version, and
-      # the toolchain agents depend on (git / gh / node) — one summary row
-      # per tool (git / gh / node).
+      # the toolchain agents depend on (git / gh / node / python3) — one
+      # summary row per tool.
       - name: Smoke-run the pulled image (amd64)
         run: |
           IMG=ghcr.io/${{ github.repository_owner }}/pi-sandbox@${{ steps.build.outputs.digest }}
@@ -116,9 +116,10 @@ jobs:
             git --version
             gh --version | head -1 | cut -d" " -f1-3
             echo "node $(node --version)"
+            python3 --version
           ')
           echo "$TOOLS"
-          [ "$(echo "$TOOLS" | wc -l)" = "3" ] || { echo "toolchain check failed: expected 3 tools" >&2; exit 1; }
+          [ "$(echo "$TOOLS" | wc -l)" = "4" ] || { echo "toolchain check failed: expected 4 tools" >&2; exit 1; }
           echo "| ✅ | Entrypoint smoke run (\`pi --version\`) | linux/amd64 | $PI_OUT |" >> /tmp/job-summary.md
           echo "$TOOLS" | while IFS= read -r line; do
             TOOL=$(echo "$line" | awk '{print $1}')
@@ -135,9 +136,10 @@ jobs:
             git --version
             gh --version | head -1 | cut -d" " -f1-3
             echo "node $(node --version)"
+            python3 --version
           ')
           echo "$TOOLS"
-          [ "$(echo "$TOOLS" | wc -l)" = "3" ] || { echo "toolchain check failed: expected 3 tools" >&2; exit 1; }
+          [ "$(echo "$TOOLS" | wc -l)" = "4" ] || { echo "toolchain check failed: expected 4 tools" >&2; exit 1; }
           echo "| ✅ | Entrypoint smoke run (\`pi --version\`) | linux/arm64 (QEMU) | $PI_OUT |" >> /tmp/job-summary.md
           echo "$TOOLS" | while IFS= read -r line; do
             TOOL=$(echo "$line" | awk '{print $1}')

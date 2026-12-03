@@ -19,6 +19,22 @@ RUN curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
   && apt-get update \
   && apt-get install -y --no-install-recommends gh \
   && rm -rf /var/lib/apt/lists/*
+# Python 3.12 (baked in): python-build-standalone standalone build — the
+# Substack publishing toolchain requires >= 3.12 (3.11 fails on nested
+# f-strings), and the unprivileged-agent design rule means it must be IN
+# the image, not bootstrapped at runtime. Pinned release for reproducible
+# builds; TARGETARCH (amd64|arm64 from buildx) maps to the standalone
+# build's arch names, falling back to the host uname for plain builds.
+ARG PYTHON_RELEASE=20261201
+ARG PYTHON_VERSION=3.12.16
+RUN PY_ARCH=$(case "${TARGETARCH:-$(uname -m)}" in arm64|aarch64) echo aarch64 ;; *) echo x86_64 ;; esac) \
+ && curl -fsSL -o /tmp/python.tar.gz \
+      "https://github.com/astral-sh/python-build-standalone/releases/download/${PYTHON_RELEASE}/cpython-${PYTHON_VERSION}%2B${PYTHON_RELEASE}-${PY_ARCH}-unknown-linux-gnu-install_only.tar.gz" \
+ && tar -C /usr/local -xzf /tmp/python.tar.gz \
+ && rm /tmp/python.tar.gz \
+ && /usr/local/bin/python3 --version \
+ && /usr/local/bin/python3 -m pip --version
+
 # PI_INSTALL_BUST: the CI workflow passes a unique value per run (github.run_id),
 # forcing a fresh npm install — picks up the latest pi version from the
 # registry even when the Dockerfile hasn't changed (Docker layer cache
