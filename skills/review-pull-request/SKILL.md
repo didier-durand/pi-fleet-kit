@@ -3,7 +3,7 @@ name: review-pull-request
 description: >
   Reviews a pull request against the house PR-body standard (Summary /
   Evidence / Merge Danger) and the quality of the change itself — the
-  code-review checklist of the review family. Strictly read-only on the
+  pull-request checklist of the review family. Strictly read-only on the
   reviewed artifacts; output is severity-tagged findings posted back to
   GitHub as a review, iterating with the creator (review → fix →
   re-review) until an explicit approval verdict. The shared review
@@ -15,11 +15,11 @@ description: >
 
 # Pull Request Review
 
-Skill version: 1.1.0 (semver — matches tag skill-review-pull-request-1.1.0)
+Skill version: 1.1.1 (semver — matches tag skill-review-pull-request-1.1.1)
 Author: Didier Durand
 Date: 2026-12-03
 
-The code-review CHECKLIST of the review family. The shared review
+The pull-request CHECKLIST of the review family. The shared review
 protocol — read-only constraints, severity-tagged findings, the
 structured output block, the PR-first dialog channel (trigger message,
 `gh pr review` mechanics, one PR carrying all rounds), tone — comes from
