@@ -11,7 +11,7 @@ description: >
 
 # GitHub Best Practices for Agents
 
-Skill version: 1.1.0 (semver — matches tag skill-best-practices-github-1.1.0)
+Skill version: 1.1.1 (semver — matches tag skill-best-practices-github-1.1.1)
 Author: Didier Durand
 Date: 2026-12-03
 
@@ -34,6 +34,10 @@ Run these checks once per session, before the first GitHub operation:
 git config --global user.name  # must be non-empty
 git config --global user.email # must be non-empty
 
+# Signing: is this environment signing commits? (fleet default when the
+# signing key is mounted; portable repos may not sign)
+git config --global commit.gpgsign || true  # true = every commit is signed
+
 # Auth: gh CLI ready? (prints the account if OK)
 gh auth status
 
@@ -48,6 +52,7 @@ Decision table:
 | `user.name`/`user.email` | empty | Set them from context if known; otherwise ASK the user — never invent an identity |
 | `gh auth status` | fails | Fall back to `GITHUB_TOKEN` (see §2); if neither works, stop and report |
 | `GITHUB_TOKEN` | missing | Use `gh` OAuth if logged in; otherwise ask the user |
+| `commit.gpgsign` | false | Signing is environment-provided (fleet: the mounted key auto-configures it) — if false, commit unsigned and do NOT attempt to configure keys yourself; mention it in the delivery note |
 | remote uses SSH (`git@github.com:`) | but no SSH key | Switch the remote to HTTPS (`git remote set-url origin https://github.com/OWNER/REPO.git`) |
 
 ## 2. Authentication rules
