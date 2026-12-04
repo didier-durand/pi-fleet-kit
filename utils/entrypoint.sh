@@ -104,8 +104,17 @@ if [[ -s "$SIGN_KEY" ]]; then
     # GPG_PASSPHRASE rides the same compose passthrough as the other creds.
     gpg --batch --pinentry-mode loopback --passphrase "${GPG_PASSPHRASE:-}" --import "$SIGN_KEY" 2>/dev/null \
       || echo "[entrypoint] WARNING: GPG key import failed (wrong GPG_PASSPHRASE?) — commits will fail signature verification" >&2
-    # signing itself also goes through gpg: allow loopback there too
-    git config --global gpg.program "gpg --pinentry-mode loopback --passphrase \"${GPG_PASSPHRASE:-}\"" 2>/dev/null || true
+    # signing itself also goes through gpg: loopback + passphrase-file
+    # (a passphrase-protected key needs the passphrase at SIGN time too —
+    # a passphrase-file avoids the quoting hell of embedding it in
+    # gpg.program); the passphrase-less key needs no override
+    if [ -n "${GPG_PASSPHRASE:-}" ]; then
+      printf "%s\n" "$GPG_PASSPHRASE" > "$GNUPGHOME/passphrase"
+      chmod 600 "$GNUPGHOME/passphrase"
+      git config --global gpg.program "gpg --batch --pinentry-mode loopback --passphrase-file $GNUPGHOME/passphrase"
+    else
+      git config --global --unset gpg.program 2>/dev/null || true
+    fi
     # git resolves the signing key from the committer email (the uids on the
     # imported key carry every agent address)
     git config --global user.signingkey "$(git config --global user.email)"
