@@ -4,7 +4,7 @@
 FROM node:24-bookworm-slim
 
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends bash ca-certificates curl git ripgrep openssh-client \
+  && apt-get install -y --no-install-recommends bash ca-certificates curl git ripgrep openssh-client gnupg \
   && rm -rf /var/lib/apt/lists/*
 
 # GitHub CLI (gh): not in Debian bookworm's main repository — install from
