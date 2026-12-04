@@ -140,7 +140,7 @@ Each agent loads **only the skills assigned to it** — defined in
 | `pi-review-1` | `best-practices-github`, `review-pull-request`, `review-dialog`, `review-specifications`, `review-implementation-plan`, `prompt-agent`, `message-agent` |
 | `pi-review-2` | `best-practices-github`, `review-pull-request`, `message-agent` |
 | `pi-research` | `best-practices-publishing`, `best-practices-github`, `research-web`, `best-practices-python`, `message-agent` |
-| `pi-personal` | `best-practices-publishing`, `hello-world`, `best-practices-github`, `research-web`, `message-agent` |
+| `pi-personal` | `best-practices-publishing`, `best-practices-github`, `message-agent`, `best-practices-substack`, `best-practices-python` |
 
 To change an agent's list: edit that service's two blocks in `compose.yml`
 (the mounts under `volumes:` and the `--skill` flags under `command:`), then
