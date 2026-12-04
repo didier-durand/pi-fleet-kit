@@ -48,8 +48,8 @@ verifies the chosen id exists and is reachable on the wire.
 | `bash /repo-extensions/prompt-trigger/send.sh` exists | missing | Extension not mounted — same conclusion as above; stop |
 | Recipient exchange dir exists: `"$PI_TRIGGER_DIR/../<to>"` | missing | Unknown or unwired recipient — list peers with `ls "$PI_TRIGGER_DIR/.."` and confirm the exact id with the user; stop |
 
-The full fleet roster: `pi-fleet-kit` `pi-developer-1` `pi-coding-1` `pi-coding-2`
-`pi-review-1` `pi-review-2` `pi-research` `pi-personal` (the recipient id is the
+The full fleet roster: `pi-fleet-kit` `pi-developer-1` `pi-developer-2` `pi-coding-1`
+`pi-coding-2` `pi-review-1` `pi-review-2` `pi-research` `pi-personal` (the recipient id is the
 exchange dir name, nothing else).
 
 ## Procedure
