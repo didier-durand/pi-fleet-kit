@@ -11,7 +11,7 @@
 #                          pre-exist and be host-owned — docker
 #                          would otherwise create missing bind-mount sources
 #                          as root and lock the agents out of their maildirs)
-#   .ssh/pi-agent-signing  the agents' GPG signing key
+#   .ssh/pi-agent-signing  the agents' SSH signing key
 # Export PI_FLEET_KIT_HOME on the host (or set it in .env) to relocate the
 # whole fleet; the default keeps the classic layout.
 #
