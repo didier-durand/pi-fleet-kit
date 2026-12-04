@@ -92,16 +92,16 @@ services:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-exchange:/exchange
       # Fleet registry + shared fleet-level files (read-only):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/fleet:/fleet:ro
-      # Dedicated SSH signing key (host: $PI_FLEET_KIT_HOME/.ssh/pi-agent-signing). Signing-only
-      # key registered on GitHub as "Signing key" -> Verified badges.
-      - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing:/home/pi/.ssh/signing_key:ro
+      # Per-agent signing key (GPG registered per agent identity on GitHub):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing-pi-fleet-kit:/home/pi/.ssh/signing_key:ro
     environment:
       - OPENROUTER_API_KEY
       # GitHub auth (host passthrough — no need to define these in .env if
       # they are exported in the shell running docker compose):
       - GITHUB_TOKEN
       - GITHUB_USER_NAME
-      - GITHUB_USER_EMAIL
+      # Per-agent commit email (matches the agent's registered GPG key):
+      - GITHUB_USER_EMAIL=durand.didier+pi-fleet-kit@gmail.com
       # Pi Packages auto-installed into the agent home on first launch:
       - PI_PACKAGES=npm:pi-web-access
       # pi-obs telemetry ENABLED fleet-wide (owner's decision: every fleet
@@ -174,16 +174,16 @@ services:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-exchange:/exchange
       # Fleet registry + shared fleet-level files (read-only):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/fleet:/fleet:ro
-      # Dedicated SSH signing key (host: $PI_FLEET_KIT_HOME/.ssh/pi-agent-signing). Signing-only
-      # key registered on GitHub as "Signing key" -> Verified badges.
-      - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing:/home/pi/.ssh/signing_key:ro
+      # Per-agent signing key (GPG registered per agent identity on GitHub):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing-pi-developer-1:/home/pi/.ssh/signing_key:ro
     environment:
       - OPENROUTER_API_KEY
       # GitHub auth (host passthrough — no need to define these in .env if
       # they are exported in the shell running docker compose):
       - GITHUB_TOKEN
       - GITHUB_USER_NAME
-      - GITHUB_USER_EMAIL
+      # Per-agent commit email (matches the agent's registered GPG key):
+      - GITHUB_USER_EMAIL=durand.didier+pi-developer-1@gmail.com
       # Pi Packages auto-installed into the agent home on first launch:
       - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
@@ -251,16 +251,16 @@ services:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-exchange:/exchange
       # Fleet registry + shared fleet-level files (read-only):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/fleet:/fleet:ro
-      # Dedicated SSH signing key (host: $PI_FLEET_KIT_HOME/.ssh/pi-agent-signing). Signing-only
-      # key registered on GitHub as "Signing key" -> Verified badges.
-      - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing:/home/pi/.ssh/signing_key:ro
+      # Per-agent signing key (GPG registered per agent identity on GitHub):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing-pi-developer-2:/home/pi/.ssh/signing_key:ro
     environment:
       - OPENROUTER_API_KEY
       # GitHub auth (host passthrough — no need to define these in .env if
       # they are exported in the shell running docker compose):
       - GITHUB_TOKEN
       - GITHUB_USER_NAME
-      - GITHUB_USER_EMAIL
+      # Per-agent commit email (matches the agent's registered GPG key):
+      - GITHUB_USER_EMAIL=durand.didier+pi-developer-2@gmail.com
       # Pi Packages auto-installed into the agent home on first launch:
       - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
@@ -322,16 +322,16 @@ services:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-exchange:/exchange
       # Fleet registry + shared fleet-level files (read-only):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/fleet:/fleet:ro
-      # Dedicated SSH signing key (host: $PI_FLEET_KIT_HOME/.ssh/pi-agent-signing). Signing-only
-      # key registered on GitHub as "Signing key" -> Verified badges.
-      - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing:/home/pi/.ssh/signing_key:ro
+      # Per-agent signing key (GPG registered per agent identity on GitHub):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing-pi-coding-1:/home/pi/.ssh/signing_key:ro
     environment:
       - OPENROUTER_API_KEY
       # GitHub auth (host passthrough — no need to define these in .env if
       # they are exported in the shell running docker compose):
       - GITHUB_TOKEN
       - GITHUB_USER_NAME
-      - GITHUB_USER_EMAIL
+      # Per-agent commit email (matches the agent's registered GPG key):
+      - GITHUB_USER_EMAIL=durand.didier+pi-coding-1@gmail.com
       # Pi Packages auto-installed into the agent home on first launch:
       - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
@@ -393,16 +393,16 @@ services:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-exchange:/exchange
       # Fleet registry + shared fleet-level files (read-only):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/fleet:/fleet:ro
-      # Dedicated SSH signing key (host: $PI_FLEET_KIT_HOME/.ssh/pi-agent-signing). Signing-only
-      # key registered on GitHub as "Signing key" -> Verified badges.
-      - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing:/home/pi/.ssh/signing_key:ro
+      # Per-agent signing key (GPG registered per agent identity on GitHub):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing-pi-coding-2:/home/pi/.ssh/signing_key:ro
     environment:
       - OPENROUTER_API_KEY
       # GitHub auth (host passthrough — no need to define these in .env if
       # they are exported in the shell running docker compose):
       - GITHUB_TOKEN
       - GITHUB_USER_NAME
-      - GITHUB_USER_EMAIL
+      # Per-agent commit email (matches the agent's registered GPG key):
+      - GITHUB_USER_EMAIL=durand.didier+pi-coding-2@gmail.com
       # Pi Packages auto-installed into the agent home on first launch:
       - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
@@ -459,16 +459,16 @@ services:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-exchange:/exchange
       # Fleet registry + shared fleet-level files (read-only):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/fleet:/fleet:ro
-      # Dedicated SSH signing key (host: $PI_FLEET_KIT_HOME/.ssh/pi-agent-signing). Signing-only
-      # key registered on GitHub as "Signing key" -> Verified badges.
-      - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing:/home/pi/.ssh/signing_key:ro
+      # Per-agent signing key (GPG registered per agent identity on GitHub):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing-pi-review-1:/home/pi/.ssh/signing_key:ro
     environment:
       - OPENROUTER_API_KEY
       # GitHub auth (host passthrough — no need to define these in .env if
       # they are exported in the shell running docker compose):
       - GITHUB_TOKEN
       - GITHUB_USER_NAME
-      - GITHUB_USER_EMAIL
+      # Per-agent commit email (matches the agent's registered GPG key):
+      - GITHUB_USER_EMAIL=durand.didier+pi-review-1@gmail.com
       # Pi Packages auto-installed into the agent home on first launch:
       - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
@@ -524,16 +524,16 @@ services:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-exchange:/exchange
       # Fleet registry + shared fleet-level files (read-only):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/fleet:/fleet:ro
-      # Dedicated SSH signing key (host: $PI_FLEET_KIT_HOME/.ssh/pi-agent-signing). Signing-only
-      # key registered on GitHub as "Signing key" -> Verified badges.
-      - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing:/home/pi/.ssh/signing_key:ro
+      # Per-agent signing key (GPG registered per agent identity on GitHub):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing-pi-review-2:/home/pi/.ssh/signing_key:ro
     environment:
       - OPENROUTER_API_KEY
       # GitHub auth (host passthrough — no need to define these in .env if
       # they are exported in the shell running docker compose):
       - GITHUB_TOKEN
       - GITHUB_USER_NAME
-      - GITHUB_USER_EMAIL
+      # Per-agent commit email (matches the agent's registered GPG key):
+      - GITHUB_USER_EMAIL=durand.didier+pi-review-2@gmail.com
       # Pi Packages auto-installed into the agent home on first launch:
       - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
@@ -593,16 +593,16 @@ services:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-exchange:/exchange
       # Fleet registry + shared fleet-level files (read-only):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/fleet:/fleet:ro
-      # Dedicated SSH signing key (host: $PI_FLEET_KIT_HOME/.ssh/pi-agent-signing). Signing-only
-      # key registered on GitHub as "Signing key" -> Verified badges.
-      - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing:/home/pi/.ssh/signing_key:ro
+      # Per-agent signing key (GPG registered per agent identity on GitHub):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing-pi-research:/home/pi/.ssh/signing_key:ro
     environment:
       - OPENROUTER_API_KEY
       # GitHub auth (host passthrough — no need to define these in .env if
       # they are exported in the shell running docker compose):
       - GITHUB_TOKEN
       - GITHUB_USER_NAME
-      - GITHUB_USER_EMAIL
+      # Per-agent commit email (matches the agent's registered GPG key):
+      - GITHUB_USER_EMAIL=durand.didier+pi-research@gmail.com
       # Pi Packages auto-installed into the agent home on first launch:
       - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
@@ -662,9 +662,8 @@ services:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-exchange:/exchange
       # Fleet registry + shared fleet-level files (read-only):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/fleet:/fleet:ro
-      # Dedicated SSH signing key (host: $PI_FLEET_KIT_HOME/.ssh/pi-agent-signing). Signing-only
-      # key registered on GitHub as "Signing key" -> Verified badges.
-      - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing:/home/pi/.ssh/signing_key:ro
+      # Per-agent signing key (GPG registered per agent identity on GitHub):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing-pi-personal:/home/pi/.ssh/signing_key:ro
     environment:
       - OPENROUTER_API_KEY
       # GitHub auth (host passthrough — no need to define these in .env if
@@ -680,7 +679,8 @@ services:
       # X OAuth app credentials (host passthrough):
       - X_CLIENT_ID
       - X_CLIENT_SECRET
-      - GITHUB_USER_EMAIL
+      # Per-agent commit email (matches the agent's registered GPG key):
+      - GITHUB_USER_EMAIL=durand.didier+pi-personal@gmail.com
       # Pi Packages auto-installed into the agent home on first launch:
       - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318

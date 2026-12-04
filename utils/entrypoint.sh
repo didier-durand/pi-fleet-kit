@@ -74,8 +74,19 @@ fi
 # type: Signing key); then commits made here show the Verified badge.
 SIGN_KEY="${HOME}/.ssh/signing_key"
 if [[ -s "$SIGN_KEY" ]]; then
-  git config --global gpg.format ssh
-  git config --global user.signingkey "$SIGN_KEY"
+  # signing format: a sibling <key>.format file says "gpg" when the mounted
+  # key is a GPG keyblock (per-agent GPG keys registered on GitHub per agent
+  # email); default ssh (the original SSH signing key setup)
+  SIGN_FORMAT="ssh"
+  if [ -s "${SIGN_KEY}.format" ] && [ "$(cat "${SIGN_KEY}.format")" = "gpg" ]; then
+    SIGN_FORMAT="gpg"
+    # GPG signing needs the key id: with one key in the keyring, git resolves
+    # it from the committer email (each agent email has its own GPG key)
+    git config --global user.signingkey "$(git config --global user.email)"
+  else
+    git config --global user.signingkey "$SIGN_KEY"
+  fi
+  git config --global gpg.format "$SIGN_FORMAT"
   git config --global commit.gpgsign true
 fi
 
