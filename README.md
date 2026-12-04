@@ -137,7 +137,7 @@ Each agent loads **only the skills assigned to it** — defined in
 | `pi-developer-2` | `best-practices-github`, `write-specifications`, `write-implementation-plan`, `research-web`, `review-dialog`, `review-specifications`, `review-implementation-plan`, `best-practices-python`, `prompt-agent`, `message-agent` |
 | `pi-coding-1` | `best-practices-github`, `write-code`, `write-implementation-plan`, `write-pull-request`, `prompt-agent`, `message-agent` |
 | `pi-coding-2` | `best-practices-github`, `write-code`, `write-implementation-plan`, `write-pull-request`, `prompt-agent`, `message-agent` |
-| `pi-review-1` | `best-practices-github`, `review-pull-request`, `review-dialog`, `prompt-agent`, `message-agent` |
+| `pi-review-1` | `best-practices-github`, `review-pull-request`, `review-dialog`, `message-agent` |
 | `pi-review-2` | `best-practices-github`, `review-pull-request`, `message-agent` |
 | `pi-research` | `best-practices-publishing`, `best-practices-github`, `research-web`, `best-practices-python`, `message-agent` |
 | `pi-personal` | `best-practices-publishing`, `best-practices-github`, `message-agent`, `best-practices-substack`, `best-practices-python` |
