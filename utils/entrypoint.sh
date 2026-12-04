@@ -80,8 +80,14 @@ if [[ -s "$SIGN_KEY" ]]; then
   SIGN_FORMAT="ssh"
   if [ -s "${SIGN_KEY}.format" ] && [ "$(cat "${SIGN_KEY}.format")" = "gpg" ]; then
     SIGN_FORMAT="gpg"
-    # GPG signing needs the key id: with one key in the keyring, git resolves
-    # it from the committer email (each agent email has its own GPG key)
+    # GPG signing needs the key IN THE KEYRING: import the mounted exported
+    # secret key (one key, many uids — one per agent email). The keyring is
+    # per-container ephemeral (signing-only use; recreated every boot).
+    export GNUPGHOME="${HOME}/.gnupg"
+    mkdir -p "$GNUPGHOME" && chmod 700 "$GNUPGHOME"
+    gpg --import "$SIGN_KEY" 2>/dev/null || echo "[entrypoint] WARNING: GPG key import failed — commits will fail signature verification" >&2
+    # git resolves the signing key from the committer email (the uids on the
+    # imported key carry every agent address)
     git config --global user.signingkey "$(git config --global user.email)"
   else
     git config --global user.signingkey "$SIGN_KEY"
