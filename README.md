@@ -132,15 +132,15 @@ Each agent loads **only the skills assigned to it** — defined in
 
 | Agent | Skills |
 |---|---|
-| `pi-fleet-kit` | `build-skill`, `best-practices-github`, `message-agent` |
-| `pi-developer-1` | `best-practices-github`, `write-specifications`, `write-implementation-plan`, `research-web`, `review-dialog`, `review-specifications`, `review-implementation-plan`, `prompt-agent`, `message-agent` |
-| `pi-developer-2` | `best-practices-github`, `write-specifications`, `write-implementation-plan`, `research-web`, `review-dialog`, `review-specifications`, `review-implementation-plan`, `best-practices-python`, `prompt-agent`, `message-agent` |
-| `pi-coding-1` | `best-practices-github`, `write-code`, `write-implementation-plan`, `write-pull-request`, `prompt-agent`, `message-agent` |
-| `pi-coding-2` | `best-practices-github`, `write-code`, `write-implementation-plan`, `write-pull-request`, `prompt-agent`, `message-agent` |
-| `pi-review-1` | `best-practices-github`, `review-pull-request`, `review-dialog`, `message-agent` |
-| `pi-review-2` | `best-practices-github`, `review-pull-request`, `message-agent` |
-| `pi-research` | `best-practices-publishing`, `best-practices-github`, `research-web`, `best-practices-python`, `message-agent` |
-| `pi-personal` | `best-practices-publishing`, `best-practices-github`, `message-agent`, `best-practices-substack`, `best-practices-python` |
+| `pi-fleet-kit` | `best-practices-github`, `best-practices-python`, `build-skill`, `message-agent` |
+| `pi-developer-1` | `best-practices-github`, `best-practices-python`, `message-agent`, `prompt-agent`, `research-web`, `review-dialog`, `review-implementation-plan`, `review-specifications`, `write-implementation-plan`, `write-specifications` |
+| `pi-developer-2` | `best-practices-github`, `best-practices-python`, `message-agent`, `prompt-agent`, `research-web`, `review-dialog`, `review-implementation-plan`, `review-specifications`, `write-implementation-plan`, `write-specifications` |
+| `pi-coding-1` | `best-practices-github`, `best-practices-python`, `message-agent`, `prompt-agent`, `write-code`, `write-implementation-plan`, `write-pull-request` |
+| `pi-coding-2` | `best-practices-github`, `best-practices-python`, `message-agent`, `prompt-agent`, `write-code`, `write-implementation-plan`, `write-pull-request` |
+| `pi-review-1` | `best-practices-github`, `best-practices-python`, `message-agent`, `review-dialog`, `review-pull-request` |
+| `pi-review-2` | `best-practices-github`, `best-practices-python`, `message-agent`, `review-dialog`, `review-pull-request` |
+| `pi-research` | `best-practices-github`, `best-practices-publishing`, `best-practices-python`, `message-agent`, `research-web` |
+| `pi-personal` | `best-practices-github`, `best-practices-publishing`, `best-practices-python`, `best-practices-substack`, `message-agent` |
 
 To change an agent's list: edit that service's two blocks in `compose.yml`
 (the mounts under `volumes:` and the `--skill` flags under `command:`), then

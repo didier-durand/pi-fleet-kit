@@ -78,11 +78,13 @@ services:
       - pi-fleet-kit-home:/home/pi/.pi/agent
       # The agent's working folder:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents/pi-fleet-kit:/workspace
-      # Skills for THIS agent only (build-skill, best-practices-github, message-agent):
+      # Skills for THIS agent only (build-skill, best-practices-github, message-agent, best-practices-python):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/build-skill:/repo-skills/build-skill:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-github:/repo-skills/best-practices-github:ro
       # Peer messaging (the message-agent skill — the transport for agent-to-agent mail):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/message-agent:/repo-skills/message-agent:ro
+      # Python house standard (best-practices-python):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-python:/repo-skills/best-practices-python:ro
       # Read-only repo mount: extensions stay one git pull away from all
       # agents (git-status is loaded via --extension below):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/extensions:/repo-extensions:ro
@@ -132,6 +134,7 @@ services:
        "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
        "--skill", "/repo-skills/build-skill",
        "--skill", "/repo-skills/best-practices-github",
+       "--skill", "/repo-skills/best-practices-python",
        "--skill", "/repo-skills/message-agent"]
     # Uncomment to reach MCP servers or services running on the host:
     # extra_hosts:
@@ -153,7 +156,7 @@ services:
       - pi-developer-1-home:/home/pi/.pi/agent
       # The agent's working folder:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents/pi-developer-1:/workspace
-      # Skills for THIS agent only (best-practices-github, write-specifications, write-implementation-plan, research-web, review-dialog, review-specifications, review-implementation-plan, prompt-agent, message-agent):
+      # Skills for THIS agent only (best-practices-github, write-specifications, write-implementation-plan, research-web, review-dialog, review-specifications, review-implementation-plan, prompt-agent, message-agent, best-practices-python):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-github:/repo-skills/best-practices-github:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-specifications:/repo-skills/write-specifications:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-implementation-plan:/repo-skills/write-implementation-plan:ro
@@ -167,6 +170,8 @@ services:
       # Inter-agent work orders (the prompt-agent skill — the WHAT of delegation):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/prompt-agent:/repo-skills/prompt-agent:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/message-agent:/repo-skills/message-agent:ro
+      # Python house standard (best-practices-python):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-python:/repo-skills/best-practices-python:ro
       # Read-only repo mount: extensions stay one git pull away from all
       # agents (git-status is loaded via --extension below):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/extensions:/repo-extensions:ro
@@ -216,6 +221,7 @@ services:
        "--skill", "/repo-skills/review-specifications",
        "--skill", "/repo-skills/review-implementation-plan",
        "--skill", "/repo-skills/prompt-agent",
+       "--skill", "/repo-skills/best-practices-python",
        "--skill", "/repo-skills/message-agent"]
     # Uncomment to reach MCP servers or services running on the host:
     # extra_hosts:
@@ -230,7 +236,7 @@ services:
       - pi-developer-2-home:/home/pi/.pi/agent
       # The agent's working folder:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents/pi-developer-2:/workspace
-      # Skills for THIS agent only (best-practices-github, write-specifications, write-implementation-plan, research-web, review-specifications, review-implementation-plan, review-dialog, best-practices-python, prompt-agent, message-agent):
+      # Skills for THIS agent only (best-practices-github, write-specifications, write-implementation-plan, research-web, best-practices-python, review-specifications, review-implementation-plan, review-dialog, prompt-agent, message-agent):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-github:/repo-skills/best-practices-github:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-specifications:/repo-skills/write-specifications:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-implementation-plan:/repo-skills/write-implementation-plan:ro
@@ -311,7 +317,7 @@ services:
       - pi-coding-1-home:/home/pi/.pi/agent
       # The agent's working folder:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents/pi-coding-1:/workspace
-      # Skills for THIS agent only (best-practices-github, write-code, write-implementation-plan, write-pull-request, prompt-agent, message-agent):
+      # Skills for THIS agent only (best-practices-github, write-code, write-implementation-plan, write-pull-request, prompt-agent, message-agent, best-practices-python):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-github:/repo-skills/best-practices-github:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-code:/repo-skills/write-code:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-implementation-plan:/repo-skills/write-implementation-plan:ro
@@ -320,6 +326,8 @@ services:
       # Inter-agent work orders (the prompt-agent skill — the WHAT of delegation):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/prompt-agent:/repo-skills/prompt-agent:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/message-agent:/repo-skills/message-agent:ro
+      # Python house standard (best-practices-python):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-python:/repo-skills/best-practices-python:ro
       # Read-only repo mount: extensions stay one git pull away from all
       # agents (git-status is loaded via --extension below):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/extensions:/repo-extensions:ro
@@ -367,6 +375,7 @@ services:
 
        "--skill", "/repo-skills/write-pull-request",
        "--skill", "/repo-skills/prompt-agent",
+       "--skill", "/repo-skills/best-practices-python",
        "--skill", "/repo-skills/message-agent"]
     # Uncomment to reach MCP servers or services running on the host:
     # extra_hosts:
@@ -384,7 +393,7 @@ services:
       - pi-coding-2-home:/home/pi/.pi/agent
       # The agent's working folder:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents/pi-coding-2:/workspace
-      # Skills for THIS agent only (best-practices-github, write-code, write-implementation-plan, write-pull-request, message-agent, prompt-agent):
+      # Skills for THIS agent only (best-practices-github, write-code, write-implementation-plan, write-pull-request, message-agent, prompt-agent, best-practices-python):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-github:/repo-skills/best-practices-github:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-code:/repo-skills/write-code:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-implementation-plan:/repo-skills/write-implementation-plan:ro
@@ -392,6 +401,8 @@ services:
       # Peer messaging (the message-agent skill — the transport for agent-to-agent mail):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/message-agent:/repo-skills/message-agent:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/prompt-agent:/repo-skills/prompt-agent:ro
+      # Python house standard (best-practices-python):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-python:/repo-skills/best-practices-python:ro
       # Read-only repo mount: extensions stay one git pull away from all
       # agents (git-status is loaded via --extension below):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/extensions:/repo-extensions:ro
@@ -438,6 +449,7 @@ services:
        "--skill", "/repo-skills/write-code",
        "--skill", "/repo-skills/write-pull-request",
        "--skill", "/repo-skills/prompt-agent",
+       "--skill", "/repo-skills/best-practices-python",
        "--skill", "/repo-skills/message-agent"]
     # Uncomment to reach MCP servers or services running on the host:
     # extra_hosts:
@@ -452,13 +464,15 @@ services:
       - pi-review-1-home:/home/pi/.pi/agent
       # The agent's working folder:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents/pi-review-1:/workspace
-      # Skills for THIS agent only (best-practices-github, review-pull-request, review-dialog, message-agent):
+      # Skills for THIS agent only (best-practices-github, review-pull-request, review-dialog, message-agent, best-practices-python):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-github:/repo-skills/best-practices-github:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/review-pull-request:/repo-skills/review-pull-request:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/review-dialog:/repo-skills/review-dialog:ro
       # Peer messaging (the message-agent skill — the transport for agent-to-agent mail;
       # pure responder: review orders arrive, the verdict is replied):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/message-agent:/repo-skills/message-agent:ro
+      # Python house standard (best-practices-python):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-python:/repo-skills/best-practices-python:ro
       # Read-only repo mount: extensions stay one git pull away from all
       # agents (git-status is loaded via --extension below):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/extensions:/repo-extensions:ro
@@ -503,6 +517,7 @@ services:
        "--skill", "/repo-skills/best-practices-github",
        "--skill", "/repo-skills/review-pull-request",
        "--skill", "/repo-skills/review-dialog",
+       "--skill", "/repo-skills/best-practices-python",
        "--skill", "/repo-skills/message-agent"]
     # Uncomment to reach MCP servers or services running on the host:
     # extra_hosts:
@@ -518,12 +533,14 @@ services:
       - pi-review-2-home:/home/pi/.pi/agent
       # The agent's working folder:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents/pi-review-2:/workspace
-      # Skills for THIS agent only (best-practices-github, review-pull-request, review-dialog, message-agent):
+      # Skills for THIS agent only (best-practices-github, review-pull-request, review-dialog, message-agent, best-practices-python):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-github:/repo-skills/best-practices-github:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/review-pull-request:/repo-skills/review-pull-request:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/review-dialog:/repo-skills/review-dialog:ro
       # Peer messaging (the message-agent skill — the transport for agent-to-agent mail):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/message-agent:/repo-skills/message-agent:ro
+      # Python house standard (best-practices-python):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-python:/repo-skills/best-practices-python:ro
       # Read-only repo mount: extensions stay one git pull away from all
       # agents (git-status is loaded via --extension below):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/extensions:/repo-extensions:ro
@@ -568,6 +585,7 @@ services:
        "--skill", "/repo-skills/best-practices-github",
        "--skill", "/repo-skills/review-pull-request",
        "--skill", "/repo-skills/review-dialog",
+       "--skill", "/repo-skills/best-practices-python",
        "--skill", "/repo-skills/message-agent"]
     # Uncomment to reach MCP servers or services running on the host:
     # extra_hosts:
@@ -718,9 +736,9 @@ services:
        "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
        "--skill", "/repo-skills/best-practices-publishing",
        "--skill", "/repo-skills/best-practices-github",
+       "--skill", "/repo-skills/best-practices-python",
        "--skill", "/repo-skills/message-agent",
-       "--skill", "/repo-skills/best-practices-substack",
-       "--skill", "/repo-skills/best-practices-python"]
+       "--skill", "/repo-skills/best-practices-substack"]
     # Uncomment to reach MCP servers or services running on the host:
     # extra_hosts:
     #   - "host.docker.internal:host-gateway"
