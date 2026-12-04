@@ -83,6 +83,12 @@ jobs:
             mkdir -p "$PI_FLEET_KIT_HOME/pi-exchange/$agent"
           done
 
+          # the signing key: CI has no personal GPG key — generate an EPHEMERAL
+          # SSH key for this run (the signing mandate needs A key; CI never
+          # pushes commits, so the key never leaves the runner)
+          mkdir -p "$PI_FLEET_KIT_HOME/.ssh"
+          ssh-keygen -t ed25519 -f "$PI_FLEET_KIT_HOME/.ssh/pi-agent-signing" -N "" -C "ci-ephemeral" -q
+
       - name: Start the collector (the CI telemetry backend)
         run: |
           docker compose up -d otlp-collector

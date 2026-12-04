@@ -64,8 +64,12 @@ jobs:
           # The prompt has a deterministic answer ("4") for the correlation check.
           PROMPT='What is 2+2? Reply with just the number.'
           echo "PROMPT=$PROMPT" >> "$GITHUB_ENV"
+          # a stub signing key: the entrypoint refuses to boot without one
+          STUB=$(mktemp -d)
+          mkdir -p "$STUB/.ssh" && echo "stub-signing-key" > "$STUB/.ssh/signing_key"
           docker run --rm \
             --add-host=host.docker.internal:host-gateway \
+            -v "$STUB/.ssh/signing_key:/home/pi/.ssh/signing_key:ro" \
             -e OPENROUTER_API_KEY \
             -e PI_OBS_OTLP_ENDPOINT=http://host.docker.internal:14318 \
             -e PI_OBS_RESOURCE_SERVICE=pi-agent-otel-live-test \
