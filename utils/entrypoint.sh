@@ -32,7 +32,20 @@ fi
 # Git commit identity (empty vars are fine; git just won't have a name/email
 # set, which only matters when the agent commits):
 git config --global user.name  "${GITHUB_USER_NAME:-}"
-git config --global user.email "${GITHUB_USER_EMAIL:-}"
+# Per-agent identity via Gmail plus-addressing: the base email gets
+# "+<agent-id>" appended, so every agent commits under its OWN address
+# (durand.didier+pi-coding-1@gmail.com, ...) while all deliveries land in
+# the SAME inbox. Requires PI_AGENT_ID (the entrypoint derives it from the
+# compose service identity) and the host email not already carrying a +tag.
+AGENT_EMAIL="${GITHUB_USER_EMAIL:-}"
+if [ -n "$PI_AGENT_ID" ] && [ -n "$AGENT_EMAIL" ]; then
+  base="${AGENT_EMAIL%%@*}"; domain="${AGENT_EMAIL##*@}"
+  case "$base" in
+    *+*) : ;;   # already plus-tagged (e.g. by the operator) — leave untouched
+    *) AGENT_EMAIL="$base+$PI_AGENT_ID@$domain" ;;
+  esac
+fi
+git config --global user.email "$AGENT_EMAIL"
 
 # Auth for git-over-HTTPS without a credential helper: embed the token in
 # the remote URL at clone/push time is the agent's business — here we just
