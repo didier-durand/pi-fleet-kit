@@ -13,7 +13,7 @@ description: >
 
 Skill version: 1.0.0 (semver — matches tag skill-best-practices-python-1.0.0)
 Author: Didier Durand
-Date: 2026-12-03
+Date: 2026-12-04
 
 ## Pre-flight
 
