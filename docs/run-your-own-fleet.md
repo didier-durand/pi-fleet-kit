@@ -29,6 +29,8 @@ $PI_FLEET_KIT_HOME/
 
 **One gotcha the CI workflow encodes explicitly:** the `pi-exchange/<agent>/` directories must **pre-exist and be owned by YOU** before the first bring-up. Docker otherwise auto-creates missing bind-mount sources as **root**, which locks `send.sh` (and the agents) out of the maildirs. Reproduce the CI step:
 
+**Same class of silent failure, different victim:** every bind-mount source must **exist as a file/dir on the host** before the container starts — Docker auto-creates missing ones (as empty dirs). A signing key mounted from a nonexistent host file surfaces as an empty *directory* inside the agent, and the entrypoint now refuses to boot with exactly that diagnosis. Check `ls -la ~/.ssh/pi-agent-signing` if signing fails.
+
 ```bash
 for a in $(docker compose config --services | grep '^pi-'); do
   mkdir -p "$PI_FLEET_KIT_HOME/pi-exchange/$a"
