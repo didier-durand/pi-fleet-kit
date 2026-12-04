@@ -55,8 +55,11 @@ jobs:
       - name: Query the model (amd64)
         run: |
           fmt() { node -e 'console.log(Number(process.argv[1]).toLocaleString("en-US"))' "$1"; }
+          STUB=$(mktemp -d)
+          mkdir -p "$STUB/.ssh" && echo "stub-signing-key" > "$STUB/.ssh/signing_key"
           OUT=$(docker run --rm --platform linux/amd64 \
             -e OPENROUTER_API_KEY \
+            -v "$STUB/.ssh/signing_key:/home/pi/.ssh/signing_key:ro" \
             "$IMG" \
             --model "openrouter/$OPENROUTER_MODEL" \
             --print "Reply with exactly: OK" 2>&1 | tail -1)
@@ -72,8 +75,11 @@ jobs:
       - name: Query the model (arm64, emulated)
         run: |
           fmt() { node -e 'console.log(Number(process.argv[1]).toLocaleString("en-US"))' "$1"; }
+          STUB=$(mktemp -d)
+          mkdir -p "$STUB/.ssh" && echo "stub-signing-key" > "$STUB/.ssh/signing_key"
           OUT=$(docker run --rm --platform linux/arm64 \
             -e OPENROUTER_API_KEY \
+            -v "$STUB/.ssh/signing_key:/home/pi/.ssh/signing_key:ro" \
             "$IMG" \
             --model "openrouter/$OPENROUTER_MODEL" \
             --print "Reply with exactly: OK" 2>&1 | tail -1)
