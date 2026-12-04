@@ -13,7 +13,7 @@ description: >
 
 # The Review Dialog
 
-Skill version: 1.0.0 (semver — matches tag skill-review-dialog-1.0.0)
+Skill version: 1.1.0 (semver — matches tag skill-review-dialog-1.1.0)
 Author: Didier Durand
 Date: 2026-12-03
 
@@ -67,7 +67,9 @@ skill supplies everything else.
 **Preferred: a GitHub PR on the artifact revision** — the PR is the
 review record: every round (findings, verdict, who approved what and
 when) lives in GitHub history, and merging the approved revision IS the
-sign-off.
+sign-off. Every revision commit names the review that produced it, so the
+PR reconstructs the whole dialog: `review: v<k+1> after round <k> from
+pi-review-1 (verdict: APPROVED)`.
 
 The division of labor between requester and reviewer:
 
