@@ -79,7 +79,7 @@ services:
       - pi-fleet-kit-home:/home/pi/.pi/agent
       # The agent's working folder:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents/pi-fleet-kit:/workspace
-      # Skills for THIS agent only (/skill:build-skill, /skill:best-practices-github):
+      # Skills for THIS agent only (build-skill, best-practices-github, message-agent):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/build-skill:/repo-skills/build-skill:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-github:/repo-skills/best-practices-github:ro
       # Peer messaging (the message-agent skill — the transport for agent-to-agent mail):
@@ -92,6 +92,7 @@ services:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-exchange:/exchange
       # Fleet registry + shared fleet-level files (read-only):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/fleet:/fleet:ro
+      # Agent signing key (the signing mandate — see docs/signing-attribution.md):
       - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing:/home/pi/.ssh/signing_key:ro
     environment:
       - OPENROUTER_API_KEY
@@ -152,7 +153,7 @@ services:
       - pi-developer-1-home:/home/pi/.pi/agent
       # The agent's working folder:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents/pi-developer-1:/workspace
-      # Skills for THIS agent only:
+      # Skills for THIS agent only (best-practices-github, write-specifications, write-implementation-plan, research-web, review-dialog, review-specifications, review-implementation-plan, prompt-agent, message-agent):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-github:/repo-skills/best-practices-github:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-specifications:/repo-skills/write-specifications:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-implementation-plan:/repo-skills/write-implementation-plan:ro
@@ -174,6 +175,7 @@ services:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-exchange:/exchange
       # Fleet registry + shared fleet-level files (read-only):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/fleet:/fleet:ro
+      # Agent signing key (the signing mandate — see docs/signing-attribution.md):
       - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing:/home/pi/.ssh/signing_key:ro
     environment:
       - OPENROUTER_API_KEY
@@ -228,7 +230,7 @@ services:
       - pi-developer-2-home:/home/pi/.pi/agent
       # The agent's working folder:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents/pi-developer-2:/workspace
-      # Skills for THIS agent only:
+      # Skills for THIS agent only (best-practices-github, write-specifications, write-implementation-plan, research-web, review-specifications, review-implementation-plan, review-dialog, prompt-agent, message-agent):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-github:/repo-skills/best-practices-github:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-specifications:/repo-skills/write-specifications:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-implementation-plan:/repo-skills/write-implementation-plan:ro
@@ -251,6 +253,7 @@ services:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-exchange:/exchange
       # Fleet registry + shared fleet-level files (read-only):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/fleet:/fleet:ro
+      # Agent signing key (the signing mandate — see docs/signing-attribution.md):
       - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing:/home/pi/.ssh/signing_key:ro
     environment:
       - OPENROUTER_API_KEY
@@ -305,7 +308,7 @@ services:
       - pi-coding-1-home:/home/pi/.pi/agent
       # The agent's working folder:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents/pi-coding-1:/workspace
-      # Skills for THIS agent only (/skill:best-practices-github):
+      # Skills for THIS agent only (best-practices-github, write-code, write-implementation-plan, write-pull-request, prompt-agent, message-agent):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-github:/repo-skills/best-practices-github:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-code:/repo-skills/write-code:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-implementation-plan:/repo-skills/write-implementation-plan:ro
@@ -322,6 +325,7 @@ services:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-exchange:/exchange
       # Fleet registry + shared fleet-level files (read-only):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/fleet:/fleet:ro
+      # Agent signing key (the signing mandate — see docs/signing-attribution.md):
       - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing:/home/pi/.ssh/signing_key:ro
     environment:
       - OPENROUTER_API_KEY
@@ -377,7 +381,7 @@ services:
       - pi-coding-2-home:/home/pi/.pi/agent
       # The agent's working folder:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents/pi-coding-2:/workspace
-      # Skills for THIS agent only (/skill:best-practices-github):
+      # Skills for THIS agent only (best-practices-github, write-code, write-implementation-plan, write-pull-request, message-agent, prompt-agent):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-github:/repo-skills/best-practices-github:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-code:/repo-skills/write-code:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-implementation-plan:/repo-skills/write-implementation-plan:ro
@@ -393,6 +397,7 @@ services:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-exchange:/exchange
       # Fleet registry + shared fleet-level files (read-only):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/fleet:/fleet:ro
+      # Agent signing key (the signing mandate — see docs/signing-attribution.md):
       - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing:/home/pi/.ssh/signing_key:ro
     environment:
       - OPENROUTER_API_KEY
@@ -443,7 +448,7 @@ services:
       - pi-review-1-home:/home/pi/.pi/agent
       # The agent's working folder:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents/pi-review-1:/workspace
-      # Skills for THIS agent only (/skill:best-practices-github):
+      # Skills for THIS agent only (best-practices-github, review-pull-request, review-dialog, prompt-agent, message-agent):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-github:/repo-skills/best-practices-github:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/review-pull-request:/repo-skills/review-pull-request:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/review-dialog:/repo-skills/review-dialog:ro
@@ -459,6 +464,7 @@ services:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-exchange:/exchange
       # Fleet registry + shared fleet-level files (read-only):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/fleet:/fleet:ro
+      # Agent signing key (the signing mandate — see docs/signing-attribution.md):
       - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing:/home/pi/.ssh/signing_key:ro
     environment:
       - OPENROUTER_API_KEY
@@ -510,7 +516,7 @@ services:
       - pi-review-2-home:/home/pi/.pi/agent
       # The agent's working folder:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents/pi-review-2:/workspace
-      # Skills for THIS agent only (/skill:best-practices-github):
+      # Skills for THIS agent only (best-practices-github, review-pull-request, review-dialog, message-agent):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-github:/repo-skills/best-practices-github:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/review-pull-request:/repo-skills/review-pull-request:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/review-dialog:/repo-skills/review-dialog:ro
@@ -524,6 +530,7 @@ services:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-exchange:/exchange
       # Fleet registry + shared fleet-level files (read-only):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/fleet:/fleet:ro
+      # Agent signing key (the signing mandate — see docs/signing-attribution.md):
       - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing:/home/pi/.ssh/signing_key:ro
     environment:
       - OPENROUTER_API_KEY
@@ -577,7 +584,7 @@ services:
       # The agent's working folder:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents/pi-research:/workspace
       # Watched dir for file-triggered prompts (extension prompt-trigger):
-      # Skills for THIS agent only (/skill:best-practices-publishing, /skill:best-practices-github):
+      # Skills for THIS agent only (best-practices-publishing, research-web, best-practices-github, message-agent, best-practices-python):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-publishing:/repo-skills/best-practices-publishing:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/research-web:/repo-skills/research-web:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-github:/repo-skills/best-practices-github:ro
@@ -593,6 +600,7 @@ services:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-exchange:/exchange
       # Fleet registry + shared fleet-level files (read-only):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/fleet:/fleet:ro
+      # Agent signing key (the signing mandate — see docs/signing-attribution.md):
       - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing:/home/pi/.ssh/signing_key:ro
     environment:
       - OPENROUTER_API_KEY
@@ -662,6 +670,7 @@ services:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-exchange:/exchange
       # Fleet registry + shared fleet-level files (read-only):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/fleet:/fleet:ro
+      # Agent signing key (the signing mandate — see docs/signing-attribution.md):
       - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing:/home/pi/.ssh/signing_key:ro
     environment:
       - OPENROUTER_API_KEY
