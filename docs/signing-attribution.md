@@ -49,6 +49,12 @@ every commit is provably produced by a container that held the fleet key.
    A marker file is only needed to override auto-detection: the
    entrypoint reads the key's first line and selects `openpgp` (PGP
    block) vs `ssh` automatically.
+
+   **The passphrase is optional.** The default model is a
+   passphrase-less key file (headless-friendly, one less credential).
+   A passphrase-protected key also works — the entrypoint then uses
+   `GPG_PASSPHRASE` (loopback import + passphrase-file signing) —
+   see Trade-offs below.
 4. **Per-agent wiring** (compose): each agent carries
    `GITHUB_USER_EMAIL=durand.didier+pi-<agent>@gmail.com` and mounts the
    shared key read-only at `/home/pi/.ssh/signing_key`.
