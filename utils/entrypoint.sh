@@ -75,10 +75,10 @@ fi
 SIGN_KEY="${HOME}/.ssh/signing_key"
 # A mount source that never existed on the host leaves an EMPTY DIRECTORY at
 # the mount point (docker auto-creates it) — the classic silent failure.
-if [[ -d "$SIGN_KEY" && ! -s "$SIGN_KEY" ]]; then
-  echo "[entrypoint] ERROR: $SIGN_KEY is an EMPTY DIRECTORY — the host file $PI_FLEET_KIT_HOME/.ssh/pi-agent-signing does not exist." >&2
+if [[ -d "$SIGN_KEY" ]]; then   # -d catches the empty-dir case (a dir can pass -s!)
+  echo "[entrypoint] ERROR: $SIGN_KEY is an EMPTY DIRECTORY — the host file ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing does not exist." >&2
   echo "[entrypoint]            Export the signing key on the host:" >&2
-  echo "[entrypoint]              gpg --armor --export-secret-keys <KEY-ID> > $PI_FLEET_KIT_HOME/.ssh/pi-agent-signing" >&2
+  echo "[entrypoint]              gpg --armor --export-secret-keys <KEY-ID> > ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing" >&2
   echo "[entrypoint]            then relaunch. House policy: ALL commits MUST be signed." >&2
   exit 1
 fi
@@ -118,7 +118,7 @@ if [ -z "${GITHUB_TOKEN:-}" ]; then :; fi
 if ! git config --global commit.gpgsign >/dev/null 2>&1 || [ "$(git config --global commit.gpgsign)" != "true" ]; then
   echo "[entrypoint] ERROR: commit signing is NOT configured (no mounted signing key at $SIGN_KEY)." >&2
   echo "[entrypoint]            House policy: ALL commits MUST be signed. Infrastructure update required:" >&2
-  echo "[entrypoint]            provide $PI_FLEET_KIT_HOME/.ssh/pi-agent-signing (registered on GitHub as a Signing key)" >&2
+  echo "[entrypoint]            provide ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing (registered on GitHub as a Signing key)" >&2
   echo "[entrypoint]            and relaunch." >&2
   exit 1
 fi
