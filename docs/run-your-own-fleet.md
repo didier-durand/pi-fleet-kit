@@ -24,7 +24,7 @@ $PI_FLEET_KIT_HOME/
 ├── pi-fleet-kit/          ← this repo (compose, extensions, skills, warp configs)
 ├── pi-agents/<agent>/     ← per-agent workspace git clones (created by the agents)
 ├── pi-exchange/<agent>/   ← mailbox/watchdog dirs per agent
-└── .ssh/                  ← pi-agent-signing-gpg: the agents' GPG signing key (mounted read-only)
+└── .ssh/                  ← pi-agent-signing: the agents' signing key (mounted read-only)
 ```
 
 **One gotcha the CI workflow encodes explicitly:** the `pi-exchange/<agent>/` directories must **pre-exist and be owned by YOU** before the first bring-up. Docker otherwise auto-creates missing bind-mount sources as **root**, which locks `send.sh` (and the agents) out of the maildirs. Reproduce the CI step:
