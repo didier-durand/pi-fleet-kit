@@ -31,6 +31,7 @@ flowchart TD
         direction LR
         BGH["best-practices-github"]
         BPU["best-practices-publishing"]
+        BPY["best-practices-python"]
         BSUB["best-practices-substack"]
     end
 
@@ -98,7 +99,9 @@ Reading the graph:
 - **Best practices** — the standards skills: `best-practices-github`
   builds only on the house skill standard; the publication pipeline
   (`best-practices-publishing` → `best-practices-substack`) builds on
-  research and specs.
+  research and specs; `best-practices-python` is a standalone standard
+  (the substack toolchain runs Python, but the skills do not depend on
+  each other).
 - **Meta and research** — `build-skill` is the meta-skill: it is loaded
   when a skill is being created or refactored, but no skill depends on it
   at runtime — it, `research-web` and `hello-world` are dependency-free
