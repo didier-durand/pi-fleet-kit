@@ -107,7 +107,19 @@ jobs:
       - name: Smoke-run the pulled image (amd64)
         run: |
           IMG=ghcr.io/${{ github.repository_owner }}/pi-sandbox@${{ steps.build.outputs.digest }}
-          PI_OUT=$(docker run --rm --platform linux/amd64 "$IMG" --version)
+          # the signing mandate is verified LIVE: without a mounted key the
+          # entrypoint must REFUSE to boot (exit 1 + the infrastructure
+          # message) — that is the policy proving itself in CI
+          if docker run --rm --platform linux/amd64 "$IMG" --version >/dev/null 2>&1; then
+            echo "entrypoint booted WITHOUT a signing key — the mandate is not enforced" >&2
+            exit 1
+          fi
+          echo "| ✅ | Signing mandate enforced | linux/amd64 | entrypoint refuses to boot without the key (exit 1 + infrastructure message) |" >> /tmp/job-summary.md
+          # with a STUB key present, the entrypoint proceeds and pi runs
+          STUB=$(mktemp -d)
+          mkdir -p "$STUB/.ssh" && echo "stub-signing-key" > "$STUB/.ssh/signing_key"
+          PI_OUT=$(docker run --rm --platform linux/amd64 -v "$STUB/.ssh/signing_key:/home/pi/.ssh/signing_key:ro" "$IMG" --version)
+          rm -rf "$STUB"
           echo "pi --version -> $PI_OUT"
           test -n "$PI_OUT"
           # gh prints 3 lines (version, commit, url) — keep the first, trimmed;
@@ -138,7 +150,15 @@ jobs:
       - name: Smoke-run the pulled image (arm64, emulated)
         run: |
           IMG=ghcr.io/${{ github.repository_owner }}/pi-sandbox@${{ steps.build.outputs.digest }}
-          PI_OUT=$(docker run --rm --platform linux/arm64 "$IMG" --version)
+          if docker run --rm --platform linux/arm64 "$IMG" --version >/dev/null 2>&1; then
+            echo "entrypoint booted WITHOUT a signing key — the mandate is not enforced" >&2
+            exit 1
+          fi
+          echo "| ✅ | Signing mandate enforced | linux/arm64 (QEMU) | entrypoint refuses to boot without the key (exit 1 + infrastructure message) |" >> /tmp/job-summary.md
+          STUB=$(mktemp -d)
+          mkdir -p "$STUB/.ssh" && echo "stub-signing-key" > "$STUB/.ssh/signing_key"
+          PI_OUT=$(docker run --rm --platform linux/arm64 -v "$STUB/.ssh/signing_key:/home/pi/.ssh/signing_key:ro" "$IMG" --version)
+          rm -rf "$STUB"
           echo "pi --version (arm64) -> $PI_OUT"
           test -n "$PI_OUT"
           TOOLS=$(docker run --rm --platform linux/arm64 --entrypoint bash "$IMG" -c '
