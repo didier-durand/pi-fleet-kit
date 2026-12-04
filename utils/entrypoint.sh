@@ -105,7 +105,6 @@ if [[ -s "$SIGN_KEY" ]]; then
     gpg --batch --pinentry-mode loopback --passphrase "${GPG_PASSPHRASE:-}" --import "$SIGN_KEY" 2>/dev/null \
       || echo "[entrypoint] WARNING: GPG key import failed (wrong GPG_PASSPHRASE?) — commits will fail signature verification" >&2
     # signing itself also goes through gpg: allow loopback there too
-    echo "%no-require-passphrase" >> "$GNUPGHOME/gpg.conf" 2>/dev/null || true
     git config --global gpg.program "gpg --pinentry-mode loopback --passphrase \"${GPG_PASSPHRASE:-}\"" 2>/dev/null || true
     # git resolves the signing key from the committer email (the uids on the
     # imported key carry every agent address)
@@ -113,7 +112,7 @@ if [[ -s "$SIGN_KEY" ]]; then
   else
     git config --global user.signingkey "$SIGN_KEY"
   fi
-  git config --global gpg.format "$SIGN_FORMAT"
+  git config --global gpg.format openpgp
   git config --global commit.gpgsign true
 fi
 
