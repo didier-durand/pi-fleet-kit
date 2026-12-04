@@ -59,11 +59,24 @@ fi
 # git to sign every commit with it. The key must be a SIGNING-ONLY key whose
 # public half is registered on GitHub (Settings -> SSH and GPG keys ->
 # type: Signing key); then commits made here show the Verified badge.
-SIGN_KEY=/home/pi/.ssh/signing_key
+SIGN_KEY="${HOME}/.ssh/signing_key"
 if [[ -s "$SIGN_KEY" ]]; then
   git config --global gpg.format ssh
   git config --global user.signingkey "$SIGN_KEY"
   git config --global commit.gpgsign true
+fi
+
+# Signing is MANDATORY (house policy): every commit by every agent must be
+# signed. The mounted signing key auto-configures it above; if the key is
+# absent, refuse to boot silently unsigned — the agent would otherwise
+# produce unsigned commits and only find out at push time.
+if [ -z "${GITHUB_TOKEN:-}" ]; then :; fi
+if ! git config --global commit.gpgsign >/dev/null 2>&1 || [ "$(git config --global commit.gpgsign)" != "true" ]; then
+  echo "[entrypoint] ERROR: commit signing is NOT configured (no mounted signing key at $SIGN_KEY)." >&2
+  echo "[entrypoint]            House policy: ALL commits MUST be signed. Infrastructure update required:" >&2
+  echo "[entrypoint]            provide $PI_FLEET_KIT_HOME/.ssh/pi-agent-signing (registered on GitHub as a Signing key)" >&2
+  echo "[entrypoint]            and relaunch." >&2
+  exit 1
 fi
 
 # Optional Pi Package auto-install: compose declares packages in PI_PACKAGES
