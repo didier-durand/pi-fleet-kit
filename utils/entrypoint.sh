@@ -118,6 +118,14 @@ if [[ -s "$SIGN_KEY" ]]; then
     # git resolves the signing key from the committer email (the uids on the
     # imported key carry every agent address)
     git config --global user.signingkey "$(git config --global user.email)"
+    # Signed-By alignment: make THIS agent's uid primary in the local keyring
+    # (per-boot, ephemeral) so signatures report the agent's own address —
+    # otherwise gpg reports whichever uid is primary on the shared key
+    MY_UID="$(gpg --with-colons --list-keys 2>/dev/null | awk -F: -v e="$AGENT_EMAIL" '$1=="uid" && $0 ~ e {print $10; exit}')"
+    KEY_FPR="$(gpg --with-colons --list-keys 2>/dev/null | awk -F: '$1=="fpr" {print $11; exit}')"
+    if [ -n "${MY_UID:-}" ] && [ -n "${KEY_FPR:-}" ]; then
+      gpg --batch --pinentry-mode loopback --quick-set-primary-uid "$KEY_FPR" "$MY_UID" 2>/dev/null || true
+    fi
   else
     git config --global user.signingkey "$SIGN_KEY"
   fi
