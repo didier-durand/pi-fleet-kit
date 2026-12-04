@@ -52,7 +52,7 @@ Decision table:
 | `user.name`/`user.email` | empty | Set them from context if known; otherwise ASK the user — never invent an identity |
 | `gh auth status` | fails | Fall back to `GITHUB_TOKEN` (see §2); if neither works, stop and report |
 | `GITHUB_TOKEN` | missing | Use `gh` OAuth if logged in; otherwise ask the user |
-| `commit.gpgsign` | not true | **STOP.** Every commit MUST be signed — no unsigned commits, ever. Do NOT attempt to configure keys yourself (key material is infrastructure, never agent-managed): report to the operator that the environment is missing the signing setup and requires an infrastructure update (fleet default: the mounted signing key + entrypoint auto-configure it). Do not commit until it is fixed |
+| `commit.gpgsign` | not true | **STOP.** Every commit MUST be signed — no unsigned commits, ever. Do NOT attempt to configure keys yourself (key material is infrastructure, never agent-managed): report to the operator that the environment is missing the signing setup and requires an infrastructure update (fleet default: the shared mounted signing key auto-configured by the entrypoint — every agent signs with the same key under its own registered email `durand.didier+<agent>@gmail.com`, which GitHub matches to that email's registered GPG key). Do not commit until it is fixed |
 | remote uses SSH (`git@github.com:`) | but no SSH key | Switch the remote to HTTPS (`git remote set-url origin https://github.com/OWNER/REPO.git`) |
 
 ## 2. Authentication rules
