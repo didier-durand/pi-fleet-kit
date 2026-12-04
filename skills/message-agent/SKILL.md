@@ -11,7 +11,7 @@ description: >
 
 # Mailbox: message a peer agent
 
-Skill version: 1.4.0 (semver — matches tag skill-message-agent-1.4.0)
+Skill version: 1.4.1 (semver — matches tag skill-message-agent-1.4.1)
 Author: Didier Durand
 Date: 2026-11-30
 
@@ -44,7 +44,7 @@ verifies the chosen id exists and is reachable on the wire.
 
 | Check | Status | Action |
 |---|---|---|
-| `PI_TRIGGER_DIR` set and contains `.sender` | missing | The mailbox bridge is NOT active on this agent — tell the user "mailbox not wired for this agent (dormant: `compose.yml` sets `PI_TRIGGER_DIR` only on the cascade trio - pi-developer-1, pi-coding-1, pi-review-1)"; stop |
+| `PI_TRIGGER_DIR` set and contains `.sender` | missing | The mailbox bridge is NOT active on this agent — tell the user "mailbox not wired for this agent (dormant: `compose.yml` activates every agent with `PI_MAILBOX=1`; this agent's line was removed)"; stop |
 | `bash /repo-extensions/prompt-trigger/send.sh` exists | missing | Extension not mounted — same conclusion as above; stop |
 | Recipient exchange dir exists: `"$PI_TRIGGER_DIR/../<to>"` | missing | Unknown or unwired recipient — list peers with `ls "$PI_TRIGGER_DIR/.."` and confirm the exact id with the user; stop |
 
@@ -165,7 +165,7 @@ file. On success send.sh also prints
 
 ## Quick reference
 
-1. Choose the recipient by registry profile (dormant peers excluded); ambiguous → ask the user.
+1. Choose the recipient by registry profile (peers whose bridge is dormant are excluded — the `/pi-trigger list` reachability column shows it); ambiguous → ask the user.
 2. Pre-flight: `PI_TRIGGER_DIR` + `.sender` + `send.sh` present, recipient id confirmed.
 3. Send: `bash /repo-extensions/prompt-trigger/send.sh <to> <body|-> [--attach=<file>]...` — remember the printed `msg-<id>`.
 4. Files: sent via `--attach` only; received paths arrive in the manifest line — verify, copy, clean up.

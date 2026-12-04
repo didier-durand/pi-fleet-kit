@@ -104,8 +104,7 @@ flowchart LR
    (each extension's unit suite inside the sandbox), and
    **prompt-trigger-fleet-test** (the whole 9-agent fleet brought up on a
    bare runner from the stored compose.yml unmodified — the mailbox bridge is
-   active on the cascade trio (pi-developer-1, pi-coding-1, pi-review-1) and
-   dormant on the other five (R7); exchange dirs derived from compose itself;
+   active on every agent (PI_MAILBOX=1); exchange dirs derived from compose itself;
    three real
    exchanges are proven — simple (mailbox files + OTLP), attachment (files
    + OTLP), and a depth-3 cascade pi-developer-1 → pi-coding-1 → pi-review-1

@@ -40,7 +40,7 @@ flowchart TB
     subgraph HOST["HOST — macOS · Linux · Windows"]
     direction LR
     WARP["Warp terminal — one tab per agent · agent_run.sh → docker compose run --rm · one instance per agent (heartbeat + fixed name)<br/>agents_start.sh · tabs_install.sh · fleet_doctor.sh · fleet app (macOS)"]
-    FILES["Host files & shell env · $PI_FLEET_KIT_HOME/pi-fleet-kit — repo: compose · skills · extensions · $PI_FLEET_KIT_HOME/pi-agents/[agent] — workspace clones<br/>$PI_FLEET_KIT_HOME/pi-exchange/[agent] — mailbox exchange dirs (mounted /exchange — bridge active on the cascade trio: pi-developer-1, pi-coding-1, pi-review-1; dormant on the rest) · $PI_FLEET_KIT_HOME/.ssh — signing key · env: model key · GitHub token · git identity · .env = dollar-brace refs"]
+    FILES["Host files & shell env · $PI_FLEET_KIT_HOME/pi-fleet-kit — repo: compose · skills · extensions · $PI_FLEET_KIT_HOME/pi-agents/[agent] — workspace clones<br/>$PI_FLEET_KIT_HOME/pi-exchange/[agent] — mailbox exchange dirs (mounted /exchange — bridge active on every agent (PI_MAILBOX=1)) · $PI_FLEET_KIT_HOME/.ssh — signing key · env: model key · GitHub token · git identity · .env = dollar-brace refs"]
   end
   subgraph DOCKER["Docker — compose project: pi-agents · image: ghcr.io/didier-durand/pi-sandbox"]
     direction LR

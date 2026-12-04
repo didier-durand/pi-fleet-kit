@@ -84,9 +84,9 @@ Agents export to `http://otlp-jaeger:4318` — a **network alias** owned by the 
 
 Enable/disable per-agent telemetry with `PI_OBS_ENABLED`; the pi-obs footer's error counters (`exporter faults`, `drop events`, `faulted hooks`) are your live health signal.
 
-### 3.4 The mailbox bridge (active on the cascade trio)
+### 3.4 The mailbox bridge (active on every agent)
 
-The bridge is wired **per agent**: the exchange-tree mount (`pi-exchange:/exchange`), the `prompt-trigger` extension, the `message-agent` + `prompt-agent` skills and `PI_TRIGGER_DIR=/exchange/<agent>` (its basename = its mail id). Currently active on the cascade trio — `pi-developer-1`, `pi-coding-1`, `pi-review-1` — and **dormant** on the other five (R7: the extension is loaded but never polls, sends or receives; the pre-flight in the message-agent skill reports it). To re-dormant an agent, remove its `PI_TRIGGER_DIR` line (no tick, no widget); to activate one, add the line back.
+The bridge is wired **per agent**: the exchange-tree mount (`pi-exchange:/exchange`), the `prompt-trigger` extension, the `message-agent` + `prompt-agent` skills and `PI_TRIGGER_DIR=/exchange/<agent>` (its basename = its mail id). Active on **every agent** in this fleet (each service sets `PI_MAILBOX=1`; the entrypoint derives `PI_TRIGGER_DIR` from the service identity). To re-dormant an agent, remove its `PI_MAILBOX=1` line (the extension stays loaded but never polls, sends or receives; the pre-flight in the message-agent skill reports it) — then re-activate by adding the line back.
 
 ## 4. First bring-up
 

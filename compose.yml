@@ -5,12 +5,11 @@
 #   pi-fleet-kit/          this repo (compose, skills, extensions, warp configs)
 #   pi-agents/<agent>/     agent workspace clones (bind-mounted as /workspace)
 #   pi-exchange/<agent>/   mailbox exchange dirs (mounted WHOLE at /exchange:
-#                          the prompt-trigger bridge is ACTIVE on the cascade
-#                          trio (pi-developer-1, pi-coding-1, pi-review-1) and
-#                          DORMANT on the other agents (R7); dirs must
-#                          pre-exist and be host-owned — docker
-#                          would otherwise create missing bind-mount sources
-#                          as root and lock the agents out of their maildirs)
+#                          the prompt-trigger bridge is ACTIVE on ALL agents
+#                          (PI_MAILBOX=1); dirs must pre-exist and be
+#                          host-owned — docker would otherwise create missing
+#                          bind-mount sources as root and lock the agents out
+#                          of their maildirs)
 #   .ssh/pi-agent-signing  the agents' SSH signing key
 # Export PI_FLEET_KIT_HOME on the host (or set it in .env) to relocate the
 # whole fleet; the default keeps the classic layout.
@@ -117,8 +116,9 @@ services:
       # tool I/O land on the spans as pi.content.text — R2 redaction applies
       - PI_OBS_CAPTURE_PROMPTS=1
       - PI_OBS_CAPTURE_TOOL_IO=1
-      # Prompt-trigger bridge: DORMANT on this agent (R7 - no PI_TRIGGER_DIR:
-      # the extension is loaded but never polls, sends or receives).
+      # Mailbox bridge: ACTIVE on this agent (PI_MAILBOX=1 - the entrypoint
+      # derives the mail dir /exchange/<agent id> from the service identity).
+      - PI_MAILBOX=1
       # Default model (adjust the model ID to taste), and --continue to resume
       # the most recent session automatically (fresh start: /new inside pi):
     # Telemetry coupling (see x-otlp-depends): any agent run brings the
@@ -419,8 +419,9 @@ services:
       # tool I/O land on the spans as pi.content.text — R2 redaction applies
       - PI_OBS_CAPTURE_PROMPTS=1
       - PI_OBS_CAPTURE_TOOL_IO=1
-      # Prompt-trigger bridge: DORMANT on this agent (R7 - no PI_TRIGGER_DIR:
-      # the extension is loaded but never polls, sends or receives).
+      # Mailbox bridge: ACTIVE on this agent (PI_MAILBOX=1 - the entrypoint
+      # derives the mail dir /exchange/<agent id> from the service identity).
+      - PI_MAILBOX=1
     # Default model (adjust the model ID to taste), and --continue to resume
     # the most recent session automatically (fresh start: /new inside pi):
     # Telemetry coupling (see x-otlp-depends): any agent run brings the
@@ -552,8 +553,9 @@ services:
       # tool I/O land on the spans as pi.content.text — R2 redaction applies
       - PI_OBS_CAPTURE_PROMPTS=1
       - PI_OBS_CAPTURE_TOOL_IO=1
-      # Prompt-trigger bridge: DORMANT on this agent (R7 - no PI_TRIGGER_DIR:
-      # the extension is loaded but never polls, sends or receives).
+      # Mailbox bridge: ACTIVE on this agent (PI_MAILBOX=1 - the entrypoint
+      # derives the mail dir /exchange/<agent id> from the service identity).
+      - PI_MAILBOX=1
     # Default model (adjust the model ID to taste), and --continue to resume
     # the most recent session automatically (fresh start: /new inside pi):
     # Telemetry coupling (see x-otlp-depends): any agent run brings the
@@ -622,8 +624,9 @@ services:
       # tool I/O land on the spans as pi.content.text — R2 redaction applies
       - PI_OBS_CAPTURE_PROMPTS=1
       - PI_OBS_CAPTURE_TOOL_IO=1
-      # Prompt-trigger bridge: DORMANT on this agent (R7 - no PI_TRIGGER_DIR:
-      # the extension is loaded but never polls, sends or receives).
+      # Mailbox bridge: ACTIVE on this agent (PI_MAILBOX=1 - the entrypoint
+      # derives the mail dir /exchange/<agent id> from the service identity).
+      - PI_MAILBOX=1
     # Default model (adjust the model ID to taste), and --continue to resume
     # the most recent session automatically (fresh start: /new inside pi):
     # Telemetry coupling (see x-otlp-depends): any agent run brings the
@@ -701,8 +704,9 @@ services:
       # tool I/O land on the spans as pi.content.text — R2 redaction applies
       - PI_OBS_CAPTURE_PROMPTS=1
       - PI_OBS_CAPTURE_TOOL_IO=1
-      # Prompt-trigger bridge: DORMANT on this agent (R7 - no PI_TRIGGER_DIR:
-      # the extension is loaded but never polls, sends or receives).
+      # Mailbox bridge: ACTIVE on this agent (PI_MAILBOX=1 - the entrypoint
+      # derives the mail dir /exchange/<agent id> from the service identity).
+      - PI_MAILBOX=1
     # Default model (adjust the model ID to taste), and --continue to resume
     # the most recent session automatically (fresh start: /new inside pi):
     # Telemetry coupling (see x-otlp-depends): any agent run brings the
