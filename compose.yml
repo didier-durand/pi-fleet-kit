@@ -230,13 +230,15 @@ services:
       - pi-developer-2-home:/home/pi/.pi/agent
       # The agent's working folder:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents/pi-developer-2:/workspace
-      # Skills for THIS agent only (best-practices-github, write-specifications, write-implementation-plan, research-web, review-specifications, review-implementation-plan, review-dialog, prompt-agent, message-agent):
+      # Skills for THIS agent only (best-practices-github, write-specifications, write-implementation-plan, research-web, review-specifications, review-implementation-plan, review-dialog, best-practices-python, prompt-agent, message-agent):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-github:/repo-skills/best-practices-github:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-specifications:/repo-skills/write-specifications:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-implementation-plan:/repo-skills/write-implementation-plan:ro
       # Peer messaging (the message-agent skill — the transport for agent-to-agent mail):
       # Spec-authoring dependency (write-specifications depends on research-web):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/research-web:/repo-skills/research-web:ro
+      # Python house standard (best-practices-python):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-python:/repo-skills/best-practices-python:ro
       # Spec and plan review (review-specifications + review-implementation-plan):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/review-specifications:/repo-skills/review-specifications:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/review-implementation-plan:/repo-skills/review-implementation-plan:ro
@@ -293,6 +295,7 @@ services:
        "--skill", "/repo-skills/review-implementation-plan",
        "--skill", "/repo-skills/review-dialog",
        "--skill", "/repo-skills/research-web",
+       "--skill", "/repo-skills/best-practices-python",
        "--skill", "/repo-skills/prompt-agent",
        "--skill", "/repo-skills/message-agent"]
     # Uncomment to reach MCP servers or services running on the host:
