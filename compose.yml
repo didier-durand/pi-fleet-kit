@@ -11,7 +11,7 @@
 #                          pre-exist and be host-owned — docker
 #                          would otherwise create missing bind-mount sources
 #                          as root and lock the agents out of their maildirs)
-#   .ssh/pi-agent-signing  the agents' SSH signing key
+#   .ssh/pi-agent-signing-gpg  the agents' GPG signing key
 # Export PI_FLEET_KIT_HOME on the host (or set it in .env) to relocate the
 # whole fleet; the default keeps the classic layout.
 #
@@ -92,7 +92,7 @@ services:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-exchange:/exchange
       # Fleet registry + shared fleet-level files (read-only):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/fleet:/fleet:ro
-      - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing:/home/pi/.ssh/signing_key:ro
+      - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing-gpg:/home/pi/.ssh/signing_key:ro
     environment:
       - OPENROUTER_API_KEY
       # GitHub auth (host passthrough — no need to define these in .env if
@@ -173,7 +173,7 @@ services:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-exchange:/exchange
       # Fleet registry + shared fleet-level files (read-only):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/fleet:/fleet:ro
-      - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing:/home/pi/.ssh/signing_key:ro
+      - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing-gpg:/home/pi/.ssh/signing_key:ro
     environment:
       - OPENROUTER_API_KEY
       # GitHub auth (host passthrough — no need to define these in .env if
@@ -249,7 +249,7 @@ services:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-exchange:/exchange
       # Fleet registry + shared fleet-level files (read-only):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/fleet:/fleet:ro
-      - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing:/home/pi/.ssh/signing_key:ro
+      - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing-gpg:/home/pi/.ssh/signing_key:ro
     environment:
       - OPENROUTER_API_KEY
       # GitHub auth (host passthrough — no need to define these in .env if
@@ -319,7 +319,7 @@ services:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-exchange:/exchange
       # Fleet registry + shared fleet-level files (read-only):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/fleet:/fleet:ro
-      - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing:/home/pi/.ssh/signing_key:ro
+      - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing-gpg:/home/pi/.ssh/signing_key:ro
     environment:
       - OPENROUTER_API_KEY
       # GitHub auth (host passthrough — no need to define these in .env if
@@ -389,7 +389,7 @@ services:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-exchange:/exchange
       # Fleet registry + shared fleet-level files (read-only):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/fleet:/fleet:ro
-      - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing:/home/pi/.ssh/signing_key:ro
+      - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing-gpg:/home/pi/.ssh/signing_key:ro
     environment:
       - OPENROUTER_API_KEY
       # GitHub auth (host passthrough — no need to define these in .env if
@@ -454,7 +454,7 @@ services:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-exchange:/exchange
       # Fleet registry + shared fleet-level files (read-only):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/fleet:/fleet:ro
-      - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing:/home/pi/.ssh/signing_key:ro
+      - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing-gpg:/home/pi/.ssh/signing_key:ro
     environment:
       - OPENROUTER_API_KEY
       # GitHub auth (host passthrough — no need to define these in .env if
@@ -518,7 +518,7 @@ services:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-exchange:/exchange
       # Fleet registry + shared fleet-level files (read-only):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/fleet:/fleet:ro
-      - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing:/home/pi/.ssh/signing_key:ro
+      - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing-gpg:/home/pi/.ssh/signing_key:ro
     environment:
       - OPENROUTER_API_KEY
       # GitHub auth (host passthrough — no need to define these in .env if
@@ -586,7 +586,7 @@ services:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-exchange:/exchange
       # Fleet registry + shared fleet-level files (read-only):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/fleet:/fleet:ro
-      - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing:/home/pi/.ssh/signing_key:ro
+      - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing-gpg:/home/pi/.ssh/signing_key:ro
     environment:
       - OPENROUTER_API_KEY
       # GitHub auth (host passthrough — no need to define these in .env if
@@ -654,7 +654,7 @@ services:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-exchange:/exchange
       # Fleet registry + shared fleet-level files (read-only):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/fleet:/fleet:ro
-      - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing:/home/pi/.ssh/signing_key:ro
+      - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing-gpg:/home/pi/.ssh/signing_key:ro
     environment:
       - OPENROUTER_API_KEY
       # GitHub auth (host passthrough — no need to define these in .env if

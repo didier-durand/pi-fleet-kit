@@ -1,6 +1,6 @@
 # Register the agent signing key on GitHub
 
-One-time setup so commits signed with `$PI_FLEET_KIT_HOME/.ssh/pi-agent-signing` show the
+One-time setup so commits signed with `$PI_FLEET_KIT_HOME/.ssh/pi-agent-signing-gpg` show the
 **Verified** badge.
 
 ## Steps
@@ -8,7 +8,7 @@ One-time setup so commits signed with `$PI_FLEET_KIT_HOME/.ssh/pi-agent-signing`
 1. Open the public key on your Mac and copy it:
 
    ```bash
-   cat $PI_FLEET_KIT_HOME/.ssh/pi-agent-signing.pub
+   cat $PI_FLEET_KIT_HOME/.ssh/pi-agent-signing-gpg.pub
    ```
 
    It is one long line starting with `ssh-ed25519` and ending with the key

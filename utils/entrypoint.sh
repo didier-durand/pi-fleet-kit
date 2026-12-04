@@ -68,7 +68,7 @@ if [ -z "${GITHUB_USER_NAME:-}" ] || [ -z "${GITHUB_USER_EMAIL:-}" ]; then
 fi
 
 # Optional commit signing: if a dedicated SSH signing key is mounted
-# (compose: $PI_FLEET_KIT_HOME/.ssh/pi-agent-signing -> /home/pi/.ssh/signing_key), configure
+# (compose: $PI_FLEET_KIT_HOME/.ssh/pi-agent-signing-gpg -> /home/pi/.ssh/signing_key), configure
 # git to sign every commit with it. The key must be a SIGNING-ONLY key whose
 # public half is registered on GitHub (Settings -> SSH and GPG keys ->
 # type: Signing key); then commits made here show the Verified badge.
@@ -98,7 +98,7 @@ if [ -z "${GITHUB_TOKEN:-}" ]; then :; fi
 if ! git config --global commit.gpgsign >/dev/null 2>&1 || [ "$(git config --global commit.gpgsign)" != "true" ]; then
   echo "[entrypoint] ERROR: commit signing is NOT configured (no mounted signing key at $SIGN_KEY)." >&2
   echo "[entrypoint]            House policy: ALL commits MUST be signed. Infrastructure update required:" >&2
-  echo "[entrypoint]            provide $PI_FLEET_KIT_HOME/.ssh/pi-agent-signing (registered on GitHub as a Signing key)" >&2
+  echo "[entrypoint]            provide $PI_FLEET_KIT_HOME/.ssh/pi-agent-signing-gpg (registered on GitHub as a Signing key)" >&2
   echo "[entrypoint]            and relaunch." >&2
   exit 1
 fi
