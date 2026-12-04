@@ -101,6 +101,7 @@ services:
       - GITHUB_USER_NAME
       # Per-agent commit email (matches the agent's registered GPG key):
       - GITHUB_USER_EMAIL=durand.didier+pi-fleet-kit@gmail.com
+      - GPG_PASSPHRASE
       # Pi Packages auto-installed into the agent home on first launch:
       - PI_PACKAGES=npm:pi-web-access
       # pi-obs telemetry ENABLED fleet-wide (owner's decision: every fleet
@@ -182,6 +183,7 @@ services:
       - GITHUB_USER_NAME
       # Per-agent commit email (matches the agent's registered GPG key):
       - GITHUB_USER_EMAIL=durand.didier+pi-developer-1@gmail.com
+      - GPG_PASSPHRASE
       # Pi Packages auto-installed into the agent home on first launch:
       - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
@@ -258,6 +260,7 @@ services:
       - GITHUB_USER_NAME
       # Per-agent commit email (matches the agent's registered GPG key):
       - GITHUB_USER_EMAIL=durand.didier+pi-developer-2@gmail.com
+      - GPG_PASSPHRASE
       # Pi Packages auto-installed into the agent home on first launch:
       - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
@@ -328,6 +331,7 @@ services:
       - GITHUB_USER_NAME
       # Per-agent commit email (matches the agent's registered GPG key):
       - GITHUB_USER_EMAIL=durand.didier+pi-coding-1@gmail.com
+      - GPG_PASSPHRASE
       # Pi Packages auto-installed into the agent home on first launch:
       - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
@@ -398,6 +402,7 @@ services:
       - GITHUB_USER_NAME
       # Per-agent commit email (matches the agent's registered GPG key):
       - GITHUB_USER_EMAIL=durand.didier+pi-coding-2@gmail.com
+      - GPG_PASSPHRASE
       # Pi Packages auto-installed into the agent home on first launch:
       - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
@@ -463,6 +468,7 @@ services:
       - GITHUB_USER_NAME
       # Per-agent commit email (matches the agent's registered GPG key):
       - GITHUB_USER_EMAIL=durand.didier+pi-review-1@gmail.com
+      - GPG_PASSPHRASE
       # Pi Packages auto-installed into the agent home on first launch:
       - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
@@ -527,6 +533,7 @@ services:
       - GITHUB_USER_NAME
       # Per-agent commit email (matches the agent's registered GPG key):
       - GITHUB_USER_EMAIL=durand.didier+pi-review-2@gmail.com
+      - GPG_PASSPHRASE
       # Pi Packages auto-installed into the agent home on first launch:
       - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
@@ -595,6 +602,7 @@ services:
       - GITHUB_USER_NAME
       # Per-agent commit email (matches the agent's registered GPG key):
       - GITHUB_USER_EMAIL=durand.didier+pi-research@gmail.com
+      - GPG_PASSPHRASE
       # Pi Packages auto-installed into the agent home on first launch:
       - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
@@ -672,6 +680,7 @@ services:
       - X_CLIENT_SECRET
       # Per-agent commit email (matches the agent's registered GPG key):
       - GITHUB_USER_EMAIL=durand.didier+pi-personal@gmail.com
+      - GPG_PASSPHRASE
       # Pi Packages auto-installed into the agent home on first launch:
       - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
