@@ -11,14 +11,9 @@ description: >
 
 # GitHub Best Practices for Agents
 
-Skill version: 1.2.0 (semver — matches tag skill-best-practices-github-1.2.0)
+Skill version: 1.3.0 (semver — matches tag skill-best-practices-github-1.3.0)
 Author: Didier Durand
-Date: 2026-12-03
-
-Revised from v1.0.1 with lessons from a full calculator-corpus build
-session: hardened amend/retag rules, a history-rewrite protocol, a CI
-priority-zero rule, rationale-complete review dialogs, and task-id
-traceability enforcement. See the revision table at the bottom.
+Date: 2026-12-05
 
 
 Work through the sections in order: verify the environment FIRST (sections 1–2),
@@ -79,9 +74,20 @@ Decision table:
 3. `git status` — never commit on top of unrelated dirty state; if the
    worktree has changes you didn't make, ask before touching them.
 4. `git branch --show-current` — NEVER commit to `main`/`master` directly
-   unless the user explicitly asked for it. Create a feature branch:
-   `git checkout -b <type>/<short-slug>` with type in
-   `feat|fix|docs|refactor|test|chore`.
+   unless the user explicitly asked for it. Cut the feature branch from a
+   **named base**, never from whatever HEAD happens to be:
+
+   ```bash
+   git fetch origin && git switch -c <type>/<short-slug> origin/main
+   ```
+
+   Bare `checkout -b` / `switch -c` inherits **HEAD**: cut while sitting on
+   another feature branch and the work is silently *stacked* on its unpushed
+   commits — every one ships in your PR, under a title describing none of them.
+   Uncommitted changes follow you too.
+
+   Deliberate stacking is legitimate — name the base and open the PR with
+   `gh pr create --base <parent-branch>`.
 
 ## 4. Commits
 
@@ -119,19 +125,36 @@ Decision table:
 - Branch names: `<type>/<short-slug>`, e.g. `fix/heartbeat-race`,
   `feat/fleet-reorder`. Lowercase, hyphen-separated, no spaces.
 - Keep PRs small and single-purpose. A 5000-line PR will not be reviewed.
-- Before opening a PR: sync with the base branch
-  (`git fetch origin && git rebase origin/main` or merge per repo convention)
-  and resolve conflicts locally.
+- **Before opening a PR, look at what it will contain** — every commit in the
+  range ships:
+
+  ```bash
+  git fetch origin
+  git log --oneline origin/main..HEAD      # EVERY line here is in the PR
+  ```
+
+  A commit you did not write *for this PR* means the branch is stacked or
+  mis-based. **Rebasing does not fix it** — it re-applies the foreign commits
+  rather than dropping them, so "I already synced with main" proves nothing.
+  Repair: re-cut from `origin/main` and `cherry-pick` only yours, or retarget
+  with `gh pr edit <n> --base <parent-branch>` and say so. Then rebase (or
+  merge, per convention) and resolve conflicts locally.
 - PR body must stand alone:
 
   ```
   ## What
-  <what changed, 1–3 sentences>
+  <what changed, 1–3 sentences — if the diff holds more than one commit, state
+   the range: git log --oneline origin/main..HEAD>
   ## Why
   <motivation, linked issue(s): Fixes #N>
   ## How tested
   <commands run, tests added, or "not tested because ...">
   ```
+
+- **The body must not describe less than the diff.** Extra commits in a PR?
+  Say so, tell the user, offer the repair; if already merged, record it in the
+  repo's history doc. A wrong review trail is worse than a wrong commit — it
+  makes later "what changed?" answers unreliable.
 
 - Fill the repo's PR template fields if a template exists.
 - **DRAFT PR for incomplete work** (`gh pr create --draft`) so reviewers don't
@@ -288,6 +311,8 @@ Rules:
    rewrite (§7 protocol) is the only exception and needs sign-off.
 8. CI-green blocks everything: a red run on any branch is fixed BEFORE
    any further task, merge, or push (§9).
+9. A branch names its base (`git switch -c <b> origin/main`, never a bare
+   `checkout -b`); pre-PR, `git log origin/main..HEAD` holds only this change (§3.4, §5).
 
 
 ---
@@ -296,6 +321,7 @@ Rules:
 
 | Version | Date | Change |
 |---|---|---|
+| 1.3.0 | 2026-12-05 | Branch base named explicitly — bare `checkout -b` inherits HEAD and silently stacks (§3.4); pre-PR `origin/main..HEAD` scope gate, noting rebasing does **not** un-stack (§5); PR body must not describe less than its diff (§5); non-negotiable #9. From a real case: a branch cut off a feature branch carried 766 lines into an unrelated PR. |
 | 1.1.0 | 2026-12-03 | Amend-recovery procedure + tag-orphan check (§4); house-conventions override (§4); rationale-complete review rounds + task traceability (§5); history-rewrite protocol (§7); retag exception protocol + multi-stream tags (§8); CI priority-zero + branch-protection-as-admin (§9); non-negotiables updated. |
 | 1.0.1 | 2026-11-24 | (original v1.0.1) |
 
