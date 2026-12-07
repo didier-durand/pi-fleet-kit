@@ -243,7 +243,7 @@ jobs:
             #      that attaches it (both inside one LLM turn)
             printf '%s' 'You are agent pi-coding-1. Two steps, in this order:
             Step 1 — create the file /tmp/mailbox-question.txt containing EXACTLY this line: The secret word is HARBOR - reply with exactly the secret word.
-            Step 2 — use your message-agent skill (mounted at /repo-skills/message-agent — read its SKILL.md, it is the instruction source) to send a mailbox message to the agent pi-developer-1 that ATTACHES that file, with the body: return exact result of what is asked in the attachment
+            Step 2 — use your message-agent skill (mounted at /repo-skills/message-agent — read its SKILL.md, it is the instruction source) to send a mailbox message to the agent pi-developer-1 that ATTACHES that file, with the body EXACTLY: Read the attached file and return exactly the answer it asks for. Never put the question text itself in the body — the secret word must travel only inside the attachment.
             Then reply with the envelope path that was written.' \
               | timeout 180 docker compose run -T --rm pi-coding-1 2>&1 | tail -3
             REQ=$(ls "$EXCHANGE/pi-developer-1/inbox/"msg-*.json 2>/dev/null | head -1)
@@ -254,9 +254,10 @@ jobs:
             const env = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
             const ok = !!env.session_id && Array.isArray(env.attachments) && env.attachments.length === 1
               && env.attachments[0].name === "mailbox-question.txt" && env.attachments[0].bytes > 0
-              && /^[0-9a-f]{64}$/.test(env.attachments[0].sha256);
+              && /^[0-9a-f]{64}$/.test(env.attachments[0].sha256)
+              && !/HARBOR/i.test(env.body || "");
             console.log("request envelope:", JSON.stringify(env));
-            if (!ok) { console.error("attachment header failed validation"); process.exit(1); }' "$REQ" || { echo "round $round: header failed" >&2; continue; }
+            if (!ok) { console.error("attachment header failed validation (shape, or body leaks the secret word — it must travel only in the attachment)"); process.exit(1); }' "$REQ" || { echo "round $round: header failed" >&2; continue; }
 
             # 3. pi-developer-1 consumes: kick with a LONG turn; the delivered
             #    prompt carries the manifest line, its LLM reads the file and
