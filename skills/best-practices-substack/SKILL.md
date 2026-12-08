@@ -11,9 +11,9 @@ description: >
 
 # Best practices — Substack publishing from an agent console
 
-Skill version: 1.0.0
+Skill version: 1.1.0
 Author: Didier Durand
-Date: 2026-12-03
+Date: 2026-12-08
 
 All paths assume the repository root
 contains `tools/substack/`, `tools/x-twitter/`, and `tools/linkedin/` (run
@@ -83,14 +83,32 @@ recipe below.
 
 ## 4. Frontmatter conventions (tool contract)
 
-- Only `subtitle:` and `tags:` reach Substack: `tags` must be a **single
-  comma-separated line** (a YAML list raises an error). Quote the subtitle.
-- Unknown keys (`word-count`, `reading-time`, `topic`, …) are **filtered
-  with a stderr note**, not errors — keep repository metadata in front
-  matter freely. Malformed lines (no `key:`) still raise.
-- Refresh the `word-count` / `reading-time` values whenever the prose
-  changes materially (measure by stripping front matter, images, URLs,
-  markdown markers; ~225 words/minute).
+- **Mandatory metadata — every article `.md` carries ALL of the following**,
+  whatever the publishing tool itself filters:
+  - `subtitle:` — quoted, single line (reaches Substack)
+  - `tags:` — a **single comma-separated line** (a YAML list raises an error;
+    reaches Substack)
+  - `word-count:` — body word count: strip front matter, image lines, URLs,
+    and markdown markers, count the remaining prose
+  - `reading-time:` — word-count ÷ ~225 words/minute, rounded to the nearest
+    minute
+  - `version:` — semver of the article text; bump the minor version on
+    substantive revisions (new research, numbers, sections) and the patch
+    version on copy edits
+  - `author:` — the human author's name (the byline)
+  - `date:` — ISO `YYYY-MM-DD` of the current version
+  - `sources:` — comma-separated URLs of every source cited in the piece, in
+    citation order; omit only when the article cites no external sources
+- Unknown keys (`topic`, …) are **filtered with a stderr note**, not errors —
+  keep repository metadata in front matter freely. Malformed lines (no `key:`)
+  still raise.
+- **Metadata is part of the edit**: whenever the prose changes materially,
+  refresh `word-count` / `reading-time`, move `date` to the edit date, and
+  bump `version`. Stale metadata on a changed article is a hygiene violation
+  of the same class as factual drift (§11).
+- Reference implementation with the full field set:
+  `articles/drafts/article-standard-stacks-better-ai-results.md` in
+  `github.com/didier-durand/articles-posts` (version 1.0.0, 15 sources).
 
 ## 5. Regenerating a draft after edits (avoid the classic mistakes)
 
