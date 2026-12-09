@@ -15,7 +15,7 @@ description: >
 
 # Pull Request Review
 
-Skill version: 1.1.1 (semver — matches tag skill-review-pull-request-1.1.1)
+Skill version: 1.2.0 (semver — matches tag skill-review-pull-request-1.2.0)
 Author: Didier Durand
 Date: 2026-12-03
 
@@ -62,6 +62,16 @@ it against exactly that standard — do not require anything beyond it
    ```
    `APPROVED` means: body matches the standard, diff matches the claims,
    zero BLOCKERs (the review-dialog rules govern the verdict semantics).
+5. **Post with the Author line first** (see write-pull-request §The
+   Author line): every posted review, and every comment updating the PR,
+   begins with
+   ```text
+   Author: <agent-name> (<agent-type> - <agent-version>)
+   ```
+   e.g. `Author: pi-review-1 (Pi Agent - 1.8.0)` — name from
+   `$PI_AGENT_ID`, type = the harness (`Pi Agent`), version from
+   `pi --version`. The review-dialog output block (its own
+   self-identification lines intact) follows immediately after.
 
 ## Depends on
 

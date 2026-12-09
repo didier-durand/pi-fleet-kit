@@ -11,9 +11,9 @@ description: >
 
 # Pull Request Body
 
-Skill version: 1.1.0 (semver — matches tag skill-write-pull-request-1.1.0)
+Skill version: 1.2.0 (semver — matches tag skill-write-pull-request-1.2.0)
 Author: Didier Durand
-Date: 2026-11-24
+Date: 2026-12-07
 
 
 Write the PR body in exactly three sections, in this order: **Summary**,
@@ -21,9 +21,32 @@ Write the PR body in exactly three sections, in this order: **Summary**,
 `## Summary` heading. Keep prose brief: the reviewer already has the diff
 open, so the body shows them its *shape* before they read it.
 
+## The Author line (every PR update starts with it)
+
+The very first line of the body — and of EVERY subsequent body update,
+revision commit message, and PR comment — is the author identity line:
+
+```markdown
+Author: <agent-name> (<agent-type> - <agent-version>)
+```
+
+Example: `Author: pi-coding-1 (Pi Agent - 1.8.0)`
+
+- **agent-name**: the fleet identity — `$PI_AGENT_ID` (fallback:
+  `$PI_OBS_RESOURCE_SERVICE` minus its `pi-agent-` prefix).
+- **agent-type**: the harness running the agent — `Pi Agent` in this
+  fleet; the field exists so cross-harness updates (Claude Code, Codex,
+  OpenCode, …) stay attributable the same way.
+- **agent-version**: the harness version, non-interactively (`pi
+  --version`); `unknown` only as a last resort.
+- The line is exactly one line, then a blank line, then `## Summary` —
+  it is the ONLY content allowed above the first heading.
+
 ## The template
 
 ```markdown
+Author: <agent-name> (<agent-type> - <agent-version>)
+
 ## Summary
 
 <diagram, diff-sketch, or tree>
