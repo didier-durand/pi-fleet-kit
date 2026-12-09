@@ -680,8 +680,10 @@ services:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-github:/repo-skills/best-practices-github:ro
       # Peer messaging (the message-agent skill — the transport for agent-to-agent mail):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/message-agent:/repo-skills/message-agent:ro
-      # Substack publishing recipes (best-practices-substack 1.0.0):
+      # Substack publishing recipes (best-practices-substack):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-substack:/repo-skills/best-practices-substack:ro
+      # LinkedIn teaser standard (best-practices-linkedin):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-linkedin:/repo-skills/best-practices-linkedin:ro
       # Python house standard (best-practices-python):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-python:/repo-skills/best-practices-python:ro
       # Read-only repo mount: extensions stay one git pull away from all
@@ -738,7 +740,8 @@ services:
        "--skill", "/repo-skills/best-practices-github",
        "--skill", "/repo-skills/best-practices-python",
        "--skill", "/repo-skills/message-agent",
-       "--skill", "/repo-skills/best-practices-substack"]
+       "--skill", "/repo-skills/best-practices-substack",
+       "--skill", "/repo-skills/best-practices-linkedin"]
     # Uncomment to reach MCP servers or services running on the host:
     # extra_hosts:
     #   - "host.docker.internal:host-gateway"
