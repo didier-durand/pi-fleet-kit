@@ -112,18 +112,29 @@ exec "$DOCKER" exec -i ${req#exec }
 
 ## Agent-side usage (minimal changes by design)
 
-- A tiny convenience wrapper **`host-exec`** ships in the repo's
-  `extensions/` tree — already mounted read-only into every agent, so
-  **no new mounts, no compose changes for the script itself**:
+- **No extension, no new tool.** The capability is plain standard
+  tooling: the agent's bash tool invokes `ssh` directly —
 
   ```bash
-  host-exec my-rig -- ls /app          # becomes ssh … "exec my-rig ls /app"
+  ssh -i /home/pi/.ssh/docker_host_key \
+      -o UserKnownHostsFile=/etc/pi/known_hosts \
+      pi-docker@host.docker.internal "exec my-rig ls /app"
   ```
 
+- **Ergonomics live in the image, not in Pi**: at image build time a
+  thin `/usr/local/bin/host-exec` shorthand (key path, pinned
+  known_hosts, forced-command syntax baked in) is installed alongside
+  the other toolchain binaries — verified by the toolchain smoke, not
+  by any Pi mechanism. Agents may also just call `ssh` directly.
+- **The knowledge lives in a skill**: a `host-exec` SKILL.md documents
+  when to use it, the exact command shape, what the gateway refuses
+  (`exec` only), and the audit trail — per the house standard:
+  capabilities come from standard tools, skills only carry the
+  procedure.
 - Only **authorized agents** change at all: one read-only mount for the
-  key (`/home/pi/.ssh/docker_host_key:ro`) plus a pinned `known_hosts`.
-  Agents without the mount are unaffected and simply have no route to
-  the host.
+  key (`/home/pi/.ssh/docker_host_key:ro`) plus the pinned
+  `known_hosts`. Agents without the mount are unaffected and simply
+  have no route to the host.
 - The sandbox image needs an `ssh` **client**; if the current image does
   not carry one, it is added to the toolchain smoke (6 tools → 7).
 
@@ -134,7 +145,7 @@ exec "$DOCKER" exec -i ${req#exec }
 | Host | Remote Login on, gateway script, `authorized_keys` lines, per-agent keys | operator, once |
 | Sandbox image | `ssh` client present (verify; add only if missing) | one image build |
 | compose.yml | one key mount + `known_hosts` mount **per authorized agent** — none for the rest | per agent, opt-in |
-| Extensions | `host-exec` wrapper script (repo tree, already mounted) | one file |
+| Sandbox image | `/usr/local/bin/host-exec` shorthand (ergonomics only — plain `ssh` works without it) | one file in the image |
 | Skills/docs | a short section in the relevant skill(s) at implementation time | one commit |
 
 Everything else — registry generation, checkers, entrypoint, signing,
@@ -162,7 +173,7 @@ mailbox, telemetry — is untouched.
 
 ## Implementation order (when approved)
 
-1. `host-exec` wrapper in `extensions/` (+ shellcheck, tests where sane)
+1. `host-exec` shorthand in the image (plain `ssh` remains the baseline capability)
 2. Sandbox image: verify/enable the ssh client; toolchain smoke 6 → 7
 3. Gateway script + host setup instructions verified end-to-end (one
    agent, one ephemeral target)
