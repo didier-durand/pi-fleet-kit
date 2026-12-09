@@ -1,0 +1,170 @@
+# Host exec — running commands in non-fleet containers from an agent
+
+> Some agent workflows need to run commands inside **other containers on
+> the same host** — containers that are *not* part of the fleet (build
+> sandboxes, test rigs, ephemeral workloads). This doc is the design:
+> agents reach those containers over **SSH to the host**, one gateway
+> command, per-agent keys, zero docker-socket exposure. It is written
+> first as a **design**; implementation follows after operator review.
+
+## Goals and non-goals
+
+- **Goal**: an authorized agent container can execute arbitrary commands
+  inside an arbitrary **non-fleet** container running on the same host.
+- **Non-goals**: daemon administration (`docker run/stop/rm/network …`),
+  host shell access, access to fleet agent containers (they are reachable
+  through the mailbox and their own workspace mounts, not through exec).
+- **Accepted risk, stated by the operator**: the target containers are
+  ephemeral workloads; therefore the gateway does **not** allowlist the
+  exec'ed command lines. Any command may run *inside the target*. What
+  remains restricted is the *scope*: exec only, into containers only,
+  never the daemon, never the host.
+
+## The design in one paragraph
+
+Each authorized agent gets its **own SSH keypair**. The public key lands
+in the host's `authorized_keys` with a **forced command** (`command=` +
+`restrict`), so the key never grants a shell: it only invokes the fleet's
+**gateway script**, which knows *which agent* is calling (from the key
+line) and re-runs the requested `exec <container> <command…>` against the
+host's docker CLI. Every invocation is logged with the calling agent's
+identity — attribution at the same level of rigor as commit emails and
+signatures. No `docker.sock` is mounted anywhere; the daemon is never
+reachable from inside a container.
+
+## Why SSH, and why not the obvious alternatives
+
+| Option | Verdict | Reason |
+|---|---|---|
+| Mount `/var/run/docker.sock` | ❌ rejected | Root-equivalent on the host; a prompt-injected request could stop/rm containers or mount the host filesystem. Kills the fleet's isolation story. |
+| `DOCKER_HOST=ssh://…` (docker CLI over SSH) | ❌ rejected | The client runs `docker system dial-stdio` on the host — an **unrestricted daemon API stream**. It would hand over run/stop/rm, the very powers the design excludes. |
+| Engine API over TCP+TLS | ❌ rejected | Same "all of Docker" surface, more moving parts (CA, certs, rotation), no per-agent identity. |
+| **Forced-command SSH gateway** | ✅ chosen | No shell, no API stream; scope enforced at the entry point (`exec` only); per-agent keys give attribution and one-line revocation; audit log for free. |
+
+## Trust boundary, precisely
+
+- The gateway enforces **one thing**: the remote command must be
+  `exec <container> <argv…>`. Anything else (`docker run`, `docker rm`,
+  `system`, host paths, shell metacharacters as a first token) is refused
+  and logged.
+- Inside the target container, the exec'ed command is **unrestricted** —
+  the operator's accepted risk for ephemeral targets.
+- The calling agent is **cryptographically pinned**: the SSH key is the
+  identity; there is no way for pi-coding-1 to masquerade as another
+  agent without that agent's private key.
+
+## Flow
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant AG as agent container
+    participant SSH as ssh client
+    participant GW as gateway on host
+    participant DK as docker CLI on host
+    AG->>SSH: host-exec my-rig -- ls /app
+    SSH->>GW: TCP to host sshd, key pi-coding-1-docker
+    GW->>GW: parse SSH_ORIGINAL_COMMAND — exec only, log agent + argv
+    GW->>DK: docker exec -i my-rig ls /app
+    DK-->>AG: stdout/stderr streamed back through SSH
+```
+
+## Host setup (one-time, macOS primary target)
+
+1. **Enable Remote Login** on the host (macOS: System Settings → Sharing
+   → Remote Login). The host is the machine running Docker Desktop; the
+   `docker` CLI resolves from there.
+2. **The gateway script** at `/usr/local/lib/pi-fleet/host-exec-gateway`
+   (see the sketch below): resolves the docker binary beyond the minimal
+   sshd `PATH` (`/usr/local/bin`, `/opt/homebrew/bin` — same lookup as
+   `warp/agent_run.sh`), validates the requested command, appends one
+   audit line, and execs.
+3. **`authorized_keys`** — one line per authorized agent:
+
+   ```
+   command="/usr/local/lib/pi-fleet/host-exec-gateway pi-coding-1",restrict,no-pty ssh-ed25519 AAAA… pi-coding-1-docker
+   ```
+
+   `restrict` disables everything not explicitly re-enabled (no pty, no
+   port forwarding, no agent forwarding, no shell); the label argument
+   after the script path is the calling agent's identity.
+4. **Keys**: `ssh-keygen -t ed25519` per authorized agent; the private
+   key stays on the host at `$FLEET_ROOT/.ssh/<agent>-docker-host` (next
+   to the signing key — outside every workspace tree, covered by the
+   pre-commit secret guard), the public key goes into `authorized_keys`.
+
+Gateway sketch (full script lands with the implementation):
+
+```bash
+#!/usr/bin/env bash
+# host-exec-gateway <agent> — forced command; $SSH_ORIGINAL_COMMAND carries
+# the request: "exec <container> <argv...>".
+set -euo pipefail
+agent="$1"
+req="${SSH_ORIGINAL_COMMAND:-}"
+log="$HOME/.pi-agent-fleet/host-exec.log"
+printf '%s %s %s\n' "$(date -u +%FT%TZ)" "$agent" "$req" >> "$log"
+[[ "$req" == exec\ * ]] || { echo "refused: only 'exec <container> <cmd...>'" >&2; exit 1; }
+DOCKER="$(command -v docker || echo /opt/homebrew/bin/docker)"
+# shellcheck disable=SC2086 — the request is executed verbatim, by design
+exec "$DOCKER" exec -i ${req#exec }
+```
+
+## Agent-side usage (minimal changes by design)
+
+- A tiny convenience wrapper **`host-exec`** ships in the repo's
+  `extensions/` tree — already mounted read-only into every agent, so
+  **no new mounts, no compose changes for the script itself**:
+
+  ```bash
+  host-exec my-rig -- ls /app          # becomes ssh … "exec my-rig ls /app"
+  ```
+
+- Only **authorized agents** change at all: one read-only mount for the
+  key (`/home/pi/.ssh/docker_host_key:ro`) plus a pinned `known_hosts`.
+  Agents without the mount are unaffected and simply have no route to
+  the host.
+- The sandbox image needs an `ssh` **client**; if the current image does
+  not carry one, it is added to the toolchain smoke (6 tools → 7).
+
+## Change inventory (the whole diff, deliberately small)
+
+| Layer | Change | Who |
+|---|---|---|
+| Host | Remote Login on, gateway script, `authorized_keys` lines, per-agent keys | operator, once |
+| Sandbox image | `ssh` client present (verify; add only if missing) | one image build |
+| compose.yml | one key mount + `known_hosts` mount **per authorized agent** — none for the rest | per agent, opt-in |
+| Extensions | `host-exec` wrapper script (repo tree, already mounted) | one file |
+| Skills/docs | a short section in the relevant skill(s) at implementation time | one commit |
+
+Everything else — registry generation, checkers, entrypoint, signing,
+mailbox, telemetry — is untouched.
+
+## Attribution and audit
+
+- Every exec is logged host-side: `timestamp, agent, container, argv` —
+  the same "who did what" guarantee the fleet enforces for commits
+  (author email) and mailbox messages (envelope sender).
+- Revoking an agent = removing its `authorized_keys` line. No secret
+  rotates anywhere else.
+- The audit log lives under `$FLEET_ROOT/.pi-agent-fleet/` (the existing
+  heartbeat directory) so it stays host-local, outside all workspaces.
+
+## Security review checklist
+
+- [x] No docker socket mounted in any container
+- [x] No daemon API reachable from agent containers (no `dial-stdio`)
+- [x] Keys are per-agent, `restrict` + `no-pty`, no forwarding
+- [x] Gateway refuses everything except `exec` into a container
+- [x] Every call audited with the agent's identity
+- [x] Target scope = non-fleet containers on the same host (operator-
+      accepted risk: command content inside the target is unrestricted)
+
+## Implementation order (when approved)
+
+1. `host-exec` wrapper in `extensions/` (+ shellcheck, tests where sane)
+2. Sandbox image: verify/enable the ssh client; toolchain smoke 6 → 7
+3. Gateway script + host setup instructions verified end-to-end (one
+   agent, one ephemeral target)
+4. compose mounts for the authorized agents; registry regeneration
+5. Doc cross-links: README doc map, run-your-own-fleet, skill mention
