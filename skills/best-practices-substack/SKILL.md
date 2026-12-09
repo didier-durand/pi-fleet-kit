@@ -11,7 +11,7 @@ description: >
 
 # Best practices — Substack publishing from an agent console
 
-Skill version: 1.1.0
+Skill version: 1.2.0
 Author: Didier Durand
 Date: 2026-12-08
 
@@ -168,6 +168,38 @@ repository `.md` anchored (correct on GitHub).
   lives at `github.com/earendil-works/pi`. Verify every source URL with a
   HEAD/GET probe before publishing (403 on shields.io and 405 on Hacker
   News are HEAD-method quirks — fine via GET; a real 404 is not).
+
+### Two-level hyperlinking (content → Sources → external)
+
+Citations are two-level, and the structure must survive the push to
+Substack:
+
+1. **Level 1 — body → Sources**: every inline citation in the article
+   body hyperlinks to its **Sources entry** (`[\[n\]](#anchor)`), never
+   directly to the external URL. The reader always lands on the source
+   list first, where the source is contextualized.
+2. **Level 2 — Sources → external**: each Sources entry carries, after
+   the anchor and number, a **2-sentence summary** of the external
+   content (what it is and what it claims — the author's own words,
+   written from the source, no invented claims), followed by the link
+   to the external content itself:
+
+   ```markdown
+   <a id="s1"></a>[1] The Freehand paper audits eight agent harnesses
+   and reports that a bash-only harness outperforms all of them on
+   frontier models at half the cost. Its authors are a Microsoft
+   Research collaboration, and the audit is not vendor-neutral.
+   — [https://arxiv.org/abs/…](https://arxiv.org/abs/…)
+   ```
+
+3. **Preserved when pushing**: the Substack draft must keep the Sources
+   section verbatim — every entry as summary + link together, never
+   collapsed to a bare URL list — and keep inline citations live (the
+   §7 anchor rewriting resolves them to the external URL on Substack,
+   so the reader loses the in-page hop, never the citation). A source
+   entry that is a bare URL without its 2-sentence summary, or an
+   inline citation that is not a link, is a structure violation — fix
+   the draft before pushing.
 
 ## 8. X teasers (text + image)
 
