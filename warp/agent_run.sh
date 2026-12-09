@@ -171,7 +171,8 @@ heartbeat_alive() {
   # means the watcher is gone (tab closed / SIGKILLed) even if macOS has
   # since RECYCLED the recorded PID into some other process — the mtime
   # check defeats that false positive completely.
-  local m="$(file_mtime "$hb")"
+  local m
+  m="$(file_mtime "$hb")"
   (( $(date +%s) - m <= FRESH_SECS )) || return 1
   local pid state comm
   pid="$(cat "$hb" 2>/dev/null || true)"

@@ -17,6 +17,8 @@ REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 fail=0
 
 # Parse: per skill, the two sections' lists; and the graph's edges.
+# literal JS passed to node -e — no shell expansion wanted
+# shellcheck disable=SC2016
 MAP="$(node -e '
 const fs = require("fs"), path = require("path");
 const root = path.join(process.argv[1], "skills");
@@ -44,6 +46,8 @@ for (const [a, list] of Object.entries(depends)) for (const b of list) deps.push
 console.log(JSON.stringify({ names, depends, usedBy, graph, deps }));
 ' "$REPO_DIR")"
 
+# literal JS passed to node -e — no shell expansion wanted
+# shellcheck disable=SC2016
 echo "$MAP" | node -e '
 const data = JSON.parse(require("fs").readFileSync(0, "utf8"));
 let fail = 0;

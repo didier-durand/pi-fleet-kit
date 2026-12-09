@@ -52,6 +52,9 @@ git config --global user.email "$AGENT_EMAIL"
 # make git use it automatically via an askpass-free helper. Simplest
 # reliable trick: a tiny credential helper that echoes the env token.
 if [[ -n "${GITHUB_TOKEN:-}" ]]; then
+  # the helper is stored UNEXPANDED: ${GITHUB_TOKEN} must expand at git-commit
+  # time, not at config time — hence single quotes
+  # shellcheck disable=SC2016
   git config --global credential.helper '!f() { echo "username=x-access-token"; echo "password=${GITHUB_TOKEN}"; }; f'
 fi
 
