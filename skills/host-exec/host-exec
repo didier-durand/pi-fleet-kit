@@ -1,15 +1,19 @@
 #!/usr/bin/env bash
-# host-exec — run a command inside a (non-fleet) container on the host.
+# host-exec — run a command in, or move files with, a (non-fleet) container
+# on the host.
 #
 # Ergonomics wrapper for the forced-command SSH gateway (docs/host-exec.md):
-# bakes in the key path, the pinned known_hosts and the gateway's
-# "exec <container> <argv...>" protocol. Plain ssh works identically —
-# see SKILL.md.
+# bakes in the key path, the pinned known_hosts and the gateway's three-verb
+# protocol. Plain ssh works identically — see SKILL.md.
 #
-# Usage:   host-exec <container> [--] <argv...>
-# Example: host-exec my-rig -- ls /app
+# Usage:
+#   host-exec <container> [--] <argv...>                        # exec
+#   host-exec import <container> <local-file> <remote-dir>      # file in
+#   host-exec export <container> <remote-path> <local-file>     # file out
 #
-# Exit code: the remote command's exit code (gateway refusal = 1 with a
+# import lands the local file (by its basename) into the remote DIRECTORY;
+# export streams the remote path out and saves it as <local-file>.
+# Exit code: the remote operation's exit code (gateway refusal = 1 with a
 # "refused:" message; pre-flight failure = 2 with an actionable message).
 set -euo pipefail
 
@@ -19,17 +23,48 @@ HOST="pi-docker@host.docker.internal"
 
 die() { echo "host-exec: $*" >&2; exit 2; }
 
-[[ $# -ge 1 ]] || die "usage: host-exec <container> [--] <argv...>"
-container="$1"; shift
-[[ $# -ge 1 && "$1" == "--" ]] && shift
-[[ $# -ge 1 ]] || die "no command to run — host-exec forwards at least one argument"
-
 command -v ssh >/dev/null 2>&1 || die "no ssh client in this image — rebuild the sandbox image with openssh-client"
 [[ -f "$KEY" ]] || die "no host-exec key mounted at $KEY — this agent is not authorized (compose mounts it only for authorized agents)"
 [[ -f "$KNOWN_HOSTS" ]] || die "no pinned known_hosts at $KNOWN_HOSTS — fleet wiring incomplete (see docs/host-exec.md)"
+command -v tar >/dev/null 2>&1 || die "no tar — needed for import/export framing"
 
-exec ssh -i "$KEY" \
-  -o UserKnownHostsFile="$KNOWN_HOSTS" \
-  -o BatchMode=yes \
-  -o ConnectTimeout=5 \
-  "$HOST" "exec $container $*"
+ssh_run() {  # ssh_run <remote-command-string>
+  ssh -i "$KEY" \
+    -o UserKnownHostsFile="$KNOWN_HOSTS" \
+    -o BatchMode=yes \
+    -o ConnectTimeout=5 \
+    "$HOST" "$1"
+}
+
+case "${1:-}" in
+  ""|-h|--help)
+    die "usage: host-exec <container> [--] <argv...>
+       host-exec import <container> <local-file> <remote-dir>
+       host-exec export <container> <remote-path> <local-file>"
+    ;;
+  import)
+    [[ $# -eq 4 ]] || die "usage: host-exec import <container> <local-file> <remote-dir>"
+    [[ -f "$3" ]] || die "local file not found: $3"
+    tar -C "$(dirname "$3")" -cf - "$(basename "$3")" \
+      | ssh_run "import $2 $4"
+    echo "imported: $3 -> $2:$4/$(basename "$3")"
+    ;;
+  export)
+    [[ $# -eq 4 ]] || die "usage: host-exec export <container> <remote-path> <local-file>"
+    container="$2"; remote="$3"; local_file="$4"
+    tmpd="$(mktemp -d)"
+    trap 'rm -rf "$tmpd"' EXIT
+    ssh_run "export $container $remote" | tar -C "$tmpd" -xf -
+    base="$(basename "$remote")"
+    [[ -f "$tmpd/$base" ]] || die "export: $base not found in the streamed archive — is $container:$remote a regular file?"
+    mkdir -p "$(dirname "$local_file")"
+    mv "$tmpd/$base" "$local_file"
+    echo "exported: $container:$remote -> $local_file"
+    ;;
+  *)
+    container="$1"; shift
+    [[ $# -ge 1 && "$1" == "--" ]] && shift
+    [[ $# -ge 1 ]] || die "no command to run — host-exec forwards at least one argument"
+    exec ssh_run "exec $container $*"
+    ;;
+esac

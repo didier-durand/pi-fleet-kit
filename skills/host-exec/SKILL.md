@@ -12,7 +12,7 @@ description: >
 
 # Host exec: run commands in other containers
 
-Skill version: 1.0.0 (semver — matches tag skill-host-exec-1.0.0)
+Skill version: 1.1.0 (semver — matches tag skill-host-exec-1.1.0)
 Author: Didier Durand
 Date: 2026-12-07
 
@@ -37,8 +37,8 @@ stays a wiring gap until the operator fixes it.
 
 ## Procedure
 
-1. **Run the command** through the skill's wrapper (the `$SKILL_DIR` is
-   this skill's directory — Pi resolves it for you):
+1. **Run a command** through the wrapper (the `$SKILL_DIR` is this
+   skill's directory — Pi resolves it for you):
 
    ```bash
    bash "$SKILL_DIR/host-exec" <container> -- <argv…>
@@ -63,6 +63,26 @@ stays a wiring gap until the operator fixes it.
    - `host-exec:` (exit 2) — a pre-flight gap; follow the pre-flight
      table, tell the user.
 
+2. **Move files** — same channel, same audit, two verbs (tar framing
+   handled by the wrapper; paths are space-separated tokens — **no
+   spaces in paths**):
+
+   ```bash
+   # import: local file -> remote DIRECTORY (keeps its basename)
+   bash "$SKILL_DIR/host-exec" import <container> <local-file> <remote-dir>
+   bash "$SKILL_DIR/host-exec" import my-rig ./report.pdf /tmp
+
+   # export: remote path -> local file
+   bash "$SKILL_DIR/host-exec" export <container> <remote-path> <local-file>
+   bash "$SKILL_DIR/host-exec" export my-rig /var/log/app.log ./app.log
+   ```
+
+   `import` streams a tar of the local file over the gateway
+   (`docker cp -` extracts it into the remote directory); `export`
+   streams the remote path back as a tar and unwraps it locally.
+   Renaming on import: import, then `exec … mv` — one extra step, not
+   a fourth verb.
+
 ## Conventions (non-negotiables)
 
 - **Targets are non-fleet containers only.** Fleet agent containers are
@@ -80,7 +100,9 @@ stays a wiring gap until the operator fixes it.
 ## Quick reference
 
 ```bash
-bash "$SKILL_DIR/host-exec" <container> -- <argv…>   # the one command
+bash "$SKILL_DIR/host-exec" <c> -- <argv…>                        # exec
+bash "$SKILL_DIR/host-exec" import <c> <local-file> <remote-dir>  # file in
+bash "$SKILL_DIR/host-exec" export <c> <remote-path> <local-file> # file out
 # exit 0..255 = remote exit code · exit 1 = gateway refused
 # exit 2 = pre-flight gap (see the table) · argv is AUDITED — no secrets
 ```

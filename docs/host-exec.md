@@ -10,7 +10,9 @@
 ## Goals and non-goals
 
 - **Goal**: an authorized agent container can execute arbitrary commands
-  inside an arbitrary **non-fleet** container running on the same host.
+  inside an arbitrary **non-fleet** container running on the same host,
+  and move files in both directions (import into, export out of the
+  target).
 - **Non-goals**: daemon administration (`docker run/stop/rm/network …`),
   host shell access, access to fleet agent containers (they are reachable
   through the mailbox and their own workspace mounts, not through exec).
@@ -43,10 +45,12 @@ reachable from inside a container.
 
 ## Trust boundary, precisely
 
-- The gateway enforces **one thing**: the remote command must be
-  `exec <container> <argv…>`. Anything else (`docker run`, `docker rm`,
-  `system`, host paths, shell metacharacters as a first token) is refused
-  and logged.
+- The gateway enforces **one thing**: the remote command must be one of
+  exactly three verbs — `exec <container> <argv…>` (run),
+  `import <container> <remote-path>` (file in, tar on stdin),
+  `export <container> <remote-path>` (file out, tar on stdout).
+  Anything else (`docker run`, `docker rm`, `system`, host paths, shell
+  metacharacters as a first token) is refused and logged.
 - Inside the target container, the exec'ed command is **unrestricted** —
   the operator's accepted risk for ephemeral targets.
 - The calling agent is **cryptographically pinned**: the SSH key is the
@@ -68,6 +72,29 @@ sequenceDiagram
     GW->>DK: docker exec -i my-rig ls /app
     DK-->>AG: stdout/stderr streamed back through SSH
 ```
+
+## File import / export (tar over the same channel)
+
+Same key, same gateway, same audit log — only the verb changes.
+`docker cp` streams a tar on stdin/stdout, so both directions ride the
+forced-command channel with no extra powers granted:
+
+| Direction | Wrapper | Gateway runs |
+|---|---|---|
+| **import** (agent → container) | `host-exec import <c> <local-file> <remote-path>` | `docker cp - <c>:<remote-path>` (stdin tar extracted) |
+| **export** (container → agent) | `host-exec export <c> <remote-path> <local-file>` | `docker cp <c>:<remote-path> -` (tar on stdout) |
+
+The wrapper handles the tar framing (the remote side expects a plain tar
+stream on stdin; the local side unwraps the tar it receives) — the agent
+never assembles tar arguments by hand:
+
+```bash
+bash "$SKILL_DIR/host-exec" import my-rig ./report.pdf /tmp/report.pdf
+bash "$SKILL_DIR/host-exec" export my-rig /var/log/app.log ./app.log
+```
+
+Paths are space-separated tokens (no spaces in paths — see the gateway
+sketch); every transfer is audited like an exec, with byte counts.
 
 ## Host setup (one-time, macOS primary target)
 
@@ -95,19 +122,31 @@ sequenceDiagram
 
 Gateway sketch (full script lands with the implementation):
 
+All verbs take space-separated arguments (`SSH_ORIGINAL_COMMAND` is a
+flat string — quoted args do not survive it): **paths with spaces are
+not supported**; the skill says so too.
+
 ```bash
 #!/usr/bin/env bash
 # host-exec-gateway <agent> — forced command; $SSH_ORIGINAL_COMMAND carries
-# the request: "exec <container> <argv...>".
+# the request: one of the three verbs (exec / import / export).
 set -euo pipefail
 agent="$1"
 req="${SSH_ORIGINAL_COMMAND:-}"
 log="$HOME/.pi-agent-fleet/host-exec.log"
 printf '%s %s %s\n' "$(date -u +%FT%TZ)" "$agent" "$req" >> "$log"
-[[ "$req" == exec\ * ]] || { echo "refused: only 'exec <container> <cmd...>'" >&2; exit 1; }
 DOCKER="$(command -v docker || echo /opt/homebrew/bin/docker)"
-# shellcheck disable=SC2086 — the request is executed verbatim, by design
-exec "$DOCKER" exec -i ${req#exec }
+case "$req" in
+  exec\ *)   # shellcheck disable=SC2086 — the request runs verbatim, by design
+             exec "$DOCKER" exec -i ${req#exec } ;;
+  import\ *) # stdin = tar of the file(s); args: <container> <remote-path>
+             set -- ${req#import }
+             exec "$DOCKER" cp - "$1:$2" ;;
+  export\ *) # args: <container> <remote-path>; tar of the file(s) on stdout
+             set -- ${req#export }
+             exec "$DOCKER" cp "$1:$2" - ;;
+  *) echo "refused: verbs are exec | import | export" >&2; exit 1 ;;
+esac
 ```
 
 ## Agent-side usage (minimal changes by design)
