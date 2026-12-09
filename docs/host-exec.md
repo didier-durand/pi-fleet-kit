@@ -121,16 +121,22 @@ exec "$DOCKER" exec -i ${req#exec }
       pi-docker@host.docker.internal "exec my-rig ls /app"
   ```
 
-- **Ergonomics live in the image, not in Pi**: at image build time a
-  thin `/usr/local/bin/host-exec` shorthand (key path, pinned
-  known_hosts, forced-command syntax baked in) is installed alongside
-  the other toolchain binaries — verified by the toolchain smoke, not
-  by any Pi mechanism. Agents may also just call `ssh` directly.
-- **The knowledge lives in a skill**: a `host-exec` SKILL.md documents
-  when to use it, the exact command shape, what the gateway refuses
-  (`exec` only), and the audit trail — per the house standard:
-  capabilities come from standard tools, skills only carry the
-  procedure.
+- **Skill and shorthand travel together**: the `host-exec` skill ships
+  the wrapper script **inside the skill directory**
+  (`/repo-skills/host-exec/host-exec` — skills support auxiliary
+  files, cf. build-skill's checklist), so the shorthand is versioned
+  and tagged with the skill and lands in every agent through the
+  existing read-only skill mounts — **no image change for it**. The
+  skill documents invocation by path:
+
+  ```bash
+  bash /repo-skills/host-exec/host-exec my-rig -- ls /app
+  ```
+
+  Plain `ssh` (documented in the skill) remains the baseline
+  capability — the wrapper only bakes in the key path, the pinned
+  known_hosts and the forced-command syntax so agents never re-derive
+  them.
 - Only **authorized agents** change at all: one read-only mount for the
   key (`/home/pi/.ssh/docker_host_key:ro`) plus the pinned
   `known_hosts`. Agents without the mount are unaffected and simply
@@ -145,7 +151,7 @@ exec "$DOCKER" exec -i ${req#exec }
 | Host | Remote Login on, gateway script, `authorized_keys` lines, per-agent keys | operator, once |
 | Sandbox image | `ssh` client present (verify; add only if missing) | one image build |
 | compose.yml | one key mount + `known_hosts` mount **per authorized agent** — none for the rest | per agent, opt-in |
-| Sandbox image | `/usr/local/bin/host-exec` shorthand (ergonomics only — plain `ssh` works without it) | one file in the image |
+| Skills | `host-exec` skill: SKILL.md + the `host-exec` wrapper as an auxiliary file in the skill dir (mounted everywhere already) | one skill dir |
 | Skills/docs | a short section in the relevant skill(s) at implementation time | one commit |
 
 Everything else — registry generation, checkers, entrypoint, signing,
@@ -173,7 +179,7 @@ mailbox, telemetry — is untouched.
 
 ## Implementation order (when approved)
 
-1. `host-exec` shorthand in the image (plain `ssh` remains the baseline capability)
+1. the `host-exec` skill: SKILL.md + wrapper script in the skill dir (plain `ssh` remains the baseline capability)
 2. Sandbox image: verify/enable the ssh client; toolchain smoke 6 → 7
 3. Gateway script + host setup instructions verified end-to-end (one
    agent, one ephemeral target)
