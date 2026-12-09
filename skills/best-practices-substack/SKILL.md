@@ -11,7 +11,7 @@ description: >
 
 # Best practices — Substack publishing from an agent console
 
-Skill version: 1.3.0
+Skill version: 1.3.1
 Author: Didier Durand
 Date: 2026-12-08
 
