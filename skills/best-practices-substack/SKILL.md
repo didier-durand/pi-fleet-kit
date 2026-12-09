@@ -11,7 +11,7 @@ description: >
 
 # Best practices — Substack publishing from an agent console
 
-Skill version: 1.2.0
+Skill version: 1.3.0
 Author: Didier Durand
 Date: 2026-12-08
 
@@ -83,32 +83,38 @@ recipe below.
 
 ## 4. Frontmatter conventions (tool contract)
 
-- **Mandatory metadata — every article `.md` carries ALL of the following**,
-  whatever the publishing tool itself filters:
-  - `subtitle:` — quoted, single line (reaches Substack)
-  - `tags:` — a **single comma-separated line** (a YAML list raises an error;
-    reaches Substack)
+- **Closed set — the ONLY frontmatter keys that may exist are these
+  seven, and every article `.md` carries ALL of them**:
+  - `subtitle:` — quoted, single line (reaches Substack). Example:
+    `"The real news in the abc proof announcement isn't the math — it's
+    that frontier intelligence now lives behind one company's door."`
+  - `tags:` — a **single comma-separated line** (a YAML list raises an
+    error; reaches Substack). Example: `AI governance, Anthropic,
+    Claude, frontier AI, internal deployment, AI safety, mathematics,
+    abc conjecture, GenAI`
   - `word-count:` — body word count: strip front matter, image lines, URLs,
-    and markdown markers, count the remaining prose
-  - `reading-time:` — word-count ÷ ~225 words/minute, rounded to the nearest
-    minute
+    and markdown markers, count the remaining prose (the abc example:
+    `2258`)
+  - `reading-time:` — word-count ÷ ~225 words/minute, rounded to the
+    nearest minute + `min` (example: `11 min`)
   - `version:` — semver of the article text; bump the minor version on
     substantive revisions (new research, numbers, sections) and the patch
     version on copy edits
-  - `author:` — the human author's name (the byline)
+  - `author:` — the human author's name (the byline, `Didier Durand`)
   - `date:` — ISO `YYYY-MM-DD` of the current version
-  - `sources:` — comma-separated URLs of every source cited in the piece, in
-    citation order; omit only when the article cites no external sources
-- Unknown keys (`topic`, …) are **filtered with a stderr note**, not errors —
-  keep repository metadata in front matter freely. Malformed lines (no `key:`)
-  still raise.
+- **Unknown keys are a hard error** — the set is closed, nothing is
+  filtered silently anymore: a front matter line with a key outside the
+  seven fails the draft run. In particular `sources:` front matter is
+  GONE: the citation record lives in the article's Sources SECTION
+  (two-level linking, §7) — not in front matter.
 - **Metadata is part of the edit**: whenever the prose changes materially,
   refresh `word-count` / `reading-time`, move `date` to the edit date, and
   bump `version`. Stale metadata on a changed article is a hygiene violation
   of the same class as factual drift (§11).
 - Reference implementation with the full field set:
   `articles/drafts/article-standard-stacks-better-ai-results.md` in
-  `github.com/didier-durand/articles-posts` (version 1.0.0, 15 sources).
+  `github.com/didier-durand/articles-posts` (version 1.0.0) — update it
+  or the tool to the closed seven-key set before reuse.
 
 ## 5. Regenerating a draft after edits (avoid the classic mistakes)
 
