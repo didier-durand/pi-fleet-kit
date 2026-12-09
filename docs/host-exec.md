@@ -141,8 +141,10 @@ exec "$DOCKER" exec -i ${req#exec }
   key (`/home/pi/.ssh/docker_host_key:ro`) plus the pinned
   `known_hosts`. Agents without the mount are unaffected and simply
   have no route to the host.
-- The sandbox image needs an `ssh` **client**; if the current image does
-  not carry one, it is added to the toolchain smoke (6 tools → 7).
+- The sandbox image: `openssh-client` was **already baked in** (same apt
+  layer as git/gnupg); the toolchain smoke now asserts it — **7 tools**
+  (git, gh, node, python3, uv, gpg, ssh) on both amd64 and arm64 — so no
+  image change was needed at all.
 
 ## Change inventory (the whole diff, deliberately small)
 

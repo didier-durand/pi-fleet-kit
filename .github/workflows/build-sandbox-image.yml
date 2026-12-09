@@ -131,9 +131,10 @@ jobs:
             python3 --version
             uv --version
             gpg --version | head -1
+            echo "ssh $(ssh -V 2>&1)"
           ')
           echo "$TOOLS"
-          [ "$(echo "$TOOLS" | wc -l)" = "6" ] || { echo "toolchain check failed: expected 6 tools" >&2; exit 1; }
+          [ "$(echo "$TOOLS" | wc -l)" = "7" ] || { echo "toolchain check failed: expected 7 tools" >&2; exit 1; }
           # collect the component versions FROM the image itself (its own
           # binaries report them) — they become content tags at promotion
           PI_VERSION="$(printf '%s' "$PI_OUT" | grep -oE '[0-9]+.[0-9]+.[0-9]+([-][0-9A-Za-z-]+)?' | head -1)"
@@ -169,9 +170,10 @@ jobs:
             python3 --version
             uv --version
             gpg --version | head -1
+            echo "ssh $(ssh -V 2>&1)"
           ')
           echo "$TOOLS"
-          [ "$(echo "$TOOLS" | wc -l)" = "6" ] || { echo "toolchain check failed: expected 6 tools" >&2; exit 1; }
+          [ "$(echo "$TOOLS" | wc -l)" = "7" ] || { echo "toolchain check failed: expected 7 tools" >&2; exit 1; }
           # integrity: both platforms are one manifest — the versions must agree
           ARM_PI="$(printf '%s' "$PI_OUT" | grep -oE '[0-9]+.[0-9]+.[0-9]+([-][0-9A-Za-z-]+)?' | head -1)"
           ARM_NODE="$(printf '%s\n' "$TOOLS" | sed -n 's/^node v//p')"
