@@ -13,7 +13,7 @@ description: >
 
 # The Review Dialog
 
-Skill version: 1.1.0 (semver — matches tag skill-review-dialog-1.1.0)
+Skill version: 1.2.0 (semver — matches tag skill-review-dialog-1.2.0)
 Author: Didier Durand
 Date: 2026-12-03
 
@@ -48,15 +48,26 @@ skill supplies everything else.
   - `SUGGESTION` — would improve clarity, precision or evidence;
     creator's choice.
 - **Output block** (the artifact review skill defines its own PASS/FAIL
-  lines; findings and verdict are always this shape):
+  lines; findings and verdict are always this shape). The FIRST line is
+  the **Author identity line** (write-pull-request §The Author line):
+  every posted review — like every PR update — begins with it; the LAST
+  line repeats the agent for verbatim quoting by the requester:
   ```text
+  Author: <agent-name> (<agent-type> - <agent-version>)
   <artifact> <title>, v<version> — review <round k>
   <artifact-specific PASS | FAIL lines here>
   Findings:
     [BLOCKER] <section/file> — <what + concrete suggestion>
     [SUGGESTION] <section/file> — <what + concrete suggestion>
   Verdict: CHANGES REQUESTED | APPROVED
+  — <agent-name>
   ```
+  Example first line: `Author: pi-review-1 (Pi Agent - 1.8.0)` — name
+  from `$PI_AGENT_ID`, type = the harness (`Pi Agent` here; the field
+  also carries Claude Code, Codex, OpenCode, …), version from
+  `pi --version`. A review whose block lacks the Author line and the
+  footer is not a valid review: GitHub collapses all agents into one
+  login, so the identity must travel in the text itself.
 - **`APPROVED` means every check passed**: zero BLOCKERs. Unresolved
   SUGGESTIONs do not block approval — note them as non-blocking
   follow-ups (never downgrade to a blocking state just because
