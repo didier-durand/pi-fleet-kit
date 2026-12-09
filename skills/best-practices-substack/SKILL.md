@@ -11,7 +11,7 @@ description: >
 
 # Best practices — Substack publishing from an agent console
 
-Skill version: 1.3.1
+Skill version: 1.3.2
 Author: Didier Durand
 Date: 2026-12-08
 
@@ -234,6 +234,11 @@ Substack:
 
 ## 9. LinkedIn teasers (Unicode rendering)
 
+> **LinkedIn-specific authority moved to `best-practices-linkedin`** —
+> teaser anatomy, the markdown-source/Unicode contract, the full
+> round-trip verification recipe, and publish guardrails live there.
+> This section retains the converter mechanics notes.
+
 - LinkedIn strips markdown. `linkedin.py post FILE --convert` renders the
   teaser's `**bold**`, `*italic*`, and `[label](url)` as Unicode
   Mathematical Sans-Serif glyphs that LinkedIn displays styled:
@@ -287,4 +292,4 @@ Substack:
 
 ## Used by
 
-- *(none)*
+- `best-practices-linkedin`
