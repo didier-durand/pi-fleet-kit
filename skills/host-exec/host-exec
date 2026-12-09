@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# host-exec — run a command inside a (non-fleet) container on the host.
+#
+# Ergonomics wrapper for the forced-command SSH gateway (docs/host-exec.md):
+# bakes in the key path, the pinned known_hosts and the gateway's
+# "exec <container> <argv...>" protocol. Plain ssh works identically —
+# see SKILL.md.
+#
+# Usage:   host-exec <container> [--] <argv...>
+# Example: host-exec my-rig -- ls /app
+#
+# Exit code: the remote command's exit code (gateway refusal = 1 with a
+# "refused:" message; pre-flight failure = 2 with an actionable message).
+set -euo pipefail
+
+KEY="/home/pi/.ssh/docker_host_key"
+KNOWN_HOSTS="/fleet/known_hosts"
+HOST="pi-docker@host.docker.internal"
+
+die() { echo "host-exec: $*" >&2; exit 2; }
+
+[[ $# -ge 1 ]] || die "usage: host-exec <container> [--] <argv...>"
+container="$1"; shift
+[[ $# -ge 1 && "$1" == "--" ]] && shift
+[[ $# -ge 1 ]] || die "no command to run — host-exec forwards at least one argument"
+
+command -v ssh >/dev/null 2>&1 || die "no ssh client in this image — rebuild the sandbox image with openssh-client"
+[[ -f "$KEY" ]] || die "no host-exec key mounted at $KEY — this agent is not authorized (compose mounts it only for authorized agents)"
+[[ -f "$KNOWN_HOSTS" ]] || die "no pinned known_hosts at $KNOWN_HOSTS — fleet wiring incomplete (see docs/host-exec.md)"
+
+exec ssh -i "$KEY" \
+  -o UserKnownHostsFile="$KNOWN_HOSTS" \
+  -o BatchMode=yes \
+  -o ConnectTimeout=5 \
+  "$HOST" "exec $container $*"

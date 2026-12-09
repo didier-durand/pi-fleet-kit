@@ -35,6 +35,11 @@ flowchart TD
         BSUB["best-practices-substack"]
     end
 
+    subgraph HE["Host access"]
+        direction LR
+        HX["host-exec"]
+    end
+
     subgraph META["Meta and research"]
         direction LR
         BSK["build-skill"]
@@ -102,6 +107,9 @@ Reading the graph:
   research and specs; `best-practices-python` is a standalone standard
   (the substack toolchain runs Python, but the skills do not depend on
   each other).
+- **Host access** — `host-exec` is a standalone leaf: it wraps plain
+  `ssh` against the host gateway (docs/host-exec.md); no skill depends
+  on it and it depends on no skill.
 - **Meta and research** — `build-skill` is the meta-skill: it is loaded
   when a skill is being created or refactored, but no skill depends on it
   at runtime — it, `research-web` and `hello-world` are dependency-free
