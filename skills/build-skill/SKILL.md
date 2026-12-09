@@ -11,7 +11,7 @@ description: >
 
 # Build a Skill
 
-Skill version: 1.3.0 (semver — matches tag skill-build-skill-1.3.0)
+Skill version: 1.4.0 (semver — matches tag skill-build-skill-1.4.0)
 Author: Didier Durand
 Date: 2026-11-24
 
@@ -171,7 +171,20 @@ Omit a section only by conscious decision — "N/A because ..." — not by overs
 
 Skills ship only after a smoke test. Minimum:
 
-1. **Syntax**: `bash -n scripts/*.sh` (if any scripts).
+1. **Shell hygiene — every shell script the skill directory ships**
+   (under `scripts/` or as an auxiliary file like `host-exec`):
+   - `bash -n <script>` — syntax must pass;
+   - `shellcheck <script>` — **zero findings, no exceptions** (v0.10+;
+     `apt/brew install shellcheck`). Warning- or style-level findings are
+     fixed, not suppressed; an intentional finding is annotated with a
+     `# shellcheck disable=SCxxxx` directive that must be a PURE
+     `key=value` line (SC1125) — the explanation goes on its own comment
+     line above it. A skill whose shell is not shellcheck-clean is NOT
+     delivered.
+   - bash-only syntax checks (`bash -n`) do NOT substitute for
+     shellcheck: syntax says the script parses, shellcheck says it does
+     not mask return values (SC2155), leak expansions (SC2016), or hang
+     on an unset variable under `set -u` (SC2154).
 2. **SKILL.md standard conformance** (see the STRICT REQUIREMENT at the top):
    valid frontmatter with at least `name:` and `description:` as the very
    first block, name matching the directory in kebab-case, instructions

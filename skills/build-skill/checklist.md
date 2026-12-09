@@ -11,6 +11,7 @@
 - [ ] Efficient: fail-fast; no redundant checks; no speculative steps
 - [ ] Fluent: step dependencies named; outputs feed named inputs; re-runnable
 - [ ] Tested: smoke-tested as written, failure path exercised, platform coverage stated
+- [ ] Shell-clean: every shipped shell script passes `bash -n` AND `shellcheck` with zero findings (directives are pure `key=value` lines — SC1125)
 - [ ] Graph: `Depends on` / `Used by` present and evidence-backed; `Used by` is the exact inverse; skill-graph.md re-rendered; `utils/check-skill-graph.sh` green
 - [ ] Versioned: header version bumped (patch/minor per change size), annotated tag `skill-<name>-<x.y.z>` created and pushed with the commit (§6 step 7)
 
