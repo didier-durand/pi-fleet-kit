@@ -89,9 +89,8 @@ recipe below.
     `"The real news in the abc proof announcement isn't the math — it's
     that frontier intelligence now lives behind one company's door."`
   - `tags:` — a **single comma-separated line** (a YAML list raises an
-    error; reaches Substack). Example: `AI governance, Anthropic,
-    Claude, frontier AI, internal deployment, AI safety, mathematics,
-    abc conjecture, GenAI`
+    error; reaches Substack). Example: `AI governance, frontier AI,
+    internal deployment, AI safety, mathematics, GenAI`
   - `word-count:` — body word count: strip front matter, image lines, URLs,
     and markdown markers, count the remaining prose (the abc example:
     `2258`)
