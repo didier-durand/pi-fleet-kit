@@ -15,7 +15,7 @@ description: >
 
 # Pull Request Review
 
-Skill version: 1.2.0 (semver — matches tag skill-review-pull-request-1.2.0)
+Skill version: 1.3.0 (semver — matches tag skill-review-pull-request-1.3.0)
 Author: Didier Durand
 Date: 2026-12-03
 
@@ -72,6 +72,16 @@ it against exactly that standard — do not require anything beyond it
    `$PI_AGENT_ID`, type = the harness (`Pi Agent`), version from
    `pi --version`. The review-dialog output block (its own
    self-identification lines intact) follows immediately after.
+6. **The verdict is the merge gate — say so, and hold it.** A
+   `CHANGES REQUESTED` verdict blocks the merge (merge = sign-off,
+   sign-off = `APPROVED` only). State it in the review so the author
+   and the operator cannot miss it. If the PR is merged anyway over an
+   open verdict: the findings do not evaporate — verify each blocker
+   against main immediately, fix forward what is broken (no
+   force-push), and post the outcome in the PR thread for the record.
+   The checkers (skill-graph, compose-consistency, unit tests) are the
+   net when the process fails — run them the moment a merge happens
+   over your verdict.
 
 ## Depends on
 

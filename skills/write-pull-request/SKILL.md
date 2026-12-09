@@ -11,7 +11,7 @@ description: >
 
 # Pull Request Body
 
-Skill version: 1.2.0 (semver — matches tag skill-write-pull-request-1.2.0)
+Skill version: 1.3.0 (semver — matches tag skill-write-pull-request-1.3.0)
 Author: Didier Durand
 Date: 2026-12-07
 
@@ -167,6 +167,25 @@ with — and tells them where to spend human review time.
 grading its danger — be most suspicious of "two-way, small blast radius".
 Base the call on the ticket/spec in front of you, not just the diff; the
 diff often hides reversibility.
+
+## The merge gate (never merge over an open review)
+
+The verdict on the latest review **is** the merge gate:
+
+- `CHANGES REQUESTED` (or no review yet) → the PR must **not** be
+  merged. Not by the author, not by the operator "just this once": the
+  merge is the sign-off, and a sign-off has not happened yet.
+- The path forward is always the dialog: address the findings on the
+  **same branch**, post the revision (with the `Author:` line), and
+  re-request review. A round ends when the verdict is `APPROVED` —
+  that is when the merge button may be pressed.
+- Before touching a PR at all, check its state:
+  `gh pr view <n> --json reviewDecision` — acting on a stale picture
+  of the review state is how blockers get merged.
+- If a PR was merged anyway while `CHANGES REQUESTED` was open, the
+  reviewer's findings do not evaporate: the blockers get fixed
+  **forward on main** immediately (no force-push), and the incident
+  goes into the PR thread for the record.
 
 ## Consistency with the commit series
 
