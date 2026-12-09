@@ -43,6 +43,15 @@ cannot race two copies into existence — Docker rejects the duplicate name.
 Docker is looked up beyond `PATH` (Docker Desktop install locations) so the
 check also works from Automator launchers with a minimal `PATH`.
 
+**Docker daemon auto-start:** after a host reboot the daemon is usually DOWN
+(Docker Desktop does not launch itself headlessly) and every tab would die
+on its first `docker` call. Before anything else, the launcher probes the
+engine (`docker info`); if it does not answer, it starts the platform's
+daemon (`open -a Docker` on macOS, `systemctl/service start docker` on
+Linux — passwordless only, never an interactive sudo) and polls it for up
+to 90 seconds. If the engine still does not come up, the tab fails with
+manual-start instructions instead of a cryptic docker error.
+
 Before any launch (or state check), every container for the agent that is
 **not** claimed by an open tab is removed first. Unclaimed covers orphans
 left by closed tabs, duplicate instances from older versions of this setup

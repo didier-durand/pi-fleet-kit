@@ -86,6 +86,60 @@ docker_bin() {
 }
 DOCKER="$(docker_bin)" || { echo "error: docker not found (is Docker Desktop installed?)" >&2; exit 1; }
 
+# --- Ensure the Docker daemon is up -------------------------------------------
+
+# After a host reboot the docker CLI is on PATH but the daemon is DOWN
+# (Docker Desktop does not auto-launch headlessly): every docker call fails
+# and the tab's agent never starts. So before anything else, probe the
+# engine; if it does not answer, start the platform's daemon and wait for
+# it. Applies to every mode (--check/--stop included): without the engine
+# they cannot do their job anyway, and starting it is side-effect-free for
+# containers.
+
+docker_running() { "$DOCKER" info >/dev/null 2>&1; }
+
+start_daemon() {
+  case "$(uname -s)" in
+    Darwin)
+      # Docker Desktop (or OrbStack): `open` launches the app; the engine
+      # answers seconds to a minute later. No .app => nothing to start.
+      if [[ -d "/Applications/Docker.app" ]]; then
+        open -a Docker 2>/dev/null || true
+      elif [[ -d "$HOME/Applications/Docker.app" ]]; then
+        open -a Docker 2>/dev/null || true
+      elif [[ -d "/Applications/OrbStack.app" ]]; then
+        open -a OrbStack 2>/dev/null || true
+      fi
+      ;;
+    Linux)
+      # Root may not be needed (docker group / rootless); try unprivileged
+      # first, then passwordless sudo. Never prompt for a password here:
+      # an interactive sudo inside a launcher hangs the tab.
+      systemctl start docker 2>/dev/null \
+        || sudo -n systemctl start docker 2>/dev/null \
+        || service docker start 2>/dev/null \
+        || true
+      ;;
+  esac
+}
+
+if ! docker_running; then
+  echo "Docker daemon is not running — starting it (can take up to a minute after a reboot)..." >&2
+  start_daemon
+  waited=0
+  until docker_running; do
+    if (( waited >= 90 )); then
+      echo "error: Docker daemon did not come up within 90s." >&2
+      echo "  macOS: launch Docker Desktop manually, wait for the whale icon, then retry." >&2
+      echo "  Linux: run 'sudo systemctl start docker', then retry." >&2
+      exit 1
+    fi
+    sleep 2
+    waited=$((waited + 2))
+  done
+  echo "Docker daemon is up (waited ${waited}s)."
+fi
+
 # --- Container / heartbeat state ----------------------------------------------
 
 # Running containers for this agent, all launchers / versions combined.
