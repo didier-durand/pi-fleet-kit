@@ -31,6 +31,7 @@ flowchart TD
         direction LR
         BGH["best-practices-github"]
         BPU["best-practices-publishing"]
+        BLI["best-practices-linkedin"]
         BPY["best-practices-python"]
         BSUB["best-practices-substack"]
     end
@@ -81,6 +82,7 @@ flowchart TD
 
     BPU --> RW
     BSUB --> BPU
+    BLI --> BPU
     BSUB --> PA
 
 ```
@@ -106,7 +108,9 @@ Reading the graph:
   (`best-practices-publishing` → `best-practices-substack`) builds on
   research and specs; `best-practices-python` is a standalone standard
   (the substack toolchain runs Python, but the skills do not depend on
-  each other).
+  each other); `best-practices-linkedin` extends the publication
+  pipeline with the LinkedIn teaser standard, building on
+  `best-practices-publishing`.
 - **Host access** — `host-exec` is a standalone leaf: it wraps plain
   `ssh` against the host gateway (docs/host-exec.md); no skill depends
   on it and it depends on no skill.

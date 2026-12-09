@@ -11,7 +11,7 @@ description: >
 
 # Best practices — LinkedIn posts
 
-Skill version: 1.0.0 (semver — matches tag skill-best-practices-linkedin-1.0.0)
+Skill version: 1.1.0 (semver — matches tag skill-best-practices-linkedin-1.1.0)
 Author: Didier Durand
 Date: 2026-12-08
 
@@ -125,6 +125,14 @@ recipe below.
   is the LinkedIn-specific authority.
 - `best-practices-publishing` governs the article itself: research
   first, attribute every claim, Sources section with URLs.
+
+## Quick reference
+
+- Token flows by env var only; publish needs `--publish --confirm-member` + explicit user go-ahead.
+- Source stays plain markdown; `--convert` renders Unicode at post time; glyphs from `unicodedata.lookup`, never memory; non-alpha stays ASCII; case preserved.
+- Verify: offline preview → round-trip decode → link probe → 3,000-char limit.
+- Teaser from the sourced article, never memory; one funnel per article; placeholder refusal is a feature.
+- No edit API: preview-first, delete+repost loses reactions.
 
 ## Depends on
 
