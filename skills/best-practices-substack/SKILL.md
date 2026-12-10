@@ -11,7 +11,7 @@ description: >
 
 # Best practices — Substack publishing from an agent console
 
-Skill version: 1.4.2
+Skill version: 1.4.3
 Author: Didier Durand
 Date: 2026-12-08
 
@@ -86,13 +86,19 @@ recipe below.
    (`caBX`/JUMBF chunk, IPTC `trainedAlgorithmicMedia` source type). The
    manifest rides along wherever the file goes: when the same PNG is later
    attached to an X post, X detects it at upload and applies a locked
-   "Made with AI" media label. Before committing/uploading an image,
-   strip the provenance chunk (for PNG: drop the `caBX` chunk — pixels in
-   `IDAT` stay byte-identical) and verify no residual signals:
-   `c2pa`, `jumb`, `caBX`, `trainedAlgorithmicMedia` must not appear in
-   the file bytes. Note the trade-off honestly when asked: the metadata
-   is a true provenance statement; purging it removes a transparency
-   signal, so surface that to the user rather than doing it silently.
+   "Made with AI" media label. **The tools do this natively by default**
+   (2026-12-10): shared `tools/provenance.py` strips PNG `caBX` and JPEG
+   APP11/JUMBF from the uploaded copy — `substack.sh post` at image
+   upload, `x_actions.py post --image` at attach — with a printed note;
+   `--keep-provenance` opts out; pixels stay byte-identical; malformed
+   files are refused and unhandled formats pass through with a warning.
+   The repo file itself is never modified by the tools — for a repo-level
+   purge (as when the metadata is already committed), strip in place:
+   drop the `caBX` chunk and verify no residual signals (`c2pa`, `jumb`,
+   `caBX`, `trainedAlgorithmicMedia`) remain in the bytes. Note the
+   trade-off honestly when asked: the metadata is a true provenance
+   statement; purging it removes a transparency signal, so surface that
+   to the user rather than doing it silently.
 
 ## 4. Frontmatter conventions (tool contract)
 
