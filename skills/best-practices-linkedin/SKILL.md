@@ -11,9 +11,9 @@ description: >
 
 # Best practices — LinkedIn posts
 
-Skill version: 1.1.0 (semver — matches tag skill-best-practices-linkedin-1.1.0)
+Skill version: 1.2.0 (semver — matches tag skill-best-practices-linkedin-1.2.0)
 Author: Didier Durand
-Date: 2026-12-08
+Date: 2026-12-10
 
 All paths assume the repository root contains `tools/linkedin/` (run
 commands from the repo root). Security rules first — they win over every
@@ -45,9 +45,15 @@ recipe below.
   LinkedIn teaser is written from the **published (or draft-complete)
   article**, never from memory — every factual claim in the teaser must
   already carry a source in the article (see `best-practices-publishing`).
-- Commit the teaser source (`.md`) alongside the article in the same
-  repository; the formatted Unicode text is generated at post time and
-  never committed.
+- Commit BOTH teaser artifacts alongside the article in the same
+  repository: the plain-markdown source (`.md`) and the paste-ready
+  Unicode render (`.txt`) produced by `linkedin.py post FILE.md
+  --convert` (regenerate the `.txt` whenever the `.md` changes).
+  The `.txt` exists because pasting the raw `.md` into LinkedIn loses
+  all formatting — that failure happened in practice (2026-12-10, the
+  frontier-intelligence teaser): bold/italic markdown stripped, layout
+  mangled. The human posts the `.txt`, never the `.md`; the tool still
+  renders Unicode at post time from the `.md` source of truth.
 
 ## 3. Teaser anatomy (house structure)
 
@@ -108,6 +114,11 @@ recipe below.
    anything else is a broken link to fix before publishing.
 4. Weighted-length awareness: LinkedIn's post limit is 3,000 characters;
    emoji and Unicode glyphs count per code point.
+5. **Artifact sync**: after any `.md` edit, regenerate the `.txt` with
+   `--convert` and re-run steps 1–2 — a stale `.txt` next to a changed
+   source is the paste-ready artifact lying to the human. Verify the
+   `.txt` opens with the intended first line rendered (e.g. a bolded
+   thesis sentence) before handing it over.
 
 ## 6. Publishing
 
