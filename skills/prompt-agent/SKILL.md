@@ -13,7 +13,7 @@ description: >
 
 # Prompting Another Agent
 
-Skill version: 1.4.0 (semver — matches tag skill-prompt-agent-1.4.0)
+Skill version: 1.5.0 (semver — matches tag skill-prompt-agent-1.5.0)
 Author: Didier Durand
 Date: 2026-11-30
 
@@ -36,7 +36,7 @@ as a bare file into an exchange dir — that bypasses the envelope protocol.
 
 Requester: <agent-name or operator>
 Workspace: <GitHub repo URL>
-Branch: <branch name or ref>
+Branch: <branch name, ref, or owner/repo#PR>
 Worktree state: <clean | dirty — what to expect>
 Scope: <paths or directories in focus>
 
@@ -68,8 +68,13 @@ Report back via: <channel from the list below>
   must **never** assume access to the requester's local state. Uncommitted
   requester-side changes are invisible: if they matter, commit and push
   first, then say so in `Worktree state`.
-- **Branch** — the exact ref to build on. `main` must be named explicitly;
-  "the current one" is not a ref.
+- **Branch** — the exact ref **or PR** to build on. `main` must be named
+  explicitly; "the current one" is not a ref. When the work builds on a
+  pull request, name it as `owner/repo#<n>` (and, when helpful, its
+  head branch after the `#`) — a PR is a ref like any other: the worker
+  checks out its head, builds on it, and pushes revisions to the same
+  branch per the one-PR-all-rounds rule (review-dialog). "the open PR"
+  is not a ref — name it.
 - **Inputs** — every file the task touches is either **versioned** or
   **transient**, and the worker must be able to tell which is which:
   - *Versioned* (code, docs, anything under version control): they ride on
