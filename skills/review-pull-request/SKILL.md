@@ -83,6 +83,17 @@ it against exactly that standard — do not require anything beyond it
    The checkers (skill-graph, compose-consistency, unit tests) are the
    net when the process fails — run them the moment a merge happens
    over your verdict.
+7. **Close the loop with the requester — and never wait.** If the review
+   request arrived as a mailbox message, reply to it (same channel it
+   came from: `--type=reply --correlation-id` with the sender's id) that
+   the review is complete, with the verdict and the posted review link.
+   The request's loop must not hang on your silence: an unanswered
+   request looks exactly like an unfinished review. And after posting
+   the review, **do not enter a wait for changes** on the PR you just
+   reviewed — the ball is with the author; your session ends the
+   review's work. Watching the thread for changes is the requester's
+   job (or a NEW review request when the fixes land), not a hold on
+   yours.
 
 ## Depends on
 
