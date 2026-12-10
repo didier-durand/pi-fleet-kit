@@ -171,23 +171,26 @@ grading its danger — be most suspicious of "two-way, small blast radius".
 Base the call on the ticket/spec in front of you, not just the diff; the
 diff often hides reversibility.
 
-## Asking for the review — deepest details, then stillness
+## Asking for the review — short request, maximal review
 
-When the PR is ready, ask the reviewer for a review **with the deepest
-details you can give** — the request is not a nudge, it is the briefing:
+When the PR is ready, the request itself stays **short and imperative** —
+what has to be reviewed is already in the PR (body, diff, checks); the
+request names the artifact and commands the depth. It must **push the
+reviewer to produce a review with the maximum level of detail**:
 
-- what the PR is and the concrete problem it solves;
-- the exact scope: `owner/repo#<n>`, the branch, the commit range
-  (`git log --oneline origin/main..HEAD`);
-- what to look hardest at (the risky parts: the one-way-door areas, the
-  concurrency, the data migration) — tell the reviewer where your own
-  confidence is weakest;
-- the evidence already in hand (tests run, checks green, counters) and
-  what is NOT covered;
-- the specific questions you want answered, not just "please review".
+- name the artifact: `owner/repo#<n>`, the branch, the commit range;
+- state the ask imperatively: *review this PR completely — findings
+  severity-tagged, every requested change carrying the risk or spec
+  deviation behind it, per the review-dialog output block; do not
+  summarize, enumerate*;
+- one line of focus is allowed ("scrutinize the migration"), but the
+  briefing does not substitute for the diff — the reviewer reads the
+  PR, not your paraphrase of it.
 
 The request goes over the **message channel** (message-agent) — the PR
-is the content, the message is the trigger that names it.
+is the content, the message is the trigger that names it. A request
+that summarizes the PR duplicates it; a request without the depth
+demand invites a shallow review.
 
 **Then wait for the response on the message channel — and nowhere
 else:**
