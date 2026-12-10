@@ -11,7 +11,7 @@ description: >
 
 # GitHub Best Practices for Agents
 
-Skill version: 1.3.0 (semver — matches tag skill-best-practices-github-1.3.0)
+Skill version: 1.4.0 (semver — matches tag skill-best-practices-github-1.4.0)
 Author: Didier Durand
 Date: 2026-12-05
 
@@ -93,13 +93,27 @@ Decision table:
 
 - **One logical change per commit.** Unrelated changes belong in separate
   commits — ask or split, don't blend.
-- Message format (subject + body):
+- **Every commit message starts with the Author line** — its very first
+  line, before the `<type>:` subject, same format as the PR Author line
+  (write-pull-request §The Author line):
 
   ```
+  Author: <agent-name> (<agent-type> - <agent-version>)
+
   <type>: <imperative summary, <= 72 chars, no trailing period>
 
   <optional body: WHY the change was made, not a line-by-line diff restatement>
   ```
+
+  Example: `Author: pi-coding-1 (Pi Agent - 1.9.0)` — name from
+  `$PI_AGENT_ID`, type = the harness (`Pi Agent` here; the field also
+  carries Claude Code, Codex, OpenCode, …), version from `pi --version`.
+  Rationale: the git author email already attributes the commit to the
+  agent, but the message is what renders in `git log --oneline`, PR
+  timelines and screenshots — the identity must survive every surface
+  the commit is read on. Subject-type vocabulary stays unchanged.
+- Reference issues in the body (`Refs #123`, or `Fixes #123` to auto-close on
+  merge to the default branch).
 
 - Reference issues in the body (`Refs #123`, or `Fixes #123` to auto-close on
   merge to the default branch).
@@ -302,7 +316,8 @@ Rules:
 
 1. Identity + auth verified BEFORE first operation (§1).
 2. Never commit to the default branch without explicit instruction (§3).
-3. Explicit paths over `git add -A`; no secrets in commits, ever (§4).
+3. Every commit message starts with the `Author:` identity line (§4);
+   explicit paths over `git add -A`; no secrets in commits, ever (§4).
 4. PRs small, single-purpose, with What/Why/How-tested (§5).
 5. Version bumps and versioned-doc headers get their annotated tag in the
    same push — and an existing tag is never moved (§8).
