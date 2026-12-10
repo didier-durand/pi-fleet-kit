@@ -11,7 +11,7 @@ description: >
 
 # Best practices — Substack publishing from an agent console
 
-Skill version: 1.4.0
+Skill version: 1.4.1
 Author: Didier Durand
 Date: 2026-12-08
 
@@ -223,10 +223,17 @@ rendered):
   stays GitHub-anchored (`<a id>` + `(#anchor)`) — the transformation is
   draft-side only (in draft_body ProseMirror JSON, citation links are link
   MARKS on text nodes, not standalone link nodes).
-- Until the tool implements this pattern natively, apply it as a
-  post-creation draft surgery: fetch `draft_body`, rewrite the marks,
-  insert the heading nodes, `put_draft(id, **fields)` (dict-as-positional
-  sends garbage — see §6), back up the fetched JSON to `/tmp` first.
+- The articles-posts tool implements this pattern **natively by default**
+  (2026-12-10): `substack.sh post FILE` applies the transform at the
+  markdown level (citations → `#§source-n`, entries → `### Source n`
+  headings), falls back to external URLs for unnumbered entries, restores
+  the raw § glyph after creation (markdown_it percent-encodes it), and
+  warns when citations would stay dead. `--flat-citations` restores the
+  legacy direct-external rewrite. Draft surgery (below) remains the
+  fallback for drafts created before the change: fetch `draft_body`,
+  rewrite the marks, insert the heading nodes, `put_draft(id, **fields)`
+  (dict-as-positional sends garbage — see §6), back up the fetched JSON
+  to `/tmp` first.
 - Regex lesson (bug shipped once, caught by offline preview 2026-12-10):
   the anchor-rewrite pattern `[^\\]\\]` matched single-digit citations but
   FAILED on two-digit ones (`[10]`+ stayed dead `#anchor` links — 21 of 39
