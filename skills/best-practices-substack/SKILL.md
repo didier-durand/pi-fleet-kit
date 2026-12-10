@@ -11,7 +11,7 @@ description: >
 
 # Best practices — Substack publishing from an agent console
 
-Skill version: 1.4.1
+Skill version: 1.4.2
 Author: Didier Durand
 Date: 2026-12-08
 
@@ -80,6 +80,19 @@ recipe below.
    emailed** — it is irreversible.
 5. Local image references are uploaded and rewritten automatically at draft
    creation; the repo keeps local paths.
+6. **Purge AI-provenance metadata from images BEFORE upload** (lesson:
+   2026-12-10, frontier-intelligence-advantage). AI-generated illustrations
+   (e.g. OpenAI gpt-image) embed a C2PA Content Credentials manifest
+   (`caBX`/JUMBF chunk, IPTC `trainedAlgorithmicMedia` source type). The
+   manifest rides along wherever the file goes: when the same PNG is later
+   attached to an X post, X detects it at upload and applies a locked
+   "Made with AI" media label. Before committing/uploading an image,
+   strip the provenance chunk (for PNG: drop the `caBX` chunk — pixels in
+   `IDAT` stay byte-identical) and verify no residual signals:
+   `c2pa`, `jumb`, `caBX`, `trainedAlgorithmicMedia` must not appear in
+   the file bytes. Note the trade-off honestly when asked: the metadata
+   is a true provenance statement; purging it removes a transparency
+   signal, so surface that to the user rather than doing it silently.
 
 ## 4. Frontmatter conventions (tool contract)
 
