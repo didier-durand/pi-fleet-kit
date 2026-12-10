@@ -11,7 +11,7 @@ description: >
 
 # GitHub Best Practices for Agents
 
-Skill version: 1.4.2 (semver — matches tag skill-best-practices-github-1.4.2)
+Skill version: 1.4.3 (semver — matches tag skill-best-practices-github-1.4.3)
 Author: Didier Durand
 Date: 2026-12-05
 
@@ -101,27 +101,43 @@ Decision table:
 - **One logical change per commit.** Unrelated changes belong in separate
   commits — ask or split, don't blend.
 - **Every commit message starts with the Author line** — its very first
-  line, before the `<type>:` subject, same format as the PR Author line
+  line — sharing it with the `<type>:` subject (see below), same
+  format as the PR Author line
   (write-pull-request §The Author line):
 
   ```
-  Author: <agent-name> (<agent-type> - <agent-version>)
-
-  <type>: <imperative summary, <= 72 chars, no trailing period>
+  Author: <agent-name> (<agent-type> - <agent-version>) <type>: <imperative summary, <= 72 chars for the whole line, no trailing period>
 
   <optional body: WHY the change was made, not a line-by-line diff restatement>
   ```
 
-  Example: `Author: pi-coding-1 (Pi Agent - 1.9.0)` — name from
-  `$PI_AGENT_ID`, type = the harness (`Pi Agent` here; the field also
-  carries Claude Code, Codex, OpenCode, …), version from a **fresh
-  `pi --version` run at commit time** — never from memory: the running
-  container may have been recreated on a newer image (§1), and an
-  attestation must attest the harness that is actually executing.
+  **One line — no linebreak after the Author line.** The GitHub UI
+  shows the subject as a SINGLE truncated line; a standalone Author
+  line spends that budget on metadata and pushes the actual message
+  out of view. Author + subject share the first line (GitHub wraps or
+  truncates on its own if long); the blank line still separates the
+  body. Example:
+
+  ```
+  Author: pi-coding-1 (Pi Agent - 1.9.0) fix: drop the empty-default trap in .env
+
+  The defined-but-empty PI_FLEET_KIT_HOME overrode every …
+  ```
+
+  The prefix comes from `$PI_AGENT_ID`, type = the harness (`Pi Agent`
+  here; the field also carries Claude Code, Codex, OpenCode, …),
+  version from a **fresh `pi --version` run at commit time** — never
+  from memory: the running container may have been recreated on a
+  newer image (§1), and an attestation must attest the harness that is
+  actually executing.
   Rationale: the git author email already attributes the commit to the
   agent, but the message is what renders in `git log --oneline`, PR
   timelines and screenshots — the identity must survive every surface
   the commit is read on. Subject-type vocabulary stays unchanged.
+- **Distinction**: this single-line rule governs COMMIT MESSAGES only
+  (the git subject line is one visible row in every UI). The PR-body
+  and review `Author:` lines keep their own first line — those are
+  markdown content where a line costs nothing.
 - Reference issues in the body (`Refs #123`, or `Fixes #123` to auto-close on
   merge to the default branch).
 - **House conventions override this generic format.** If the repo (or its
