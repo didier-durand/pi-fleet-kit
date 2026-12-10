@@ -11,7 +11,7 @@ description: >
 
 # Best practices — Substack publishing from an agent console
 
-Skill version: 1.3.2
+Skill version: 1.4.0
 Author: Didier Durand
 Date: 2026-12-08
 
@@ -199,12 +199,47 @@ Substack:
 
 3. **Preserved when pushing**: the Substack draft must keep the Sources
    section verbatim — every entry as summary + link together, never
-   collapsed to a bare URL list — and keep inline citations live (the
-   §7 anchor rewriting resolves them to the external URL on Substack,
-   so the reader loses the in-page hop, never the citation). A source
+   collapsed to a bare URL list — and keep inline citations live. A source
    entry that is a bare URL without its 2-sentence summary, or an
    inline citation that is not a link, is a structure violation — fix
    the draft before pushing.
+
+### The verified in-page hop pattern (Source-n headings)
+
+The tool's default anchor rewrite sends citations straight to the external
+URL, which loses Level 1 (the reader never sees the Sources list). The
+two-level structure IS achievable on Substack — verified end-to-end on a
+live post (2026-12-10, 39/39 citations hopping in-page, 24/24 entry anchors
+rendered):
+
+- Substack auto-assigns every heading an anchor `id="§" + slug` (lowercase,
+  punctuation stripped, spaces → dashes). Verified against live posts:
+  `## Sources` → `§sources`. Headings made of plain words + digits
+  (`Source 1`, `Source 24`) therefore predictably anchor to `§source-1`,
+  `§source-24`.
+- **Pattern**: turn each Sources entry into a `### Source n` heading with
+  the entry (title, summary, external link) as the paragraph below it, and
+  rewire every inline citation link to `href="#§source-n"`. The repo `.md`
+  stays GitHub-anchored (`<a id>` + `(#anchor)`) — the transformation is
+  draft-side only (in draft_body ProseMirror JSON, citation links are link
+  MARKS on text nodes, not standalone link nodes).
+- Until the tool implements this pattern natively, apply it as a
+  post-creation draft surgery: fetch `draft_body`, rewrite the marks,
+  insert the heading nodes, `put_draft(id, **fields)` (dict-as-positional
+  sends garbage — see §6), back up the fetched JSON to `/tmp` first.
+- Regex lesson (bug shipped once, caught by offline preview 2026-12-10):
+  the anchor-rewrite pattern `[^\\]\\]` matched single-digit citations but
+  FAILED on two-digit ones (`[10]`+ stayed dead `#anchor` links — 21 of 39
+  rewritten). The correct character class is `[^\\\]]` per the pattern
+  above. **Always assert `rewritten count == total citation count`** after
+  the rewrite; per-number success is not implied by single-number success.
+- Drafts have **no API render endpoint**: `prepublish_draft` returns only
+  `{errors, suggestions}` (clean = format accepted, nothing more), and the
+  editor page embeds the same JSON, not rendered HTML. The heading-anchor
+  prediction and `#§…` href survival can therefore only be fully verified
+  on the LIVE page after publishing (next §10 recipe). Ask the user to
+  click a citation in the editor for a zero-risk pre-publish check, or
+  verify immediately after publish and repair in place if needed.
 
 ## 8. X teasers (text + image)
 
@@ -261,11 +296,20 @@ Substack:
 ## 10. Verification recipes (do not skip)
 
 - Substack draft: re-fetch the draft JSON and count patterns — e.g.
-  `json.dumps(body).count('"href": "#') == 0`, no `%5D`, image srcs
-  present. Assertions beat eyeballing.
-- Live page: `curl -s "https://PUB/p/SLUG?cb=$RANDOM"` (cache-buster) then
-  count `href="#` occurrences — must be 0 after link fixes; CDN-cached
-  old versions are common for a while after updates.
+  no `%5D`, image srcs present, and for two-level drafts: citation link
+  marks with `href="#§source-n"` == total citation count, one `Source n`
+  heading per entry, one external link per entry. Assertions beat
+  eyeballing. (`"href": "#"` count == 0 is the assertion for LEGACY
+  raw-anchor fixes only — a two-level draft must keep its `#§…` hrefs.)
+- Live page: `curl -s "https://PUB/p/SLUG?cb=$RANDOM"` (cache-buster).
+  For legacy raw-anchor fixes `href="#` must count 0; for two-level
+  drafts assert instead: `href="#§source-n"` count == citation count,
+  `id="§source-n"` rendered for every entry, ZERO `<a href="https?://…">[n]</a>`
+  (citations gone straight-external = regression), and every Source block
+  carries ≥1 external link. Substack wraps each heading with its own
+  permalink (`https://PUB/i/<post_id>/source-n`) — that self-link is
+  expected noise, not an error. CDN-cached old versions are common for a
+  while after updates.
 - Every external link: probe with HEAD/GET and accept 200/301/302/403/405
   (403/405 on shields.io and Hacker News are method quirks, not failures);
   anything else is a broken link to fix before publishing.
