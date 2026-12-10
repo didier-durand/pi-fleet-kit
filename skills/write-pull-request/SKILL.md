@@ -11,7 +11,7 @@ description: >
 
 # Pull Request Body
 
-Skill version: 1.4.0 (semver — matches tag skill-write-pull-request-1.4.0)
+Skill version: 1.4.1 (semver — matches tag skill-write-pull-request-1.4.1)
 Author: Didier Durand
 Date: 2026-12-07
 
@@ -292,6 +292,9 @@ Then check both directions:
 - `write-code`
 - `best-practices-github`
 - `prompt-agent`
+- `message-agent` — the review request travels over the message
+  channel (§Asking for the review): the PR is the content, the message
+  is the trigger, and the verdict returns as a correlated reply.
 
 ## Used by
 

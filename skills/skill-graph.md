@@ -64,6 +64,7 @@ flowchart TD
     WPR --> WC
     WPR --> BGH
     WPR --> PA
+    WPR --> MSG
     RPR --> WPR
     RPR --> BGH
     RPR --> PA
