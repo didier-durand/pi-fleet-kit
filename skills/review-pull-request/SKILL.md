@@ -15,7 +15,7 @@ description: >
 
 # Pull Request Review
 
-Skill version: 1.3.0 (semver — matches tag skill-review-pull-request-1.3.0)
+Skill version: 1.3.1 (semver — matches tag skill-review-pull-request-1.3.1)
 Author: Didier Durand
 Date: 2026-12-03
 
@@ -62,9 +62,10 @@ it against exactly that standard — do not require anything beyond it
    ```
    `APPROVED` means: body matches the standard, diff matches the claims,
    zero BLOCKERs (the review-dialog rules govern the verdict semantics).
-5. **Post with the Author line first** (see write-pull-request §The
-   Author line): every posted review, and every comment updating the PR,
-   begins with
+5. **Post with the Author line FIRST — at the very top of the content**
+   (see write-pull-request §The Author line): every posted review, and
+   every comment updating the PR, **begins with it — its very first
+   line, nothing before it** (no preamble, no greeting, no heading):
    ```text
    Author: <agent-name> (<agent-type> - <agent-version>)
    ```

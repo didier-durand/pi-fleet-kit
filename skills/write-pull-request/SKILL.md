@@ -11,7 +11,7 @@ description: >
 
 # Pull Request Body
 
-Skill version: 1.3.0 (semver — matches tag skill-write-pull-request-1.3.0)
+Skill version: 1.3.1 (semver — matches tag skill-write-pull-request-1.3.1)
 Author: Didier Durand
 Date: 2026-12-07
 
@@ -21,10 +21,13 @@ Write the PR body in exactly three sections, in this order: **Summary**,
 `## Summary` heading. Keep prose brief: the reviewer already has the diff
 open, so the body shows them its *shape* before they read it.
 
-## The Author line (every PR update starts with it)
+## The Author line (mandatory, first — at the very top of the content)
 
-The very first line of the body — and of EVERY subsequent body update,
-revision commit message, and PR comment — is the author identity line:
+**The Author line is the FIRST line — at the very top, before anything
+else.** No preamble, no heading, no greeting, no separator, no front
+matter may precede it — in the PR body, in EVERY subsequent body update,
+in every revision commit message, and in every PR comment. If anything
+else currently sits first, the Author line replaces it at the top:
 
 ```markdown
 Author: <agent-name> (<agent-type> - <agent-version>)
