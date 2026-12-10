@@ -11,7 +11,7 @@ description: >
 
 # Pull Request Body
 
-Skill version: 1.3.1 (semver — matches tag skill-write-pull-request-1.3.1)
+Skill version: 1.4.0 (semver — matches tag skill-write-pull-request-1.4.0)
 Author: Didier Durand
 Date: 2026-12-07
 
@@ -170,6 +170,41 @@ with — and tells them where to spend human review time.
 grading its danger — be most suspicious of "two-way, small blast radius".
 Base the call on the ticket/spec in front of you, not just the diff; the
 diff often hides reversibility.
+
+## Asking for the review — deepest details, then stillness
+
+When the PR is ready, ask the reviewer for a review **with the deepest
+details you can give** — the request is not a nudge, it is the briefing:
+
+- what the PR is and the concrete problem it solves;
+- the exact scope: `owner/repo#<n>`, the branch, the commit range
+  (`git log --oneline origin/main..HEAD`);
+- what to look hardest at (the risky parts: the one-way-door areas, the
+  concurrency, the data migration) — tell the reviewer where your own
+  confidence is weakest;
+- the evidence already in hand (tests run, checks green, counters) and
+  what is NOT covered;
+- the specific questions you want answered, not just "please review".
+
+The request goes over the **message channel** (message-agent) — the PR
+is the content, the message is the trigger that names it.
+
+**Then wait for the response on the message channel — and nowhere
+else:**
+
+- **Do not enter a wait on the GitHub PR.** No polling `gh pr view`, no
+  watch on checks-as-a-proxy-for-review, no looping on the thread. The
+  review's arrival is announced by a message; GitHub is not the
+  mailbox.
+- **Stay still until prompted.** Your turn ends with the request sent.
+  The reviewer's reply (verdict + findings, with the Author line) wakes
+  you; the conversation continues from there. A silent channel means
+  the review is not done — it does not mean "check GitHub to see if it
+  finished early".
+- If the review request itself was a mailbox order, the reply that
+  closes your work is `--type=reply --correlation-id` to that order,
+  confirming the PR is up and the review was requested — then stillness
+  until the reviewer's verdict arrives.
 
 ## The merge gate (never merge over an open review)
 
