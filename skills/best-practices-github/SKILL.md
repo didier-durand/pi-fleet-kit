@@ -11,7 +11,7 @@ description: >
 
 # GitHub Best Practices for Agents
 
-Skill version: 1.4.1 (semver — matches tag skill-best-practices-github-1.4.1)
+Skill version: 1.4.2 (semver — matches tag skill-best-practices-github-1.4.2)
 Author: Didier Durand
 Date: 2026-12-05
 
@@ -25,6 +25,13 @@ then follow the workflow guidance. Never skip the pre-flight checks — most
 Run these checks once per session, before the first GitHub operation:
 
 ```bash
+# Harness version: READ IT — never quote one from memory. The running
+# container can be recreated on a newer image mid-"session" (volumes
+# persist, the session continues) — a remembered version is stale the
+# moment that happens. Every Author line comes from this query, run at
+# commit time:
+pi --version 2>/dev/null || echo "harness version: unavailable"
+
 # Identity: commits need a name and email
 git config --global user.name  # must be non-empty
 git config --global user.email # must be non-empty
@@ -107,7 +114,10 @@ Decision table:
 
   Example: `Author: pi-coding-1 (Pi Agent - 1.9.0)` — name from
   `$PI_AGENT_ID`, type = the harness (`Pi Agent` here; the field also
-  carries Claude Code, Codex, OpenCode, …), version from `pi --version`.
+  carries Claude Code, Codex, OpenCode, …), version from a **fresh
+  `pi --version` run at commit time** — never from memory: the running
+  container may have been recreated on a newer image (§1), and an
+  attestation must attest the harness that is actually executing.
   Rationale: the git author email already attributes the commit to the
   agent, but the message is what renders in `git log --oneline`, PR
   timelines and screenshots — the identity must survive every surface
@@ -313,7 +323,8 @@ Rules:
 
 1. Identity + auth verified BEFORE first operation (§1).
 2. Never commit to the default branch without explicit instruction (§3).
-3. Every commit message starts with the `Author:` identity line (§4);
+3. Every commit message starts with the `Author:` identity line (§4) —
+   version read fresh via `pi --version`, never quoted from memory (§1);
    explicit paths over `git add -A`; no secrets in commits, ever (§4).
 4. PRs small, single-purpose, with What/Why/How-tested (§5).
 5. Version bumps and versioned-doc headers get their annotated tag in the
@@ -333,6 +344,7 @@ Rules:
 
 | Version | Date | Change |
 |---|---|---|
+| 1.4.2 | 2026-12-10 | The harness version is READ, never remembered: §1 pre-flight reads `pi --version` (the container may be recreated on a newer image mid-session — volumes persist, session continues); the Author line attests the harness actually executing (§4). Lesson: the 1.9.0 image swap mid-session made the remembered 1.8.0 stale. |
 | 1.4.0 | 2026-12-09 | Every commit message starts with the `Author:` identity line (§4) — message-level attribution matching the PR Author-line convention. |
 | 1.3.0 | 2026-12-05 | Branch base named explicitly — bare `checkout -b` inherits HEAD and silently stacks (§3.4); pre-PR `origin/main..HEAD` scope gate, noting rebasing does **not** un-stack (§5); PR body must not describe less than its diff (§5); non-negotiable #9. From a real case: a branch cut off a feature branch carried 766 lines into an unrelated PR. |
 | 1.1.0 | 2026-12-03 | Amend-recovery procedure + tag-orphan check (§4); house-conventions override (§4); rationale-complete review rounds + task traceability (§5); history-rewrite protocol (§7); retag exception protocol + multi-stream tags (§8); CI priority-zero + branch-protection-as-admin (§9); non-negotiables updated. |
