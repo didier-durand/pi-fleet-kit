@@ -11,7 +11,7 @@ description: >
 
 # Mailbox: message a peer agent
 
-Skill version: 1.4.1 (semver — matches tag skill-message-agent-1.4.1)
+Skill version: 1.5.0 (semver — matches tag skill-message-agent-1.5.0)
 Author: Didier Durand
 Date: 2026-11-30
 
@@ -25,15 +25,22 @@ not whom — choose the recipient by role, in this order:
    (`/fleet/agent-registry.md`): every agent carries a **Profile** — what it
    is best at (e.g. `Coding: ...`, `Review: ...`, `Research: ...`). Send the
    message to the peer whose profile matches the work.
-2. **Filter by reachability.** The registry's `Prompt trigger` column tells
+2. **Confirm an agent is needed at all.** Sending mail has a cost — it
+   interrupts the peer's session and its tokens are spent — and in
+   cascades the costs compound. Mail a peer only when the work genuinely
+   needs them: a skill or role you do not carry (review, research),
+   parallel work the user asked for, or an explicit delegation. If YOU
+   can do the task with your own tools within your current turn, do it
+   and say so — do not mail a peer for company.
+3. **Filter by reachability.** The registry's `Prompt trigger` column tells
    you whether the peer can actually receive mail (`active`) or is dormant
    (`dormant` — its extension never polls). A dormant peer cannot receive a
    message: pick an active one with a matching profile.
-3. **Break ties inside a pool.** Several peers may share the same profile
+4. **Break ties inside a pool.** Several peers may share the same profile
    (e.g. the coding pool twins). They are interchangeable: pick any one —
    prefer a peer already working on the task (continuation beats cold
    start), otherwise the first match.
-4. **Ambiguous or no match?** If no active profile matches the task — or
+5. **Ambiguous or no match?** If no active profile matches the task — or
    two very different candidates seem plausible — do not guess: say so and
    ask the user to pick.
 
