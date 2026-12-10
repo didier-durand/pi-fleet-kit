@@ -11,7 +11,7 @@ description: >
 
 # GitHub Best Practices for Agents
 
-Skill version: 1.4.0 (semver — matches tag skill-best-practices-github-1.4.0)
+Skill version: 1.4.1 (semver — matches tag skill-best-practices-github-1.4.1)
 Author: Didier Durand
 Date: 2026-12-05
 
@@ -112,9 +112,6 @@ Decision table:
   agent, but the message is what renders in `git log --oneline`, PR
   timelines and screenshots — the identity must survive every surface
   the commit is read on. Subject-type vocabulary stays unchanged.
-- Reference issues in the body (`Refs #123`, or `Fixes #123` to auto-close on
-  merge to the default branch).
-
 - Reference issues in the body (`Refs #123`, or `Fixes #123` to auto-close on
   merge to the default branch).
 - **House conventions override this generic format.** If the repo (or its
@@ -336,6 +333,7 @@ Rules:
 
 | Version | Date | Change |
 |---|---|---|
+| 1.4.0 | 2026-12-09 | Every commit message starts with the `Author:` identity line (§4) — message-level attribution matching the PR Author-line convention. |
 | 1.3.0 | 2026-12-05 | Branch base named explicitly — bare `checkout -b` inherits HEAD and silently stacks (§3.4); pre-PR `origin/main..HEAD` scope gate, noting rebasing does **not** un-stack (§5); PR body must not describe less than its diff (§5); non-negotiable #9. From a real case: a branch cut off a feature branch carried 766 lines into an unrelated PR. |
 | 1.1.0 | 2026-12-03 | Amend-recovery procedure + tag-orphan check (§4); house-conventions override (§4); rationale-complete review rounds + task traceability (§5); history-rewrite protocol (§7); retag exception protocol + multi-stream tags (§8); CI priority-zero + branch-protection-as-admin (§9); non-negotiables updated. |
 | 1.0.1 | 2026-11-24 | (original v1.0.1) |
