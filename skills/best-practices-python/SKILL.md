@@ -3,7 +3,8 @@ name: best-practices-python
 description: >
   House standards for writing, linting and running Python in the fleet:
   uv as the sole dependency manager, a .venv created imperatively before
-  any code runs, pylint (or ruff) and mypy clean before delivery, pinned
+  any code runs, pylint (or ruff) and mypy clean before delivery,
+  pytest-as-runner with tests shipped alongside behavior, pinned
   interpreters, no system-Python reliance. Use when writing, reviewing,
   refactoring, or executing Python code — own or a peer's — and when
   setting up or repairing a Python environment.
@@ -11,7 +12,7 @@ description: >
 
 # Best practices — Python
 
-Skill version: 1.1.0 (semver — matches tag skill-best-practices-python-1.1.0)
+Skill version: 1.2.0 (semver — matches tag skill-best-practices-python-1.2.0)
 Author: Didier Durand
 Date: 2026-12-04
 
@@ -76,6 +77,34 @@ both are clean.
   of which linter is chosen (ruff does not type-check).
 - Both run in CI where the project has it; locally first regardless.
 
+## Testing: pytest is the runner, green before delivery
+
+- **`pytest` is the house test runner** — `uv add --dev pytest`; no
+  `unittest` test classes, no second runner. Tests live in `tests/`
+  mirroring the package layout.
+- **New or changed behavior ships with its test.** The suite runs green
+  before claiming done — the same "clean before delivery" discipline as
+  the lint and type gates: `uv run pytest` (the venv is implicit, no
+  activation).
+- **Name tests by behavior, not by function**: `test_rejects_expired_token`
+  over `test_validate` — a test that breaks when internals are renamed
+  was testing the implementation, not the contract.
+- **Coverage is declared and reported**, not chased: set a floor in
+  `pyproject.toml` (`[tool.pytest.ini_options]` + `--cov-fail-under=`)
+  with `uv add --dev pytest-cov`. Pick the floor the project can hold
+  (the fleet's own extensions run 95% lines/branches); never lower it to
+  make a delivery pass — fix or waive the gap explicitly.
+- **No ambient dependence**: tests must not reach the network, the wall
+  clock, or the host environment. Inject time and IO — a test that needs
+  a fixed clock gets one injected, not mocked by monkeypatching the
+  module under test.
+- **Skips are waivers**: a `pytest.skip`/`xfail` carries a reason, and an
+  `xfail` without a tracking issue is a silent regression in waiting.
+- **Failure paths get exercised**, not just the happy path: the skill
+  sections above exist because failures were hit — pre-flight errors,
+  missing tools, wrong directories must each have a test asserting the
+  LOUD failure (message + exit code), not just the success.
+
 ## Code standards
 
 - **Python ≥ 3.12 only** — the fleet minimum (3.11 lacks required
@@ -94,8 +123,8 @@ both are clean.
 - Declared in `pyproject.toml`, locked by uv (`.venv` + lockfile are
   derivable state — the lockfile is the source of truth, commit it).
 - No undeclared imports: if the code imports it, the project declares it.
-- Dev-only tools (pylint, pytest, formatters) go to the dev group:
-  `uv add --dev <pkg>`.
+- Dev-only tools go to the dev group (`uv add --dev <pkg>`): `pylint`
+  (or `ruff`), `mypy`, `pytest`, `pytest-cov`, and one formatter.
 
 ## Running Python
 
