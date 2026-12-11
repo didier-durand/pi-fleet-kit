@@ -11,7 +11,7 @@ description: >
 
 # Pull Request Body
 
-Skill version: 1.4.1 (semver — matches tag skill-write-pull-request-1.4.1)
+Skill version: 1.6.0 (semver — matches tag skill-write-pull-request-1.6.0)
 Author: Didier Durand
 Date: 2026-12-07
 
@@ -171,21 +171,33 @@ grading its danger — be most suspicious of "two-way, small blast radius".
 Base the call on the ticket/spec in front of you, not just the diff; the
 diff often hides reversibility.
 
-## Telemetry block on every PR update (mandatory)
+## Telemetry block on every PR update (mandatory when available)
 
 Every PR update — body revision, revision commit, comment — **carries its
-telemetry block**, produced by the pi-obs marker:
+telemetry block**, produced by the pi-obs marker over the round.
 
-1. `piobs mark start --label="pr <n>"` when the work starts (zero point);
-2. `piobs mark stop` right before posting the update — the range freezes;
-3. paste `piobs stats` output (turns · tool calls · tokens · cost) as a
-   fenced block right after the `Author:` line;
-4. `piobs mark reset` when the next round starts a fresh window.
+**Availability check first**: the marker exists only when the pi-obs
+extension is mounted — `[[ -x /repo-extensions/pi-obs/bin/piobs ]]`.
+If it is absent, skip the telemetry block silently (or write "telemetry
+unavailable on this agent"); never fail or delay a PR for it.
+
+When available, the **per-round lifecycle** is:
+
+1. Round begins — `piobs mark reset` then `piobs mark start
+   --label="round <k>"` (a fresh zero point; reset-then-start is
+   required because a stopped window refuses a new start).
+2. Do the round's work.
+3. Round ends — `piobs mark stop` (freeze), then `piobs stats`.
+4. Paste the stats output as a fenced block right after the `Author:`
+   line of the PR update.
+5. The next round repeats at step 1.
 
 The block is self-reported telemetry computed by pi-obs over THIS
 agent's own session files (the host-side archive holds the same events
 independently — self-reports are cross-checkable, and the OTel counters
-are never touched by the marker).
+are never touched by the marker). If the stats command errors, post
+the update without the block and report the error — telemetry never
+blocks publishing.
 
 ## Asking for the review — short request, maximal review
 

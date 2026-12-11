@@ -95,6 +95,20 @@ it against exactly that standard — do not require anything beyond it
    job (or a NEW review request when the fixes land), not a hold on
    yours.
 
+## Review telemetry (conditional — pi-obs marker)
+
+A review round reports its own cost the same way the author side does.
+
+- **Availability first**: `[[ -x /repo-extensions/pi-obs/bin/piobs ]]` —
+  if absent, skip silently (write "telemetry unavailable on this
+  agent"); never delay a review for it.
+- When present: `piobs mark reset` + `piobs mark start
+  --label="review <n>"` when the round begins, `piobs mark stop` +
+  `piobs stats` right before posting — paste the stats block after the
+  `Author:` line of the posted review, before the output block.
+- If the stats command errors, post the review without the block and
+  say so — telemetry never blocks a review.
+
 ## Depends on
 
 - `review-dialog`
