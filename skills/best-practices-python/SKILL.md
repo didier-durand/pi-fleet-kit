@@ -3,7 +3,7 @@ name: best-practices-python
 description: >
   House standards for writing, linting and running Python in the fleet:
   uv as the sole dependency manager, a .venv created imperatively before
-  any code runs, pylint (or equivalent) clean before delivery, pinned
+  any code runs, pylint (or ruff) and mypy clean before delivery, pinned
   interpreters, no system-Python reliance. Use when writing, reviewing,
   refactoring, or executing Python code — own or a peer's — and when
   setting up or repairing a Python environment.
@@ -11,7 +11,7 @@ description: >
 
 # Best practices — Python
 
-Skill version: 1.0.0 (semver — matches tag skill-best-practices-python-1.0.0)
+Skill version: 1.1.0 (semver — matches tag skill-best-practices-python-1.1.0)
 Author: Didier Durand
 Date: 2026-12-04
 
@@ -49,25 +49,40 @@ Rules:
   metadata, and follow it with `uv pip freeze > requirements.lock`
   discipline — prefer `uv add` instead.
 
-## Linting: clean before delivery
+## Linting and type checking: clean before delivery
+
+Both gates apply to **every file you touch** — a change is not done until
+both are clean.
 
 - `pylint` is the house linter — run it in the venv (`uv add --dev pylint`)
   on every file you touch: `pylint <files>` with the project's
   `.pylintrc` (create one with `pylint --generate-rcfile` and check it in).
-- **Zero pylint errors before claiming done.** Warnings are fixed or
-  explicitly waived with an inline `# pylint: disable=<code>` + a reason
-  comment; bare disables are not a fix.
+- `mypy` is the house type checker — `uv add --dev mypy`, then
+  `mypy <files>` with the project's config (a `[tool.mypy]` block in
+  `pyproject.toml`; start from `python_version` = the venv's minor, and
+  `ignore_missing_imports` only where a dependency ships no stubs —
+  record why in a comment).
+- **Zero errors from both before claiming done.** Findings are fixed or
+  explicitly waived: pylint via inline `# pylint: disable=<code>`, mypy
+  via an inline `# type: ignore[<code>]` — **both require a reason
+  comment on the same line or the line above**. Bare disables/ignores are
+  not a fix.
+- **Hints without a checker are decoration**: mypy is what proves the
+  annotations in §Code standards are true. A project that declares
+  `disallow_untyped_defs` is expected to keep it on.
 - An equivalent linter (ruff) may replace pylint per project if the
   project declares it in `pyproject.toml` — one linter per project, named
-  in its README or pyproject.
-- Lint runs in CI where the project has it; locally first regardless.
+  in its README or pyproject. The type-checker mandate stands regardless
+  of which linter is chosen (ruff does not type-check).
+- Both run in CI where the project has it; locally first regardless.
 
 ## Code standards
 
 - **Python ≥ 3.12 only** — the fleet minimum (3.11 lacks required
   syntax); state the floor in `pyproject.toml` (`requires-python`).
-- **Type hints on all function signatures** (mypy/ruff may check per
-  project); the venv's interpreter version is the target.
+- **Type hints on all function signatures**, verified by the mypy gate
+  (§Linting and type checking) — hints are the contract, mypy proves it;
+  the venv's interpreter version is the target.
 - **Formatting**: one formatter per project (`ruff format` or `black`),
   checked in config; never argue style in review — run the formatter.
 - **No bare `except:`**; catch specific exceptions and handle or re-raise.
