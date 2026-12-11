@@ -21,6 +21,7 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { loadConfig, readSettingsPiObsBlock } from "./config.ts";
+import { runMarkCommand } from "./marker.ts";
 import { OtlpExporter } from "./exporters/otlp.ts";
 import { FileExporter } from "./exporters/file.ts";
 import { replayReport } from "./replay.ts";
@@ -28,7 +29,10 @@ import { PI_OBS_VERSION } from "./semconv.ts";
 
 /** The CLI's understanding of parsed arguments. */
 export interface CliArgs {
-	command: "report" | "version" | "help";
+	command: "report" | "version" | "help" | "mark";
+	/** mark: the verb + its remaining arguments. */
+	markVerb?: "start" | "stop" | "reset" | "show" | "stats";
+	markArgs?: string[];
 	/** report: the session id or file path. */
 	target?: string;
 	/** report: optional session directory (id resolution). */
@@ -152,6 +156,17 @@ export function parseArgs(argv: readonly string[]): CliArgs {
 		if (rest.length > 0) throw new CliUsageError(`unexpected argument "${rest[0]}" after version`);
 		return { command: "version" };
 	}
+	if (command === "mark") {
+		const [verb, ...markRest] = rest;
+		if (!["start", "stop", "reset", "show", "stats"].includes(verb)) {
+			throw new CliUsageError("mark needs a verb: start [--label=L] | stop | reset | show | stats");
+		}
+		if (verb === "start" && markRest.length > 1) throw new CliUsageError("mark start takes at most one --label=value");
+		args.command = "mark";
+		args.markVerb = verb;
+		args.markArgs = markRest;
+		return args;
+	}
 	if (command === "report") {
 		if (rest.length === 0) throw new CliUsageError("report needs a <session-id | path> argument");
 		if (rest.length > 2) throw new CliUsageError(`unexpected argument "${rest[2]}" (at most <target> [session-dir])`);
@@ -160,7 +175,7 @@ export function parseArgs(argv: readonly string[]): CliArgs {
 		if (rest[1] !== undefined) args.sessionDir = rest[1];
 		return args;
 	}
-	throw new CliUsageError(`unknown command "${command}" (commands: report, version)`);
+	throw new CliUsageError(`unknown command "${command}" (commands: report, mark, version)`);
 }
 
 /** IO abstraction so tests drive runCli without spawning. */
@@ -192,6 +207,11 @@ export async function runCli(argv: readonly string[], io: CliIo = defaultIo, env
 	}
 	if (args.command === "version") {
 		io.stdout(`piobs ${PI_OBS_VERSION} (pi-obs)`);
+		return 0;
+	}
+
+	if (args.command === "mark") {
+		await runMarkCommand([args.markVerb as string, ...(args.markArgs ?? [])]);
 		return 0;
 	}
 

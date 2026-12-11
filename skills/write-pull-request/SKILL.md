@@ -171,6 +171,22 @@ grading its danger — be most suspicious of "two-way, small blast radius".
 Base the call on the ticket/spec in front of you, not just the diff; the
 diff often hides reversibility.
 
+## Telemetry block on every PR update (mandatory)
+
+Every PR update — body revision, revision commit, comment — **carries its
+telemetry block**, produced by the pi-obs marker:
+
+1. `piobs mark start --label="pr <n>"` when the work starts (zero point);
+2. `piobs mark stop` right before posting the update — the range freezes;
+3. paste `piobs stats` output (turns · tool calls · tokens · cost) as a
+   fenced block right after the `Author:` line;
+4. `piobs mark reset` when the next round starts a fresh window.
+
+The block is self-reported telemetry computed by pi-obs over THIS
+agent's own session files (the host-side archive holds the same events
+independently — self-reports are cross-checkable, and the OTel counters
+are never touched by the marker).
+
 ## Asking for the review — short request, maximal review
 
 When the PR is ready, the request itself stays **short and imperative** —

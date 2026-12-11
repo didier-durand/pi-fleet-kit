@@ -1,3 +1,17 @@
+## [0.5.0] - 2026-12-10 — the PR-update marker
+
+- `piobs mark start [--label=L] | stop | reset | show | stats` — a
+  WINDOW over the session files for PR-update telemetry: start opens a
+  zero point, stats aggregate only entries inside the window (parse on
+  demand over the session JSONL — parse-on-demand by design, no
+  resident counters), stop freezes the range (still queryable), reset
+  re-zeros. Passive reader only — the OTel telemetry state is never
+  touched. Markers live on the home volume (survive container
+  recreation and session rotation; windows span rotated files by
+  timestamp). Reason: PR updates must carry their own telemetry block
+  (turns · tool calls · tokens · cost) without granting agents read
+  access to the telemetry plane.
+
 ## [0.4.1] - 2026-11-30
 
 - Footer activity breakdown: the status line now reads `pi-obs: turns: N
