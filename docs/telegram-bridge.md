@@ -121,13 +121,14 @@ are downloaded to `~/.pi/agent/tmp/telegram`.
 |---|---|
 | **compose.yml** | **one line**: `PI_PACKAGES` gains the commit-pinned `git:` spec on the bridged service. No token, no env var, no new mount — configuration stays in the agent home |
 | **.env** | none |
-| **Dockerfile** | none (installable from git at runtime; optional `PI_PACKAGES` line only if you want a rebuild-from-scratch path — see the pinning caveat) |
+| **Dockerfile** | none — the package is installed into the home volume at boot, so the image stays unchanged |
 | **entrypoint** | none. The door is closed until a human runs `/telegram-connect`; **operator action is the authorization**, which no env-var guard can match |
 | **registry** | optional `x-telegram` column marking which agents are bridged |
 
-This is the minimal-change property the fleet wants: an agent's ability to
-be reached from a phone is a **runtime, per-session, operator-granted**
-property — not a configuration constant.
+The split to keep straight: **the extension is declared** (compose, pinned
+— reproducible, reviewable, in the diff) while **reachability is granted
+at runtime** (the operator's `/telegram-connect` in that session). Neither
+depends on a secret in the repo, and neither can drift silently.
 
 The one exception is **env provisioning** of tokens for
 rebuild-from-scratch automation — opt-in, per agent, with its own naming
