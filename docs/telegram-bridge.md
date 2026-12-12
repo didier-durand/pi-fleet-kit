@@ -119,6 +119,11 @@ This is the minimal-change property the fleet wants: an agent's ability to
 be reached from a phone is a **runtime, per-session, operator-granted**
 property — not a configuration constant.
 
+The one exception is **env provisioning** of tokens for
+rebuild-from-scratch automation — opt-in, per agent, with its own naming
+rule and checker (see *Multiple agents, multiple bots*). It changes
+compose only when you choose it.
+
 **Pinning caveat**: a `git:` install follows `main` at install time and is
 not version-pinned. Its only updates happen when someone explicitly
 reinstalls. Treat the bridge as an audited, pinned dependency: reinstall
@@ -139,6 +144,111 @@ deliberately, never automatically.
   (inbound) and `telegram_attach` (outbound). Both stay inside the agent
   home volume and the paired chat.
 
+## Multiple agents, multiple bots
+
+The fleet can host several bridged agents at once — one bot each. The
+first question is usually "how do we namespace the tokens?", and the
+honest answer is: **with the extension as shipped, there is nothing to
+namespace.**
+
+### Isolation is structural, not configured
+
+The extension reads exactly one file — `~/.pi/agent/telegram.json`
+(`botToken`, `botUsername`, `botId`, `allowedUserId`,
+`lastUpdateId`) — and **never reads `process.env`**. Since every agent
+owns its own Pi home volume, each agent already has its own
+`telegram.json`: own token, own paired user, own update cursor. Two
+agents cannot collide, and no environment variable exists to get wrong.
+
+| Concern | Namespaced by |
+|---|---|
+| Bot token | the agent's home volume (`pi-<agent>-home`) |
+| Paired Telegram user | same file — each bot pairs independently |
+| `lastUpdateId` (poll cursor) | same file — no cursor sharing, no replay |
+| Outbound attachments | `~/.pi/agent/tmp/telegram` — per volume |
+
+**Therefore: keep the volume-native model. Add env vars only if you need
+non-interactive provisioning** (rebuilding an agent home from scratch,
+automation, disaster recovery) — and then follow the rule below without
+exception.
+
+### If you provision through env: the per-agent naming rule
+
+The extension ignores env, so env provisioning is a **fleet-side** step:
+the entrypoint writes `telegram.json` from a token it receives. The
+naming trap is in how compose passes it:
+
+```yaml
+# WRONG — bare passthrough: every bridged agent receives the SAME host
+# value for TELEGRAM_BOT_TOKEN. Two agents then poll one bot: Telegram
+# serves updates to whoever asks, the lastUpdateId cursors fight, and
+# messages get lost or duplicated. This is the collision to avoid.
+- TELEGRAM_BOT_TOKEN
+
+# RIGHT — explicit per-agent mapping: the host var name carries the
+# agent id, the container-side name stays generic.
+- TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN_PI_PERSONAL:-}
+```
+
+And in `.env` (template only — `${…}` refs, never literals):
+
+```bash
+TELEGRAM_BOT_TOKEN_PI_PERSONAL=${TELEGRAM_BOT_TOKEN_PI_PERSONAL}
+TELEGRAM_BOT_TOKEN_PI_FLEET_KIT=${TELEGRAM_BOT_TOKEN_PI_FLEET_KIT}
+```
+
+Rules that follow:
+
+1. **Host var name = `TELEGRAM_BOT_TOKEN_PI_<AGENT>`** with dashes
+   turned into underscores (`pi-fleet-kit` →
+   `TELEGRAM_BOT_TOKEN_PI_FLEET_KIT`). The agent id is part of the
+   variable name — that is the whole isolation mechanism for the host
+   side.
+2. **Never a bare `- TELEGRAM_BOT_TOKEN`** in a service. The checker
+   (below) refuses it: one shared value across agents is precisely the
+   failure mode this rule exists for — the same class of bug as the
+   self-referencing `PI_FLEET_KIT_HOME` default that once collapsed every
+   mount source to `/`.
+3. **Empty means "not bridged"**: use `${VAR:-}` and treat an empty value
+   as "no Telegram for this agent" — the entrypoint skips provisioning
+   silently. A bridged agent with an empty token but a `--telegram`
+   intent should fail loudly instead.
+4. **Prefer volume-native when you can**: an env-provisioned token is
+   visible in `docker inspect` and `/proc/1/environ`; a token in the
+   volume is visible only to someone who can already read the home
+   volume. Env provisioning trades that for reproducibility — make the
+   trade knowingly.
+
+### Per-agent invariants
+
+| Invariant | Why | Enforcement |
+|---|---|---|
+| **One bot : one agent, never shared** | the polling stream is per-bot; sharing loses messages | naming rule + BotFather rotation per bot |
+| **Bot identity matches the agent** | a copied token would silently bridge the wrong agent | entrypoint or a `telegram-check` helper calls `getMe` and compares `botUsername` with the agent's expected bot; mismatch = refuse to start |
+| **Each bot pairs with the operator** | pairing is per bot; an unpaired bot is a waiting door | `/telegram-status` per tab, and the one-sitting pairing procedure |
+| **Bot username encodes the agent** | a phone with five chats must be unambiguous | convention: `@pi_personal_bot`, `@pi_fleet_kit_bot` |
+| **Replies say who is answering** | same | convention: the agent's own instructions ask it to tag replies like `[pi-personal]` |
+
+### Registry and checker
+
+- An `x-telegram: "operator DM"` service key renders a **Telegram**
+  column in `fleet/agent-registry.md` — the fleet's reachability table
+  becomes complete: mailbox, host-exec, Telegram.
+- `utils/check-compose-consistency.sh` gains two rules: (a) a service
+  declaring `x-telegram` must map `TELEGRAM_BOT_TOKEN` from a
+  `TELEGRAM_BOT_TOKEN_PI_<ITS OWN AGENT>` variable, (b) **no bare
+  `- TELEGRAM_BOT_TOKEN` passthrough anywhere** — the collision trap,
+  caught mechanically instead of in production.
+
+### Rollout order
+
+1. **pi-personal** — pilot, one bot, one week of use.
+2. **pi-fleet-kit** — if a second bridge earns its keep: fleet status
+   queries from anywhere.
+3. **Stop there.** Coders and reviewers keep their loop in the mailbox
+   and the PR: a phone door on a write-capable agent adds exposure
+   without adding leverage.
+
 ## Risk register
 
 | Risk | Severity | Mitigation |
@@ -146,6 +256,7 @@ deliberately, never automatically.
 | **Bot discovered and paired first** by a stranger (bot usernames are enumerable) | **high** — a stranger then holds operator authority over an agent with `GITHUB_TOKEN` and the signing key | Create bot → connect → `/start` **in one sitting**; verify `/telegram-status`; on any doubt, revoke the token in BotFather and re-pair. Never leave a created bot uncon­nected overnight |
 | **Phone compromise** (Telegram session hijacked) | high | 2FA on the Telegram account; the bridge uses a DM, so device-level access is the whole attack surface; `/telegram-disconnect` in the tab is the kill switch |
 | **Two sessions fight for one token** | medium — dropped/duplicated updates | One bot per agent; connect in a single tab; the extension documents it |
+| **Cross-wired tokens** — agent A provisioned with agent B's bot | high — two agents' conversations interleave on one DM stream | per-agent var naming (`TELEGRAM_BOT_TOKEN_PI_<AGENT>`), no bare passthrough (checker), `getMe` identity assertion at boot |
 | **Telegram content stored by a third party** | medium | Control traffic only; no code, no secrets |
 | **Unpinned git dependency** | medium | Install once, reinstall deliberately, note the commit you installed |
 | **Prompt injection via a forwarded message** | low — the paired user is the operator | Messages arrive `[telegram]`-prefixed and are visible in the transcript; the review/merge gates still apply |

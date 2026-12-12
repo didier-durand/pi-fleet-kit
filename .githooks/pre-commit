@@ -65,8 +65,9 @@ if [[ -n "$ds_found" ]]; then
 fi
 
 # --- Layer 3: scan ALL staged files for known secret formats ---------------
-# Known token signatures (checked against staged file content):
-patterns='ghp_[A-Za-z0-9]{20,}|gho_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-or-v1-[A-Za-z0-9]{20,}|sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|glpat-[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----'
+# Known token signatures (checked against staged file content) — includes the
+# Telegram bot-token format <digits>:<35 chars> (the pi-telegram bridge):
+patterns='ghp_[A-Za-z0-9]{20,}|gho_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-or-v1-[A-Za-z0-9]{20,}|sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|glpat-[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|[0-9]{8,10}:[A-Za-z0-9_-]{35}|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----'
 
 staged=$(git diff --cached --name-only --diff-filter=ACM)
 [[ -z "$staged" ]] && { (( fail )) && exit 1 || exit 0; }
