@@ -86,6 +86,7 @@ VIOLATIONS="$(awk '
     for (k = 1; k <= n; k++) {
       svc = order[k]
       if (ws[svc] == 0) continue   # not an agent (infra has no workspace)
+      norm = toupper(svc); gsub(/-/, "_", norm)   # per-service: pi-personal -> PI_PERSONAL
       total++
       if (home[svc] != 1) { print svc ": Pi-home mount must be exactly <name>-home:/home/pi/.pi/agent (found " home[svc] ")"; v++ }
       key = svc "-home"
@@ -102,9 +103,24 @@ VIOLATIONS="$(awk '
     printf "%d\n", v + 0 > "/dev/stderr"
   }
 ' "$COMPOSE" 2> /tmp/.consistency-meta)" || true
+AWK_ERR="$(sed -n '3,$p' /tmp/.consistency-meta 2>/dev/null || true)"
 AGENTS="$(sed -n 1p /tmp/.consistency-meta 2>/dev/null || echo 0)"
 V="$(sed -n 2p /tmp/.consistency-meta 2>/dev/null || echo 0)"
 rm -f /tmp/.consistency-meta
+# awk must have produced two NUMBERS: anything else means it died (a dead
+# parser is not a clean bill of health — report it, never score it as 0)
+if [[ "$AGENTS" == "0" ]]; then
+  echo "  FAIL: no agent services parsed — the file is not a fleet compose (or the parser drifted)" >&2
+  end_group
+  echo "compose-consistency: FAILED" >&2
+  exit 1
+fi
+if [[ ! "$AGENTS" =~ ^[0-9]+$ || ! "$V" =~ ^[0-9]+$ ]]; then
+  echo "  FAIL: the checker could not run (awk output: ${AWK_ERR:-<none>} / ${AGENTS:-<empty>})" >&2
+  end_group
+  echo "compose-consistency: FAILED" >&2
+  exit 1
+fi
 if [[ "${V:-0}" -gt 0 ]]; then
   echo "$VIOLATIONS" | while IFS= read -r msg; do echo "  FAIL: $msg" >&2; done
   echo "  checked $AGENTS agent service(s), $V violation(s)" >&2

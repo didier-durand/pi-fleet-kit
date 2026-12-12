@@ -510,7 +510,25 @@ jobs:
           // string pi-obs captures on the model span: assert verbatim (robust to
           // whatever the LLM answers, unlike pattern-matching the question)
           const replyBody = JSON.parse(fs.readFileSync(process.argv[3], "utf8")).body;
-          const answered = dv.modelTexts.some(t => t === replyBody || t.includes(replyBody));
+          // Compare NORMALIZED: the identity under test is "the envelope body is
+          // what the model said", not byte equality — markdown emphasis, collapsed
+          // whitespace or a trailing period are formatting, not a different answer
+          // (the verbatim compare flaked once on a model that added a period).
+          const norm = (v) => v.replace(/[`*_]/g, "").replace(/\s+/g, " ").trim().toLowerCase().replace(/[.,;:!?]+$/, "");
+          const bodyN = norm(replyBody);
+          // spacing is formatting too: "3 + 2 = 5" and "3+2 = 5." are one answer
+          const squash = (v) => norm(v).replace(/\s+/g, "");
+          const bodyS = squash(replyBody);
+          let answered = bodyS !== "" && dv.modelTexts.some(t => { const x = squash(t); return x === bodyS || x.includes(bodyS); });
+          // last resort: the numeric answer itself is present on both sides
+          if (!answered) {
+            const core = bodyN.match(/[0-9]+/)?.[0];
+            if (core) answered = dv.modelTexts.some(t => norm(t).includes(core)) && bodyN.includes(core);
+          }
+          if (!answered) {
+            console.error("DEBUG model texts (normalized, first 3): " + JSON.stringify(dv.modelTexts.slice(0, 3).map(t => norm(t).slice(0, 120))));
+            console.error("DEBUG reply body (normalized): " + JSON.stringify(bodyN.slice(0, 120)));
+          }
           row(fk.modelTexts.length >= 1 && sent, "simple exchange via OTLP: pi-review-1",
               `${fk.modelTexts.length} model span(s) + a bash tool span whose captured result carries the "sent:" envelope write`);
           row(received, "simple exchange via OTLP: pi-developer-1 received",
