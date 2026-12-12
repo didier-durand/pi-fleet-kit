@@ -150,7 +150,9 @@ if ! git config --global commit.gpgsign >/dev/null 2>&1 || [ "$(git config --glo
 fi
 
 # Optional Pi Package auto-install: compose declares packages in PI_PACKAGES
-# (space-separated npm: specs, e.g. "npm:pi-web-access"). Each is installed
+# (space-separated specs — npm: or git:, e.g. "npm:pi-web-access" or
+# "git:github.com/<owner>/<repo>@<sha>"; a git ref is pinned, a branch moves).
+# Each is installed
 # into the agent's persistent home if not already registered in settings.json
 # — so a fresh agent home gets the fleet's packages on first launch, without
 # a manual `pi install` in each TUI. Failures (e.g. npm unreachable) warn but

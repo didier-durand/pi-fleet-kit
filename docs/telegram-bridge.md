@@ -94,22 +94,32 @@ bot (the pairing window is the risk):
 4. in the tab:              /telegram-status      (verify the paired user id)
 ```
 
-Install the extension itself once per agent home (persists in the
-volume):
+The extension itself is **declared in compose**, not installed by hand:
+`PI_PACKAGES` on the service carries a **commit-pinned** git spec, and
+the entrypoint installs it into the agent home at boot (idempotent —
+skipped when `settings.json` already lists it):
 
-```bash
-pi install git:github.com/badlogic/pi-telegram
+```yaml
+- PI_PACKAGES=npm:pi-web-access git:github.com/badlogic/pi-telegram@cb34008460b6c1ca036d92322f69d87f626be0fc
 ```
+
+The pin matters: a `git:` spec without a ref follows `main` at install
+time, so a silent upstream change would land in every fresh agent home.
+With `@<sha>` the checkout is reconciled to that commit and never moves.
+
+Because the install happens **before** `pi` starts, the extension is
+loaded in the session's first turn — no `/new` required to make
+`/telegram-setup` appear.
 
 Config lands in `~/.pi/agent/telegram.json` — the persistent home
 volume, so it survives container recreation. Inbound images and files
 are downloaded to `~/.pi/agent/tmp/telegram`.
 
-## Fleet config changes — deliberately none in compose
+## Fleet config changes — one line, no secrets
 
 | Layer | Change |
 |---|---|
-| **compose.yml** | **none.** No token, no env var, no new mount: the extension is installed into the agent home and configured by the operator in the TUI |
+| **compose.yml** | **one line**: `PI_PACKAGES` gains the commit-pinned `git:` spec on the bridged service. No token, no env var, no new mount — configuration stays in the agent home |
 | **.env** | none |
 | **Dockerfile** | none (installable from git at runtime; optional `PI_PACKAGES` line only if you want a rebuild-from-scratch path — see the pinning caveat) |
 | **entrypoint** | none. The door is closed until a human runs `/telegram-connect`; **operator action is the authorization**, which no env-var guard can match |
@@ -123,6 +133,15 @@ The one exception is **env provisioning** of tokens for
 rebuild-from-scratch automation — opt-in, per agent, with its own naming
 rule and checker (see *Multiple agents, multiple bots*). It changes
 compose only when you choose it.
+
+**Compatibility caveat — verify at first boot.** The package was last
+committed 2026-04-04, before the `@mariozechner/pi-*` → `@earendil-works/*`
+scope rename. Its type-only imports are erased at runtime, but it also
+imports `@sinclair/typebox` at runtime while current Pi ships `typebox`.
+If the extension fails to load (Pi warns and continues without it), the
+fix is a small patch fork — retarget the four imports — or switching to
+the actively maintained `@llblab/pi-telegram`. Decide from the boot log,
+not from assumption.
 
 **Pinning caveat**: a `git:` install follows `main` at install time and is
 not version-pinned. Its only updates happen when someone explicitly
