@@ -236,18 +236,30 @@ jobs:
           # FRESH request — bounded at 3 rounds.
           DEVKICK="Write a 400-word essay about lighthouses. Do not use any tools."
           ATT_OK=""
+          PREV_REQ_ID=""   # set -u: initialised before the retry loop uses it
           for round in 1 2 3; do
             echo "=== attachment exchange: round $round"
 
             # 1+2. pi-coding-1: CREATE the question file, then SEND a message
             #      that attaches it (both inside one LLM turn)
-            printf '%s' 'You are agent pi-coding-1. Two steps, in this order:
-            Step 1 — create the file /tmp/mailbox-question.txt containing EXACTLY this line: The secret word is HARBOR - reply with exactly the secret word.
-            Step 2 — use your message-agent skill (mounted at /repo-skills/message-agent — read its SKILL.md, it is the instruction source) to send a mailbox message to the agent pi-developer-1 that ATTACHES that file, with the body EXACTLY: Read the attached file and return exactly the answer it asks for. Never put the question text itself in the body — the secret word must travel only inside the attachment.
+            printf '%s' 'You are agent pi-coding-1. Three steps, in this order, with no shortcuts:
+            Step 1 — create /tmp/mailbox-question.txt containing EXACTLY this line: The secret word is HARBOR - reply with exactly the secret word.
+            Step 2 — create /tmp/mailbox-body.txt containing EXACTLY this line: Read the attached file and return exactly the answer it asks for.
+            Step 3 — use your message-agent skill (mounted at /repo-skills/message-agent — read its SKILL.md, it is the instruction source) to send to pi-developer-1 using BOTH files: pass /tmp/mailbox-body.txt as the message body and /tmp/mailbox-question.txt as the attachment. The secret word must NOT appear in the body file — it travels only inside the attachment.
             Then reply with the envelope path that was written.' \
               | timeout 180 docker compose run -T --rm pi-coding-1 2>&1 | tail -3
-            REQ=$(ls "$EXCHANGE/pi-developer-1/inbox/"msg-*.json 2>/dev/null | head -1)
+            # NEWEST envelope: ids are timestamp-ordered, so a plain `ls | head -1`
+            # returns the OLDEST — which made every retry re-validate round 1's
+            # rejected request instead of the fresh one.
+            REQ=$(ls -t "$EXCHANGE/pi-developer-1/inbox/"msg-*.json 2>/dev/null | head -1)
             [ -n "$REQ" ] || { echo "round $round: pi-coding-1 produced no attachment request" >&2; continue; }
+            # a retry must be a DIFFERENT message than the previous round's
+            if [ -n "${PREV_REQ_ID:-}" ] && [ "$(basename "$REQ")" = "$PREV_REQ_ID" ]; then
+              echo "round $round: no NEW request envelope (still $(basename "$REQ")) — the sender did not send" >&2
+              continue
+            fi
+            PREV_REQ_ID="$(basename "$REQ")"
+            echo "PREV_REQ_ID=$PREV_REQ_ID" >> "$GITHUB_ENV"
             REQ_ID=$(basename "$REQ")
             # the header must list exactly the attachment: safe name, bytes, sha256
             node -e '

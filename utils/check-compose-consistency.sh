@@ -32,7 +32,7 @@ step() { echo "::group::$1"; }
 end_group() { echo "::endgroup::"; }
 
 step "compose.yml: agent identity consistency (name defined once, derived everywhere)"
-VIOLATIONS="$(awk '
+VIOLATIONS="$(awk -v COUNTS=/tmp/.consistency-counts '
   /^volumes:/ { sec = "volumes"; next }
   sec != "volumes" && /^  [a-z0-9-]+:$/ {
     if (svc != "") { order[++n] = svc }
@@ -55,9 +55,9 @@ VIOLATIONS="$(awk '
     if (line ~ /- PI_TRIGGER_DIR=/) trigger[svc]++
     if (line ~ /^ *x-telegram: /) tg_x[svc]++
     norm = toupper(svc); gsub(/-/, "_", norm)
-    if (line ~ ("TELEGRAM_BOT_TOKEN=\$\{TELEGRAM_BOT_TOKEN_" norm "[:-]")) tg_own[svc]++
+    if (line ~ ("TELEGRAM_BOT_TOKEN_" norm)) tg_own[svc]++
     if (line ~ /- TELEGRAM_BOT_TOKEN$/) tg_bare[svc]++
-    if (line ~ /TELEGRAM_BOT_TOKEN=\$\{TELEGRAM_BOT_TOKEN_PI_/ && line !~ ("TELEGRAM_BOT_TOKEN_" norm "[:-]")) tg_foreign[svc]++
+    if (line ~ /TELEGRAM_BOT_TOKEN_PI_/ && line !~ ("TELEGRAM_BOT_TOKEN_" norm)) tg_foreign[svc]++
     rest = line
     while (match(rest, /--skill", "\/repo-skills\/[a-z0-9-]+"/)) {
       s = substr(rest, RSTART, RLENGTH)
@@ -99,14 +99,15 @@ VIOLATIONS="$(awk '
       if (tg_own[svc] > 0 && tg_x[svc] == 0) { print svc ": maps a Telegram token but declares no x-telegram profile"; v++ }
       if (tg_foreign[svc] > 0) { print svc ": maps TELEGRAM_BOT_TOKEN from another agent variable - cross-wiring two agents onto one bot (docs/telegram-bridge.md)"; v++ }
     }
-    printf "%d\n", total + 0 > "/dev/stderr"
-    printf "%d\n", v + 0 > "/dev/stderr"
+    print total + 0 > COUNTS
+    print v + 0 > COUNTS
+    close(COUNTS)
   }
-' "$COMPOSE" 2> /tmp/.consistency-meta)" || true
-AWK_ERR="$(sed -n '3,$p' /tmp/.consistency-meta 2>/dev/null || true)"
-AGENTS="$(sed -n 1p /tmp/.consistency-meta 2>/dev/null || echo 0)"
-V="$(sed -n 2p /tmp/.consistency-meta 2>/dev/null || echo 0)"
-rm -f /tmp/.consistency-meta
+' "$COMPOSE" || true)"
+COUNTS_FILE=/tmp/.consistency-counts
+AGENTS="$(sed -n 1p "$COUNTS_FILE" 2>/dev/null || true)"
+V="$(sed -n 2p "$COUNTS_FILE" 2>/dev/null || true)"
+rm -f "$COUNTS_FILE"
 # awk must have produced two NUMBERS: anything else means it died (a dead
 # parser is not a clean bill of health — report it, never score it as 0)
 if [[ "$AGENTS" == "0" ]]; then
