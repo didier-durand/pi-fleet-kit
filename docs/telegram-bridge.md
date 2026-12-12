@@ -244,21 +244,27 @@ Rules that follow:
 | Invariant | Why | Enforcement |
 |---|---|---|
 | **One bot : one agent, never shared** | the polling stream is per-bot; sharing loses messages | naming rule + BotFather rotation per bot |
-| **Bot identity matches the agent** | a copied token would silently bridge the wrong agent | entrypoint or a `telegram-check` helper calls `getMe` and compares `botUsername` with the agent's expected bot; mismatch = refuse to start |
+| **Bot identity matches the agent** | a copied token would silently bridge the wrong agent | **shipped in the entrypoint**: when `telegram.json` exists it calls `getMe`, logs `telegram bridge: bot @<username>`, and refuses to boot if `TELEGRAM_EXPECTED_BOT` is set and differs; getMe failure (offline/revoked) only warns |
 | **Each bot pairs with the operator** | pairing is per bot; an unpaired bot is a waiting door | `/telegram-status` per tab, and the one-sitting pairing procedure |
 | **Bot username encodes the agent** | a phone with five chats must be unambiguous | convention: `@pi_personal_bot`, `@pi_fleet_kit_bot` |
 | **Replies say who is answering** | same | convention: the agent's own instructions ask it to tag replies like `[pi-personal]` |
 
-### Registry and checker
+### Registry and checker — shipped
 
-- An `x-telegram: "operator DM"` service key renders a **Telegram**
-  column in `fleet/agent-registry.md` — the fleet's reachability table
-  becomes complete: mailbox, host-exec, Telegram.
-- `utils/check-compose-consistency.sh` gains two rules: (a) a service
-  declaring `x-telegram` must map `TELEGRAM_BOT_TOKEN` from a
-  `TELEGRAM_BOT_TOKEN_PI_<ITS OWN AGENT>` variable, (b) **no bare
-  `- TELEGRAM_BOT_TOKEN` passthrough anywhere** — the collision trap,
-  caught mechanically instead of in production.
+- **Registry**: an `x-telegram: "<label>"` service key renders a
+  **Telegram** column in `fleet/agent-registry.md`; pi-personal carries
+  `x-telegram: "operator DM"`. The reachability table is now complete:
+  mailbox · host-exec · Telegram.
+- **Checker** (`utils/check-compose-consistency.sh`, three rules, all
+  verified to bite):
+  1. a **bare** `- TELEGRAM_BOT_TOKEN` passthrough is refused — one host
+     value would put several agents on one bot;
+  2. a token mapped from **another agent's** variable is refused
+     (cross-wiring);
+  3. a service that maps a token must declare `x-telegram` (config and
+     registry cannot drift apart).
+  The default stays volume-native: no token mapping at all is legal, and
+  is what pi-personal uses today.
 
 ### Rollout order
 
@@ -294,11 +300,11 @@ Rules that follow:
 
 ## Implementation order
 
-1. this design (operator review)
-2. install + pair on pi-personal, run the verification recipe, record the
-   result in this doc
-3. if it holds: optional registry `x-telegram` column + a `PI_PACKAGES`
-   line for reproducibility
-4. only then consider a second agent — and only one with a reason
-   (pi-fleet-kit for fleet status, never a coder: a phone door on a
-   write-capable agent adds exposure without adding leverage)
+| # | Step | State |
+|---|---|---|
+| 1 | this design (operator review) | **done** |
+| 2 | declarative install — `PI_PACKAGES` with the commit-pinned `git:` spec | **done** (`compose.yml`, pi-personal) |
+| 3 | registry `x-telegram` column + three checker rules | **done** |
+| 4 | entrypoint `getMe` bot-identity assertion | **done** |
+| 5 | create the bot, pair it, run the verification recipe below, record the result here | **operator** |
+| 6 | a second agent only with a reason (pi-fleet-kit for status, never a coder) | **not planned** |

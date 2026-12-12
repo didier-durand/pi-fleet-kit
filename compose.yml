@@ -696,6 +696,10 @@ services:
     container_name: pi-personal
     # profile: what this agent is best at — shown in the generated fleet registry
     x-profile: "Personal: handles the personal matters of the human developer operating the fleet"
+    # Telegram bridge (docs/telegram-bridge.md): operator DM, extension
+    # installed from the pinned PI_PACKAGES spec below; configuration and
+    # pairing live in the agent home, never in this file.
+    x-telegram: "operator DM"
     image: ${PI_SANDBOX_IMAGE}
     volumes:
       # Private Pi home (config, auth, sessions, extensions):

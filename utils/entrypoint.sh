@@ -149,6 +149,30 @@ if ! git config --global commit.gpgsign >/dev/null 2>&1 || [ "$(git config --glo
   exit 1
 fi
 
+# Optional Telegram bridge self-check (docs/telegram-bridge.md): the bridge
+# config lives in the agent home (telegram.json), never in compose. When it
+# is present, identify the bot this agent is bridged to by calling getMe —
+# a copied token would silently bridge the WRONG agent, so a mismatch with
+# TELEGRAM_EXPECTED_BOT is fatal. Network failure only warns (offline boots
+# must not be blocked); the bridge will not work until it is fixed.
+tg_cfg="$HOME/.pi/agent/telegram.json"
+if [[ -f "$tg_cfg" ]]; then
+  tg_token="$(grep -o '"botToken"[[:space:]]*:[[:space:]]*"[^"]*"' "$tg_cfg" 2>/dev/null | sed 's/.*"[[:space:]]*:[[:space:]]*"//; s/"$//')"
+  if [[ -n "${tg_token:-}" ]]; then
+    tg_me="$(curl -fsS --max-time 10 "https://api.telegram.org/bot${tg_token}/getMe" 2>/dev/null || true)"
+    tg_user="$(printf '%s' "${tg_me:-}" | grep -o '"username"[[:space:]]*:[[:space:]]*"[^"]*"' | sed 's/.*"[[:space:]]*:[[:space:]]*"//; s/"$//')"
+    if [[ -n "${tg_user:-}" ]]; then
+      echo "[entrypoint] telegram bridge: bot @${tg_user}"
+      if [[ -n "${TELEGRAM_EXPECTED_BOT:-}" && "${tg_user}" != "${TELEGRAM_EXPECTED_BOT}" ]]; then
+        echo "[entrypoint] FATAL: telegram bot @${tg_user} is not the expected @${TELEGRAM_EXPECTED_BOT} - refusing to bridge the wrong agent" >&2
+        exit 1
+      fi
+    else
+      echo "[entrypoint] WARNING: telegram.json present but getMe failed (offline, or the token was revoked) - the bridge will not work until it is fixed" >&2
+    fi
+  fi
+fi
+
 # Optional Pi Package auto-install: compose declares packages in PI_PACKAGES
 # (space-separated specs — npm: or git:, e.g. "npm:pi-web-access" or
 # "git:github.com/<owner>/<repo>@<sha>"; a git ref is pinned, a branch moves).

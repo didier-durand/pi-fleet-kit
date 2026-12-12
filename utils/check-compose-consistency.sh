@@ -12,6 +12,12 @@
 #   5. mailbox bridge: - PI_MAILBOX=1 present, and - PI_TRIGGER_DIR=
 #      NEVER declared anywhere (the entrypoint derives the mail dir from
 #      the identity; a declared PI_TRIGGER_DIR contradicts that)
+#   6. Telegram bridge (docs/telegram-bridge.md): the default is
+#      volume-native (no token in compose at all). IF a service maps
+#      TELEGRAM_BOT_TOKEN, it must come from TELEGRAM_BOT_TOKEN_PI_<ITS OWN
+#      AGENT>; a BARE "- TELEGRAM_BOT_TOKEN" passthrough and a foreign
+#      agent's variable are both cross-wiring (one bot, two agents, cursors
+#      fighting) and are refused
 # Line-based (awk) like gen-fleet-registry.sh - no YAML dependency.
 # The per-agent validations run in END (the top-level volumes: block is
 # at the END of the file - declared[] is only complete there).
@@ -33,6 +39,7 @@ VIOLATIONS="$(awk '
     svc = $1; sub(/:$/, "", svc)
     home[svc] = 0; ws[svc] = 0; res[svc] = 0
     mailbox[svc] = 0; trigger[svc] = 0
+    tg_x[svc] = 0; tg_own[svc] = 0; tg_bare[svc] = 0; tg_foreign[svc] = 0
     skills_m[svc] = ""; skills_f[svc] = ""
   }
   sec == "volumes" && /^  [a-z0-9-]+-home:$/ {
@@ -46,6 +53,11 @@ VIOLATIONS="$(awk '
     if (line ~ ("PI_OBS_RESOURCE_SERVICE=pi-agent-" svc "$")) res[svc]++
     if (line ~ /- PI_MAILBOX=1/) mailbox[svc]++
     if (line ~ /- PI_TRIGGER_DIR=/) trigger[svc]++
+    if (line ~ /^ *x-telegram: /) tg_x[svc]++
+    norm = toupper(svc); gsub(/-/, "_", norm)
+    if (line ~ ("TELEGRAM_BOT_TOKEN=\$\{TELEGRAM_BOT_TOKEN_" norm "[:-]")) tg_own[svc]++
+    if (line ~ /- TELEGRAM_BOT_TOKEN$/) tg_bare[svc]++
+    if (line ~ /TELEGRAM_BOT_TOKEN=\$\{TELEGRAM_BOT_TOKEN_PI_/ && line !~ ("TELEGRAM_BOT_TOKEN_" norm "[:-]")) tg_foreign[svc]++
     rest = line
     while (match(rest, /--skill", "\/repo-skills\/[a-z0-9-]+"/)) {
       s = substr(rest, RSTART, RLENGTH)
@@ -82,6 +94,9 @@ VIOLATIONS="$(awk '
       if (mailbox[svc] > 1) { print svc ": PI_MAILBOX=1 declared more than once"; v++ }
       if (trigger[svc] > 0) { print svc ": PI_TRIGGER_DIR is derived by the entrypoint and must never be declared in compose"; v++ }
       if (sorted(skills_m[svc]) != sorted(skills_f[svc])) { print svc ": skill mounts (" skills_m[svc] ") != --skill flags (" skills_f[svc] ") (as sets)"; v++ }
+      if (tg_bare[svc] > 0) { print svc ": bare \"- TELEGRAM_BOT_TOKEN\" passthrough is forbidden - map it from TELEGRAM_BOT_TOKEN_" norm " (docs/telegram-bridge.md)"; v++ }
+      if (tg_own[svc] > 0 && tg_x[svc] == 0) { print svc ": maps a Telegram token but declares no x-telegram profile"; v++ }
+      if (tg_foreign[svc] > 0) { print svc ": maps TELEGRAM_BOT_TOKEN from another agent variable - cross-wiring two agents onto one bot (docs/telegram-bridge.md)"; v++ }
     }
     printf "%d\n", total + 0 > "/dev/stderr"
     printf "%d\n", v + 0 > "/dev/stderr"
