@@ -48,6 +48,7 @@ const POLL_MS = 1500;          // poll interval (token-free idle)
 const STABILITY_MS = 500;      // file must be this old + unchanged to be consumed
 const MAX_FILES_PER_TICK = 5;  // cap per tick (observation cap): keeps turns sequential
 const MAX_ATTEMPTS = 3;        // delivery attempts before failed/ (envelope attempts counter)
+const deliveryAttempts = new Map<string, number>(); // legacy file prompts: rejections before failed/
 const PROCESSED_KEEP = 100;    // processed/ retention: keep the last N handled messages
 
 interface PendingFile {
@@ -291,7 +292,11 @@ export default function (pi: ExtensionAPI) {
 				const header = env.type === "request"
 					? `[mailbox ${env.id}: request from ${env.from} — reply via: send.sh ${env.from} <body> --type=reply --correlation-id=${env.id}]`
 					: `[mailbox ${env.id}: ${env.type} from ${env.from}${env.correlation_id ? ` · correlation ${env.correlation_id}` : ""}]`;
-				queueOrSend(pi, manifest === null ? `${header}\n${text}` : `${header}\n${text}\n${manifest}`);
+				if (!queueOrSend(pi, manifest === null ? `${header}\n${text}` : `${header}\n${text}\n${manifest}`)) {
+					// R10: rejected delivery — requeue with attempts+1, or failed/
+					requeueOrFail(d, claimed, { ...env, attempts: env.attempts + 1 });
+					return;
+				}
 				ledgerAppend(d, env.id, env.type === "request" ? "delivered: awaiting reply" : `delivered: ${env.type}`);
 				// distributed traces: record the delivery in the session so pi-obs
 				// links the receiver's spans back to the sender's trace (R13)
@@ -412,16 +417,46 @@ export default function (pi: ExtensionAPI) {
 		}
 
 		// Regular prompt: visible in the TUI as if typed by the user.
-		queueOrSend(pi, content);
-		tryDelete(file);
+		if (queueOrSend(pi, content)) {
+			deliveryAttempts.delete(file);
+			tryDelete(file);
+			return;
+		}
+		// Delivery rejected (Pi streaming into a state we cannot queue into, or an
+		// API change): retry on the next stable tick, bounded — never lose it and
+		// never loop forever.
+		const attempts = (deliveryAttempts.get(file) ?? 0) + 1;
+		deliveryAttempts.set(file, attempts);
+		if (attempts < MAX_ATTEMPTS) {
+			if (ctx.hasUI) ctx.ui.notify(`[prompt-trigger] delivery rejected, retry ${attempts}/${MAX_ATTEMPTS}: ${path.basename(file)}`, "warning");
+			return;
+		}
+		deliveryAttempts.delete(file);
+		moveTo(file, path.join(dir as string, "failed", path.basename(file)));
+		if (ctx.hasUI) ctx.ui.notify(`[prompt-trigger] delivery failed ${MAX_ATTEMPTS}x — moved to failed/: ${path.basename(file)}`, "error");
 	}
 
-	function queueOrSend(pi: ExtensionAPI, content: string): void {
-		if (busy) {
-			// Mid-run: queue the prompt after the current work (never interrupt).
+	/**
+	 * Deliver a prompt into the session. ALWAYS `deliverAs: "followUp"`:
+	 * Pi REJECTS an unqualified send while the agent is streaming
+	 * ("Agent is already processing. Specify streamingBehavior ('steer' or
+	 * 'followUp')"), and our own `busy` flag is only a heuristic — it can lag
+	 * Pi's real state by a tick, which is exactly how a prompt sent from the
+	 * idle branch landed mid-turn and surfaced as an extension error.
+	 * When the agent is idle, deliverAs changes nothing: Pi delivers the
+	 * message immediately and starts a new turn.
+	 *
+	 * Returns false instead of throwing: a rejected delivery must not abort
+	 * the tick (the caller keeps the file for a bounded retry, then failed/).
+	 */
+	function queueOrSend(pi: ExtensionAPI, content: string): boolean {
+		try {
 			pi.sendUserMessage(content, { deliverAs: "followUp" });
-		} else {
-			pi.sendUserMessage(content);
+			return true;
+		} catch {
+			// The caller keeps the prompt and reports it (ctx.ui is TUI-only —
+			// an error notice must never enter the model's context).
+			return false;
 		}
 	}
 

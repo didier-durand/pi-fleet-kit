@@ -1,3 +1,19 @@
+## [0.5.0] - 2026-12-13 — delivery is always queued (streaming-safe)
+
+- **Fixed: "Agent is already processing. Specify streamingBehavior ('steer' or
+  'followUp') to queue the message."** — the extension delivered from an
+  "idle" branch without `deliverAs`, trusting its own `busy` flag. That flag
+  can lag Pi's real state by a tick, so a prompt landing mid-turn was rejected
+  by Pi and surfaced as an **extension error** — and, worse, the prompt file
+  was left in a state the next tick re-processed, so the error repeated.
+- Every delivery now carries `deliverAs: "followUp"` (harmless when idle: Pi
+  delivers immediately and starts a turn).
+- A rejected delivery no longer throws out of the tick: mailbox envelopes take
+  the R10 requeue path (attempts+1 → `failed/` after MAX_ATTEMPTS), legacy
+  file prompts retry on the next stable tick (bounded) and then land in
+  `failed/` — nothing is lost silently, and no error loop is possible.
+- Regression test replays the exact rejection (87 tests).
+
 ## [0.4.5] - 2026-12-01
 
 - Delivered prompts are self-identifying: every mailbox delivery now begins

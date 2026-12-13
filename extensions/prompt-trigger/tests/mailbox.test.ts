@@ -345,7 +345,7 @@ test("transition rule: a raw (non-envelope) file in the exchange ROOT is still a
 		await tickOnce(t); await SETTLE();
 		await sleep(STABLE_GAP);
 		await tickOnce(t); await SETTLE();
-		assert.deepEqual(h.sent, [{ text: "just a plain prompt", opts: undefined }]);
+		assert.deepEqual(h.sent, [{ text: "just a plain prompt", opts: { deliverAs: "followUp" } }]);
 		assert.ok(!fs.existsSync(raw), "legacy consumption: deleted");
 	} finally {
 		await h.handlers.session_shutdown();
@@ -974,6 +974,42 @@ test("/pi-trigger: unknown subcommand warns; dormant agent reports; print mode u
 		// the crafted ledger lines render: the only-id entry lists with empty note,
 		// the corrupt line was skipped by the parser (no crash)
 		assert.match(logs.join("\n"), /from \? · \? · msg-min · $/m, "only-id ledger line tolerated");
+	} finally {
+		await h.handlers.session_shutdown();
+		delete process.env.PI_TRIGGER_DIR;
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test("a delivery rejected mid-stream is retried, never lost, and never throws out of the tick", { timeout: 10000 }, async (t) => {
+	// Regression: Pi rejects an unqualified sendUserMessage while streaming
+	// ("Agent is already processing. Specify streamingBehavior ('steer' or
+	// 'followUp')"). prompt-trigger used to omit deliverAs on its idle branch,
+	// so a race between its own `busy` flag and Pi's real state surfaced as an
+	// extension error AND lost the prompt. Now every send carries deliverAs,
+	// and a rejection takes the requeue path.
+	t.mock.timers.enable({ apis: ["setInterval"] });
+	const { root, dirA, dirB } = makeFleet();
+	process.env.PI_TRIGGER_DIR = dirB;
+	const h = activate();
+	const calls: Array<{ text: string; opts?: unknown }> = [];
+	let reject = true;
+	h.pi.sendUserMessage = (text: string, opts?: unknown) => {
+		if (reject) throw new Error("Agent is already processing. Specify streamingBehavior ('steer' or 'followUp') to queue the message.");
+		calls.push({ text, opts });
+	};
+	try {
+		await h.handlers.session_start(null, h.ctx);
+		fs.mkdirSync(path.join(dirA, "inbox"), { recursive: true });
+		const req = envelope("pi-b", "survive the rejection");
+		fs.writeFileSync(path.join(dirB, "inbox", `${req.id}.json`), JSON.stringify(req));
+		await runTicks(t, 1); // rejected → requeued, no throw
+		assert.ok(fs.existsSync(path.join(dirB, "inbox", `${req.id}.json`)), "requeued after the rejection");
+		assert.equal(calls.length, 0, "nothing delivered yet");
+		reject = false;
+		await runTicks(t, 1); // accepted → delivered
+		assert.equal(calls.length, 1);
+		assert.deepEqual(calls[0].opts, { deliverAs: "followUp" }, "every delivery carries deliverAs");
 	} finally {
 		await h.handlers.session_shutdown();
 		delete process.env.PI_TRIGGER_DIR;

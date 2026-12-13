@@ -136,7 +136,7 @@ test("consumes a stable file: content sent as a user message, file deleted", { t
 		await h.handlers.session_start(null, h.ctx);
 		const file = dropPrompt(dir, "p1", "hello world");
 		await twoTicks(t);
-		assert.deepEqual(h.sent, [{ text: "hello world", opts: undefined }]);
+		assert.deepEqual(h.sent, [{ text: "hello world", opts: { deliverAs: "followUp" } }]);
 		assert.ok(!fs.existsSync(file), "consumed file must be deleted");
 	});
 });
@@ -152,7 +152,7 @@ test("stability window respected: too-young observation is not consumed", { time
 		assert.ok(fs.existsSync(file));
 		await sleep(600); // now older than the window
 		tickOnce(t); await SETTLE();
-		assert.deepEqual(h.sent, [{ text: "later", opts: undefined }]);
+		assert.deepEqual(h.sent, [{ text: "later", opts: { deliverAs: "followUp" } }]);
 	});
 });
 
@@ -168,7 +168,7 @@ test("a file still being rewritten is re-observed, not consumed mid-write", { ti
 		assert.deepEqual(h.sent, []);
 		await sleep(STABLE_GAP);
 		tickOnce(t); await SETTLE(); // v2 stable → consume v2
-		assert.deepEqual(h.sent, [{ text: "much longer rewritten content", opts: undefined }]);
+		assert.deepEqual(h.sent, [{ text: "much longer rewritten content", opts: { deliverAs: "followUp" } }]);
 		assert.ok(!fs.existsSync(file));
 	});
 });
@@ -191,7 +191,7 @@ test("/new with kickoff text: fresh session, then kickoff as first message", { t
 		dropPrompt(dir, "n1", "/new review the PR");
 		await twoTicks(t);
 		assert.equal(h.newSessions.length, 1);
-		assert.deepEqual(h.sent, [{ text: "review the PR", opts: undefined }]);
+		assert.deepEqual(h.sent, [{ text: "review the PR", opts: { deliverAs: "followUp" } }]);
 	});
 });
 
@@ -244,10 +244,11 @@ test("mid-run prompts are queued as followUp instead of interrupting", { timeout
 		await twoTicks(t);
 		assert.deepEqual(h.sent, [{ text: "queued question", opts: { deliverAs: "followUp" } }]);
 		await h.handlers.agent_end();
-		// idle again: the next prompt goes out directly
+		// idle again: the prompt is still sent with deliverAs (harmless when idle,
+		// and it removes the busy-flag race that surfaced as an extension error)
 		dropPrompt(dir, "b2", "direct question");
 		await twoTicks(t);
-		assert.deepEqual(h.sent[1], { text: "direct question", opts: undefined });
+		assert.deepEqual(h.sent[1], { text: "direct question", opts: { deliverAs: "followUp" } });
 	});
 });
 
@@ -352,7 +353,7 @@ test("a file touched without size change is re-observed (mtime branch)", { timeo
 		assert.ok(fs.existsSync(file));
 		await sleep(STABLE_GAP);
 		tickOnce(t); await SETTLE(); // now stable → consume
-		assert.deepEqual(h.sent, [{ text: "abc", opts: undefined }]);
+		assert.deepEqual(h.sent, [{ text: "abc", opts: { deliverAs: "followUp" } }]);
 	});
 });
 
