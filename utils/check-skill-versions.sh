@@ -11,11 +11,17 @@
 # Rules:
 #   1. FAIL — a skill's CURRENT header version has no tag skill-<name>-<x.y.z>.
 #   2. FAIL — a tag pointing at HEAD disagrees with HEAD's header version.
-#   3. WARN — a historical tag disagrees with its commit's header (legacy
-#      no-op bumps; tags are never moved, so this is reported, not enforced).
+#   3. WARN — a historical tag disagrees with its commit's header (a tag that
+#      names a version no header ever carried). Tags are never MOVED, so this
+#      is reported rather than repaired — but it can be *removed*: on
+#      2026-12-13 four such phantom tags (write-pull-request 1.4.2 / 1.5.0,
+#      review-pull-request 1.3.2 / 1.4.0) were deleted under the retag
+#      protocol's conditions (young, zero consumers, disclosed) so the
+#      baseline is clean and CI can run --strict.
 #
 # Usage: utils/check-skill-versions.sh [--strict]
-#   --strict  turn the historical warnings into failures (for a clean repo)
+#   --strict  treat any warning as a failure (CI uses it on main: the
+#             baseline is clean, so drift must never be merely reported)
 set -euo pipefail
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_DIR"
