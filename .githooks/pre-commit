@@ -57,6 +57,20 @@ if git diff --cached --quiet -- skills/; then :; else
   done
 fi
 
+# --- Layer 0d: extension tag namespace (warn only) --------------------------
+# Release tags are <extension>-<version>; the bare v<version> form is retired
+# (two extensions on one version would collide on one tag — it happened).
+changed_exts="$(git diff --cached --name-only -- 'extensions/*/package.json' | sed -E 's|extensions/([^/]+)/package.json|\1|' | sort -u)"
+for ext in $changed_exts; do
+  want="$(git show ":extensions/$ext/package.json" 2>/dev/null | grep -m1 '"version"' | sed -E 's/.*"version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/')"
+  [[ -n "$want" ]] || continue
+  if ! git rev-parse -q --verify "refs/tags/$ext-$want" >/dev/null; then
+    echo "WARNING: extensions/$ext says $want and tag $ext-$want does not exist yet." >&2
+    echo "         Create it on the commit you are about to make: git tag -a $ext-$want -m \"$ext $want\"" >&2
+    echo "         (CI on main fails an extension release without its namespaced tag.)" >&2
+  fi
+done
+
 # --- Layer 1: .env must contain references, not literals -------------------
 if ! git diff --cached --quiet -- .env; then
   violations=$(git show :.env 2>/dev/null | grep -nE \

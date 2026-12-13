@@ -11,7 +11,7 @@ description: >
 
 # GitHub Best Practices for Agents
 
-Skill version: 1.4.3 (semver — matches tag skill-best-practices-github-1.4.3)
+Skill version: 1.4.4 (semver — matches tag skill-best-practices-github-1.4.4)
 Author: Didier Durand
 Date: 2026-12-05
 
@@ -285,6 +285,16 @@ version:
    → tag `skill-<name>-<new-version>` (e.g. `skill-write-code-1.1.0`),
    annotated. The tag name is part of the header line, so the two can
    never disagree.
+4. **Extension release**: an `extensions/<name>/package.json` `version`
+   changes.
+   → tag `<name>-<new-version>` (e.g. `prompt-trigger-0.5.0`,
+   `pi-obs-0.5.0`), annotated. **Namespaced, never bare `v<version>`** —
+   extensions share one repository, so a bare version tag collides the
+   moment two of them release the same number (it did: prompt-trigger
+   0.5.0 overwrote pi-obs's `v0.5.0`; the legacy `v*` tags are kept and
+   never moved, but no new ones are created). Both rules are enforced:
+   `utils/check-skill-versions.sh` and
+   `utils/check-extension-versions.sh` in CI on main.
 
 Rules:
 

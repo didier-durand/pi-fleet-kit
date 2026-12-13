@@ -69,3 +69,10 @@ jobs:
       - name: Skill version/tag agreement (main only, strict)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: utils/check-skill-versions.sh --strict
+
+      # Extensions share one repository, so their tags are namespaced
+      # <extension>-<version>: the bare v<version> form collided once
+      # (prompt-trigger 0.5.0 overwrote pi-obs's v0.5.0).
+      - name: Extension version/tag agreement (main only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: utils/check-extension-versions.sh
