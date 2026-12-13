@@ -53,3 +53,11 @@ jobs:
 
       - name: Validate the message-agent skill
         run: utils/check-message-agent-skill.sh
+
+      # Final-state invariant, enforced only where it is checkable: on a push to
+      # main every skill's header version must have its tag, and a tag pointing
+      # at HEAD must agree with HEAD's header. PR branches are exempt (their
+      # tags are created on the commit that ships, after the merge).
+      - name: Skill version/tag agreement (main only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: utils/check-skill-versions.sh

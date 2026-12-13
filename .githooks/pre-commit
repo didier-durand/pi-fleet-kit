@@ -34,6 +34,29 @@ if git diff --cached --quiet -- skills/; then :; else
   fi
 fi
 
+# --- Layer 0c: skill version/tag agreement ----------------------------------
+# A skill delivery carries a header version AND its tag. A scripted bump that
+# silently matched nothing (three occurrences) leaves a tag whose commit header
+# still reads the previous version - invisible to a tag-exists check.
+# Only the version of the skill being COMMITTED is enforced here (historical
+# tags are never moved, so legacy drift is reported by the script, not blocked).
+if git diff --cached --quiet -- skills/; then :; else
+  changed_skills="$(git diff --cached --name-only -- 'skills/*/SKILL.md' | sed -E 's|skills/([^/]+)/SKILL.md|\1|')"
+  for sk in $changed_skills; do
+    want="$(git show ":skills/$sk/SKILL.md" 2>/dev/null | grep -m1 -oE 'Skill version: [0-9]+\.[0-9]+\.[0-9]+' | awk '{print $3}')"
+    [[ -n "$want" ]] || continue
+    if ! git rev-parse -q --verify "refs/tags/skill-$sk-$want" >/dev/null; then
+      # WARNING, not fatal: the tag for THIS delivery is created right after the
+      # commit exists (a pre-commit hook cannot require a tag for a commit that
+      # does not yet have a hash). Enforcement lives in CI on main, where the
+      # final state is checkable - see utils/check-skill-versions.sh.
+      echo "WARNING: skills/$sk/SKILL.md says $want and tag skill-$sk-$want does not exist yet." >&2
+      echo "         Create it on the commit you are about to make: git tag -a skill-$sk-$want -m \"$sk $want\"" >&2
+      echo "         (CI on main fails a delivery without its tag.)" >&2
+    fi
+  done
+fi
+
 # --- Layer 1: .env must contain references, not literals -------------------
 if ! git diff --cached --quiet -- .env; then
   violations=$(git show :.env 2>/dev/null | grep -nE \

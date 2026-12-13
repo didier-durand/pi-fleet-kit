@@ -13,7 +13,7 @@ description: >
 
 # The Review Dialog
 
-Skill version: 1.2.0 (semver — matches tag skill-review-dialog-1.2.0)
+Skill version: 1.3.0 (semver — matches tag skill-review-dialog-1.3.0)
 Author: Didier Durand
 Date: 2026-12-03
 
@@ -72,6 +72,36 @@ skill supplies everything else.
   SUGGESTIONs do not block approval — note them as non-blocking
   follow-ups (never downgrade to a blocking state just because
   suggestions exist).
+
+## The round report — what the requester receives
+
+The posted review is the artifact; the **round report** is what the
+requester reads in the reply message. Copy
+[templates/round-report.md](templates/round-report.md) — same headings,
+same order, brief content. Non-negotiables:
+
+- **Author line first** (write-pull-request §The Author line), then the
+  one-line verdict summary.
+- **Pointers, not repetition**: the review URL and the verdict carry the
+  detail; the report does not re-paste the review.
+- **`Delta verified`**: what changed since the last round — files, lines,
+  commits, signed/DCO/amend-free — and the claim it is *supposed* to
+  address. A round that cannot state its delta is a round that did not
+  re-read the branch.
+- **Finding-by-finding discharge with MEASUREMENTS**: "discharged:
+  re-measured true element by element, 26 resource classes over 25
+  attributes, the false figures gone from BOTH places" — never
+  "addressed". The requester must be able to verify your claim without
+  re-reviewing.
+- **`Carried over unchanged`**: the parts you re-checked and found
+  untouched. This is what stops the author from "improving" them next
+  round.
+- **`Gates re-run`** with numbers, at the exact reported sha.
+- Close with the merge instruction and the no-polling statement: *"No
+  polling on my side — your follow-up arrives as my next prompt."*
+
+A report that asserts without measuring, or omits the delta, is an
+incomplete round — repeat it before sending.
 
 ## Dialog channel — where the review goes
 

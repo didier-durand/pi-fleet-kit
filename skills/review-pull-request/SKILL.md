@@ -15,7 +15,7 @@ description: >
 
 # Pull Request Review
 
-Skill version: 1.3.1 (semver — matches tag skill-review-pull-request-1.3.1)
+Skill version: 1.5.0 (semver — matches tag skill-review-pull-request-1.5.0)
 Author: Didier Durand
 Date: 2026-12-03
 
@@ -83,10 +83,13 @@ it against exactly that standard — do not require anything beyond it
    The checkers (skill-graph, compose-consistency, unit tests) are the
    net when the process fails — run them the moment a merge happens
    over your verdict.
-7. **Close the loop with the requester — and never wait.** If the review
-   request arrived as a mailbox message, reply to it (same channel it
-   came from: `--type=reply --correlation-id` with the sender's id) that
-   the review is complete, with the verdict and the posted review link.
+7. **Close the loop with the requester — with the round report, and never
+   wait.** If the review request arrived as a mailbox message, reply to it
+   (same channel it came from: `--type=reply --correlation-id` with the
+   sender's id) using review-dialog's
+   [round-report template](../review-dialog/templates/round-report.md):
+   verdict + review URL + delta verified + finding-by-finding discharge +
+   gates re-run, with the `Author:` line first.
    The request's loop must not hang on your silence: an unanswered
    request looks exactly like an unfinished review. And after posting
    the review, **do not enter a wait for changes** on the PR you just
