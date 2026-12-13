@@ -40,7 +40,12 @@ jobs:
   skill-check:
     runs-on: ubuntu-latest
     steps:
+      # fetch-depth: 0 + tags: the version/tag agreement check reads tags and
+      # the history behind them (a depth-1, tag-less clone fails every skill)
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          fetch-tags: true
 
       # send.sh shells out to node for the envelope building and the
       # attachment metadata — the checker's smoke test needs it.
