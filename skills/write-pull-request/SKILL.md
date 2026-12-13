@@ -11,7 +11,7 @@ description: >
 
 # Pull Request Body
 
-Skill version: 1.6.0 (semver — matches tag skill-write-pull-request-1.6.0)
+Skill version: 1.6.1 (semver — matches tag skill-write-pull-request-1.6.1)
 Author: Didier Durand
 Date: 2026-12-07
 
@@ -214,6 +214,14 @@ reviewer to produce a review with the maximum level of detail**:
 - one line of focus is allowed ("scrutinize the migration"), but the
   briefing does not substitute for the diff — the reviewer reads the
   PR, not your paraphrase of it.
+
+**Short does not mean unstructured**: a review request is a work order, so
+it carries the prompt-agent headings
+(`/repo-skills/prompt-agent/templates/work-order.md`) — `Requester`,
+`Workspace`, `Branch` (`owner/repo#<n>`), `Scope`, `Context`,
+`Deliverable`, `Constraints` (`Report back via: <message channel>`) —
+filled in briefly; the *brevity* is in each field's content, never in
+dropped headings.
 
 The request goes over the **message channel** (message-agent) — the PR
 is the content, the message is the trigger that names it. A request
