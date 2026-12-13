@@ -13,7 +13,7 @@ description: >
 
 # Prompting Another Agent
 
-Skill version: 1.5.0 (semver — matches tag skill-prompt-agent-1.5.0)
+Skill version: 1.6.0 (semver — matches tag skill-prompt-agent-1.6.0)
 Author: Didier Durand
 Date: 2026-11-30
 
@@ -48,6 +48,11 @@ Inputs:
 Task:
 <numbered requirements — precise, verifiable, in priority order>
 
+Context:
+<why this exists: the problem, the design decisions already made, and the
+ traps you already know about — so the worker does not re-litigate them or
+ "fix" something deliberate>
+
 Deliverable:
 <what must exist when done: code, PR, review, file, answer —
  and how the requester will check it>
@@ -58,6 +63,10 @@ Constraints:
 
 Report back via: <channel from the list below>
 ```
+
+**Copy the skeleton, do not re-derive it**: [templates/work-order.md](templates/work-order.md)
+is the same template as a fill-in file (relative to this skill directory).
+Agents that type the fields from memory reliably drop two of them.
 
 ## Field rules
 
@@ -97,6 +106,10 @@ Report back via: <channel from the list below>
 - **Constraints** — what the worker must not have to guess: skills to apply
   (coding, review, research standards as applicable), off-limits actions,
   how far it may go (open a PR? push a branch? read-only only?).
+- **Context** — the *why*, plus the decisions already made. One or two
+  sentences of history save a round of review: a worker without it re-opens
+  settled questions or "improves" something deliberate. If a choice looks
+  wrong on purpose, say so here explicitly.
 - **Report back via** — exactly one channel from the list below, and it
   must be a channel the requester actually monitors.
 

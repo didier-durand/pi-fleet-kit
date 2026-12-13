@@ -11,7 +11,7 @@ description: >
 
 # Mailbox: message a peer agent
 
-Skill version: 1.6.0 (semver — matches tag skill-message-agent-1.6.0)
+Skill version: 1.7.0 (semver — matches tag skill-message-agent-1.7.0)
 Author: Didier Durand
 Date: 2026-11-30
 
@@ -61,11 +61,43 @@ exchange dir name, nothing else).
 ## Procedure
 
 **1. Write the body.** One request per envelope — the body is the complete task
-or question. Write it to a file under `/tmp` or pipe it via stdin. When the
-message is a **work order** (delegating a task, not just asking a question),
-shape the body with the prompt-agent skill (`/repo-skills/prompt-agent/SKILL.md`)
-— its template, field rules and DONE/BLOCKED result format are the contract on
-both sides; this skill only carries the envelope:
+or question. Write it to a file under `/tmp` or pipe it via stdin.
+
+**Two body shapes — pick one before writing:**
+
+| Shape | When | Contract |
+|---|---|---|
+| **Structured work order** | the message delegates work, asks for a review, or hands over a deliverable — anything the recipient must *do* | **MANDATORY fields**, see below |
+| **Plain message** | a question, a clarification, a status note, a reply | free prose, one topic |
+
+A structured work order is **not optional for delegated work**: fill in the
+skeleton at `/repo-skills/prompt-agent/templates/work-order.md` and send that
+file as the body. Its headings are the contract on both sides (the
+prompt-agent skill defines the field rules and the DONE/BLOCKED result
+format); this skill only carries the envelope.
+
+**Pre-send check for a work order** — every one of these must be present, or
+the message is not ready:
+
+```text
+/task <one-line imperative summary>
+Requester:        — who consumes the result (an anonymous order is invalid)
+Workspace:        — repo URL; the worker clones it, it never sees your disk
+Branch:           — exact ref, or owner/repo#PR (never "the current one")
+Worktree state:   — clean | dirty, CI status if known
+Scope:            — the paths in play
+Inputs:           — versioned (pushed to Branch) vs transient (--attach)
+Task:             — numbered, verifiable, priority order
+Context:          — why it exists, decisions already made, known traps
+Deliverable:      — what must exist at the end, and how you will check it
+Constraints:      — skills to apply, forbidden actions, bars not to lower
+Report back via:  — exactly one channel
+```
+
+Fields that are genuinely not applicable get `none` — a missing heading is
+indistinguishable from an oversight, and the recipient cannot ask you to
+re-send cheaply. Free-form prose for a work order is a defect: the recipient
+answers the wrong question well, or asks four clarifying questions.
 
 ```bash
 cat > /tmp/peer-msg.txt <<'EOF'
@@ -74,8 +106,9 @@ pi-sandbox repo? Answer in one paragraph.
 EOF
 ```
 
-(The example is deliberately a plain message — work orders are shaped by the
-prompt-agent skill, not here.)
+(The example is deliberately a plain *question* — the other shape. Delegated
+work uses the structured form above: copy the template file, do not type the
+headings from memory.)
 
 **2. Send the request** (via the bash tool — agents never hand-craft envelope JSON):
 
