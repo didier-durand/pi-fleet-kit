@@ -329,11 +329,13 @@ services:
       - pi-coding-1-home:/home/pi/.pi/agent
       # The agent's working folder:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents/pi-coding-1:/workspace
-      # Skills for THIS agent only (best-practices-github, write-code, write-implementation-plan, write-pull-request, prompt-agent, message-agent, best-practices-python):
+      # Skills for THIS agent only (best-practices-github, write-code, write-implementation-plan, write-pull-request, write-ticket, prompt-agent, message-agent, best-practices-python):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-github:/repo-skills/best-practices-github:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-code:/repo-skills/write-code:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-implementation-plan:/repo-skills/write-implementation-plan:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-pull-request:/repo-skills/write-pull-request:ro
+      # Ticket shape (write-ticket — same Author line as the PR contract):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-ticket:/repo-skills/write-ticket:ro
       # Peer messaging (the message-agent skill — the transport for agent-to-agent mail):
       # Inter-agent work orders (the prompt-agent skill — the WHAT of delegation):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/prompt-agent:/repo-skills/prompt-agent:ro
@@ -386,6 +388,7 @@ services:
        "--skill", "/repo-skills/write-implementation-plan",
 
        "--skill", "/repo-skills/write-pull-request",
+       "--skill", "/repo-skills/write-ticket",
        "--skill", "/repo-skills/prompt-agent",
        "--skill", "/repo-skills/best-practices-python",
        "--skill", "/repo-skills/message-agent"]
@@ -408,11 +411,13 @@ services:
       - pi-coding-2-home:/home/pi/.pi/agent
       # The agent's working folder:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents/pi-coding-2:/workspace
-      # Skills for THIS agent only (best-practices-github, write-code, write-implementation-plan, write-pull-request, message-agent, prompt-agent, best-practices-python):
+      # Skills for THIS agent only (best-practices-github, write-code, write-implementation-plan, write-pull-request, write-ticket, message-agent, prompt-agent, best-practices-python):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-github:/repo-skills/best-practices-github:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-code:/repo-skills/write-code:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-implementation-plan:/repo-skills/write-implementation-plan:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-pull-request:/repo-skills/write-pull-request:ro
+      # Ticket shape (write-ticket — same Author line as the PR contract):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-ticket:/repo-skills/write-ticket:ro
       # Peer messaging (the message-agent skill — the transport for agent-to-agent mail):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/message-agent:/repo-skills/message-agent:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/prompt-agent:/repo-skills/prompt-agent:ro
@@ -463,6 +468,7 @@ services:
        "--skill", "/repo-skills/write-implementation-plan",
        "--skill", "/repo-skills/write-code",
        "--skill", "/repo-skills/write-pull-request",
+       "--skill", "/repo-skills/write-ticket",
        "--skill", "/repo-skills/prompt-agent",
        "--skill", "/repo-skills/best-practices-python",
        "--skill", "/repo-skills/message-agent"]
