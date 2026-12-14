@@ -17,6 +17,8 @@ One Tab Config per agent defined in `../compose.yml`:
 | `tab_configs/pi_coding_2.toml` | pi-coding-2 | blue | `agent_run.sh pi-coding-2` |
 | `tab_configs/pi_review_1.toml` | pi-review-1 | cyan | `agent_run.sh pi-review-1` |
 | `tab_configs/pi_review_2.toml` | pi-review-2 | cyan | `agent_run.sh pi-review-2` |
+| `tab_configs/pi_testing_1.toml` | pi-testing-1 | green | `agent_run.sh pi-testing-1` |
+| `tab_configs/pi_testing_2.toml` | pi-testing-2 | yellow | `agent_run.sh pi-testing-2` |
 | `tab_configs/pi_research.toml` | pi-research | green | `agent_run.sh pi-research` |
 | `tab_configs/pi_personal.toml` | pi-personal | magenta | `agent_run.sh pi-personal` |
 

@@ -1,6 +1,6 @@
 name: prompt-trigger-fleet-test
 
-# Fleet bring-up test on a GitHub runner: the full compose fleet (9 agents
+# Fleet bring-up test on a GitHub runner: the full compose fleet (every agent
 # + the observability backend) comes up exactly as configured, and every
 # agent is validated end-to-end — full compose command (model, extensions,
 # skills), a real prompt, an OpenRouter round-trip, and the complete OTLP

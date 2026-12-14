@@ -1,6 +1,6 @@
 # Run your own fleet
 
-`pi-fleet-kit` ships with an executable proof that the fleet comes up **exactly as configured** on a bare machine: the [`prompt-trigger-fleet-test`](../.github/workflows/prompt-trigger-fleet-test.yml) CI workflow clones nothing but this repo on a clean GitHub runner, sets three environment variables, and brings the whole fleet up — 9 agents + the observability backend — with the **stored `compose.yml` unmodified**. Every agent gets a real prompt, a real LLM round-trip, and its telemetry is captured and asserted.
+`pi-fleet-kit` ships with an executable proof that the fleet comes up **exactly as configured** on a bare machine: the [`prompt-trigger-fleet-test`](../.github/workflows/prompt-trigger-fleet-test.yml) CI workflow clones nothing but this repo on a clean GitHub runner, sets three environment variables, and brings the whole fleet up — every agent + the observability backend — with the **stored `compose.yml` unmodified**. Every agent gets a real prompt, a real LLM round-trip, and its telemetry is captured and asserted.
 
 This doc walks the same path for your own machine: what the workflow does, why each step exists, and what you change to make the fleet yours. When you are done you will have the same guarantee CI has: agents that answer, a backend that captures, and a way to verify both.
 
