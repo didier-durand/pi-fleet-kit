@@ -1,0 +1,172 @@
+---
+name: run-live-tests
+description: >
+  How a testing agent runs a verification campaign: map the risk, measure
+  coverage, target the uncovered branches and error paths, exercise the
+  system live (restarts, concurrency, resource limits, injected failures),
+  and report every defect as a reproducible ticket. Use when asked to test
+  a change, a branch, a PR or a whole service; to raise coverage; to hunt
+  flaky or unfixed issues; to reproduce a reported bug; or when the user
+  says "test this", "verify the PR", "run the test campaign", "find what
+  breaks".
+---
+
+# Run live tests
+
+Skill version: 1.0.0 (semver — matches tag skill-run-live-tests-1.0.0)
+Author: Didier Durand
+Date: 2026-12-14
+
+A test that confirms the happy path proves the author already ran it. The
+job is to find **what is broken before a user does**, and to prove it in a
+form someone else can act on. Coverage is a map of where you have not
+looked — not a score to report.
+
+## Pre-flight
+
+| Check | How | If failing |
+|---|---|---|
+| Target identified | the PR/commit/branch, or the service + version under test | **Stop.** "Test the system" is not a target — ask |
+| Own workspace | work in your own clone; never in the author's tree | clone it: `git clone <url> <dir> && cd <dir> && git switch <branch>` |
+| Baseline green | the existing suite passes BEFORE you change anything | a red baseline is **finding #1** — report it, then test around it |
+| Tooling present | `.venv` + `pytest` (+ `pytest-cov`, `mypy`, `pylint` per best-practices-python) | create it; never test against system Python |
+| Runtime reachable | the live system starts (`docker compose up`, `make run`, …) and its logs/traces are visible | if it does not start, that IS the finding — capture the failure |
+| Isolation | your own containers/ports/dirs; no shared state with other agents | pick distinct ports and a scratch dir; never touch another agent's workspace |
+
+## Phase 1 — Map the risk before writing a test
+
+Read, in this order: the diff, the spec/plan it implements, the existing
+tests, then the code paths the diff touches.
+
+Write down the **risk list** — the places where a defect would hurt and
+where authors are least likely to have tested:
+
+- **one-way doors**: migrations, deletions, config flips, published APIs;
+- **error paths**: every `except`, every `if not ok`, every timeout;
+- **boundaries**: empty, one, maximum, one-past-maximum, unicode, huge;
+- **state**: persistence across restart, partial writes, re-entrancy;
+- **concurrency**: two writers, two requests, a restart mid-operation;
+- **resources**: disk full, memory cap, connection exhaustion, slow
+  dependency;
+- **configuration**: missing env var, wrong value, defaults;
+- **auth**: unauthenticated, expired, wrong scope, wrong tenant.
+
+That list drives the campaign. A campaign without a risk list is a random
+walk through the codebase.
+
+## Phase 2 — Measure, then aim
+
+```bash
+uv run pytest --cov=<pkg> --cov-branch --cov-report=term-missing
+```
+
+- **Branch coverage, not line coverage.** A line can execute without its
+  `else` ever running; `--cov-branch` names the branch that never fired.
+- **List the uncovered branches and the untested error paths** — that is
+  the backlog, in the risk order from Phase 1.
+- **Assertion strength**: coverage proves a line *ran*, not that anything
+  was *checked*. Where mutation tooling is available (`mutmut`,
+  `cosmic-ray`), a surviving mutant is a test that asserts nothing —
+  worth more than ten new happy-path tests.
+- Record the **before number**; you will report the delta, never a bare
+  percentage.
+
+## Phase 3 — Close gaps with tests that can fail
+
+For each uncovered branch, in risk order:
+
+1. Write the test **by behavior**, named for the rule it protects
+   (`test_rejects_expired_token`), not the function it calls.
+2. **Assert something observable**: return value, exit code, log line,
+   side effect. A test with no assertion is a smoke test pretending.
+3. **Make it fail first**: run it against the unfixed code. A new test
+   that passes immediately is either redundant or wrong.
+4. **Deterministic**: no wall clock, no network, no ambient env — inject
+   them. A test that needs a fixed clock gets a fixed clock injected.
+5. **One reason to fail**: a test asserting five things tells you nothing
+   when it breaks.
+
+## Phase 4 — Exercise the system live
+
+Unit tests cover branches; the live run covers **integration and
+operations** — where most unfixed issues actually live:
+
+- **End-to-end flows** on the real stack, not just the unit seams.
+- **Restart and idempotency**: run the operation, kill the process
+  mid-way, restart, re-run. Duplicates? Lost work? Partial state?
+- **Concurrency**: two clients at once; a second run before the first
+  finishes; a lock held across a restart.
+- **Failure injection**: stop the dependency, give a wrong credential,
+  send malformed input, fill the disk, add latency. The system must fail
+  **loudly and safely**, not silently or partially.
+- **Resource and leak checks**: repeated runs growing memory, file
+  descriptors, temp files, spans, maildirs.
+- **Observability is evidence**: capture the OTLP/Jaeger trace, the
+  logs, the exit codes. A finding with a trace is actionable; a finding
+  with a feeling is not.
+
+## Phase 5 — Reproduce, then report
+
+Every defect gets, before anything else, a **minimal reproduction**:
+exact commands, inputs, versions, expected vs actual, and the evidence
+(log excerpt, trace, stack). If you cannot reproduce it twice, it is an
+observation — say so and keep digging.
+
+- **One ticket per distinct defect**, filed with `write-ticket` (its
+  skeleton, its Author line, severity, the reproduction as Evidence).
+- **Report, do not fix.** You are the independent check: fixing what you
+  found collapses the separation that makes the finding trustworthy. The
+  author fixes; you re-test.
+- **Flaky is a defect**, not noise: file it with the run-to-run evidence.
+  Never "retry until green" — that deletes the signal.
+
+## The campaign report
+
+```text
+Target: <repo>#<PR|branch> @ <sha>
+Baseline: <pass/fail counts before>
+Coverage: <pkg> lines A% → B%, branches C% → D% (uncovered after: <list>)
+Live exercise: <flows run · restarts · concurrency · injections>
+Findings: <n> filed — <id, severity, one-line each>
+Not covered, and why: <area — reason (no environment, out of scope, blocked)>
+Verdict: <sound | issues filed | blocked>
+```
+
+The "not covered, and why" line is mandatory: an unreported gap is worse
+than a known one, because the next reader assumes coverage means
+completeness.
+
+## Non-negotiables
+
+- **Never weaken a test to make it pass** — no skipped asserts, no
+  relaxed matchers, no deleted cases. A red test is a finding.
+- **Never report a coverage number without the command that produced it.**
+- **Never test against shared state** — your own workspace, ports, dirs.
+- **Never put secrets or real credentials in fixtures**; use stubs and
+  say so.
+- **Never close your own findings** — the author closes after fixing; you
+  verify the fix and say whether it holds.
+
+## Quick reference
+
+```text
+Map risk → measure branch coverage → target uncovered/error paths →
+make each new test FAIL first → exercise live (restart, concurrency,
+injection, leaks) → minimal repro → one ticket per defect → report-only
+Coverage: branches, before→after, with the command
+Flaky = defect. No assertion = no test. Not covered = say so.
+```
+
+## Depends on
+
+- `best-practices-python`
+- `write-ticket`
+
+`best-practices-python` supplies the runner, the coverage floor and the
+deterministic-test rules the campaign relies on; `write-ticket` supplies
+the shape every finding leaves the campaign in (skeleton, Author line,
+reproduction as Evidence).
+
+## Used by
+
+- *(none)*

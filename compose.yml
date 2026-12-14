@@ -807,12 +807,14 @@ services:
       - pi-testing-1-home:/home/pi/.pi/agent
       # The agent's working folder:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents/pi-testing-1:/workspace
-      # Skills for THIS agent only (best-practices-github, best-practices-python, write-code, write-pull-request, write-ticket, prompt-agent, message-agent):
+      # Skills for THIS agent only (best-practices-github, best-practices-python, write-code, write-pull-request, write-ticket, run-live-tests, prompt-agent, message-agent):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-github:/repo-skills/best-practices-github:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-python:/repo-skills/best-practices-python:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-code:/repo-skills/write-code:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-pull-request:/repo-skills/write-pull-request:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-ticket:/repo-skills/write-ticket:ro
+      # Test campaign (run-live-tests): coverage targeting + live exercise
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/run-live-tests:/repo-skills/run-live-tests:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/prompt-agent:/repo-skills/prompt-agent:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/message-agent:/repo-skills/message-agent:ro
       # Read-only repo mount: extensions stay one git pull away from all
@@ -861,6 +863,7 @@ services:
        "--skill", "/repo-skills/write-code",
        "--skill", "/repo-skills/write-pull-request",
        "--skill", "/repo-skills/write-ticket",
+       "--skill", "/repo-skills/run-live-tests",
        "--skill", "/repo-skills/prompt-agent",
        "--skill", "/repo-skills/message-agent"]
     # Uncomment to reach MCP servers or services running on the host:
@@ -880,12 +883,14 @@ services:
       - pi-testing-2-home:/home/pi/.pi/agent
       # The agent's working folder:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents/pi-testing-2:/workspace
-      # Skills for THIS agent only (best-practices-github, best-practices-python, write-code, write-pull-request, write-ticket, prompt-agent, message-agent):
+      # Skills for THIS agent only (best-practices-github, best-practices-python, write-code, write-pull-request, write-ticket, run-live-tests, prompt-agent, message-agent):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-github:/repo-skills/best-practices-github:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-python:/repo-skills/best-practices-python:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-code:/repo-skills/write-code:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-pull-request:/repo-skills/write-pull-request:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-ticket:/repo-skills/write-ticket:ro
+      # Test campaign (run-live-tests): coverage targeting + live exercise
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/run-live-tests:/repo-skills/run-live-tests:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/prompt-agent:/repo-skills/prompt-agent:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/message-agent:/repo-skills/message-agent:ro
       # Read-only repo mount: extensions stay one git pull away from all
@@ -934,6 +939,7 @@ services:
        "--skill", "/repo-skills/write-code",
        "--skill", "/repo-skills/write-pull-request",
        "--skill", "/repo-skills/write-ticket",
+       "--skill", "/repo-skills/run-live-tests",
        "--skill", "/repo-skills/prompt-agent",
        "--skill", "/repo-skills/message-agent"]
     # Uncomment to reach MCP servers or services running on the host:

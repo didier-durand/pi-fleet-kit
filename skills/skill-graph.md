@@ -22,6 +22,7 @@ flowchart TD
         WC["write-code"]
         WPR["write-pull-request"]
         WTK["write-ticket"]
+        RLT["run-live-tests"]
         RPR["review-pull-request"]
         APR["apply-pull-request-review"]
         RSP["review-specifications"]
@@ -67,6 +68,8 @@ flowchart TD
     WPR --> PA
     WPR --> MSG
     WTK --> WPR
+    RLT --> BPY
+    RLT --> WTK
     RPR --> WPR
     RPR --> BGH
     RPR --> PA
@@ -98,6 +101,9 @@ Reading the graph:
   `review-dialog` is the shared review protocol: every review skill
   (code, spec, plan) and the apply side declare it as their one shared
   dependency.
+- **Verification** — `run-live-tests` is the testing agent's
+  campaign: it builds on `best-practices-python` (runner, coverage,
+  determinism) and ends every finding as a `write-ticket` ticket.
 - **Tickets** — `write-ticket` files and updates GitHub issues;
   it depends on `write-pull-request` for the Author-line contract that
   every ticket write must carry.

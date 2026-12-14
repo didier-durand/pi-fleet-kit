@@ -143,8 +143,8 @@ Each agent loads **only the skills assigned to it** — defined in
 | `pi-review-2` | `best-practices-github`, `best-practices-python`, `message-agent`, `review-dialog`, `review-pull-request` |
 | `pi-research` | `best-practices-github`, `best-practices-publishing`, `best-practices-python`, `message-agent`, `research-web` |
 | `pi-personal` | `best-practices-github`, `best-practices-linkedin`, `best-practices-publishing`, `best-practices-python`, `best-practices-substack`, `message-agent` |
-| `pi-testing-1` | `best-practices-github`, `best-practices-python`, `message-agent`, `prompt-agent`, `write-code`, `write-pull-request`, `write-ticket` |
-| `pi-testing-2` | `best-practices-github`, `best-practices-python`, `message-agent`, `prompt-agent`, `write-code`, `write-pull-request`, `write-ticket` |
+| `pi-testing-1` | `best-practices-github`, `best-practices-python`, `message-agent`, `prompt-agent`, `run-live-tests`, `write-code`, `write-pull-request`, `write-ticket` |
+| `pi-testing-2` | `best-practices-github`, `best-practices-python`, `message-agent`, `prompt-agent`, `run-live-tests`, `write-code`, `write-pull-request`, `write-ticket` |
 
 To change an agent's list: edit that service's two blocks in `compose.yml`
 (the mounts under `volumes:` and the `--skill` flags under `command:`), then
