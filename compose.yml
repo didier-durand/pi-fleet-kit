@@ -794,7 +794,7 @@ services:
   # (/data/otel-archive.jsonl, unrotated retention) instead.
   # Start with: docker compose -f $PI_FLEET_KIT_HOME/pi-fleet-kit/compose.yml up -d jaeger
   # UI: http://localhost:16686
-  # pi-testing-1: verification agent (PI_FLEET_MODEL_1 — the GLM twin of the testing pair)
+  # pi-testing-1: verification agent (PI_FLEET_MODEL_2 — DeepSeek, same as its twin)
   pi-testing-1:
     # container_name: the launcher (agent_run.sh) names containers exactly this —
     # with it, "up" and "run" produce the SAME container name (no -1 suffixes)
@@ -852,7 +852,7 @@ services:
     depends_on: *otlp-depends
 
     command:
-      ["--model", "${PI_FLEET_MODEL_1}", "--continue",
+      ["--model", "${PI_FLEET_MODEL_2}", "--continue",
        "--extension", "/repo-extensions/pi-obs/index.ts",
        "--extension", "/repo-extensions/git-status/git-status.ts",
        "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
