@@ -21,6 +21,7 @@ flowchart TD
         WIP["write-implementation-plan"]
         WC["write-code"]
         WPR["write-pull-request"]
+        WTK["write-ticket"]
         RPR["review-pull-request"]
         APR["apply-pull-request-review"]
         RSP["review-specifications"]
@@ -65,6 +66,7 @@ flowchart TD
     WPR --> BGH
     WPR --> PA
     WPR --> MSG
+    WTK --> WPR
     RPR --> WPR
     RPR --> BGH
     RPR --> PA
@@ -96,6 +98,9 @@ Reading the graph:
   `review-dialog` is the shared review protocol: every review skill
   (code, spec, plan) and the apply side declare it as their one shared
   dependency.
+- **Tickets** — `write-ticket` files and updates GitHub issues;
+  it depends on `write-pull-request` for the Author-line contract that
+  every ticket write must carry.
 - **Authoring and shipping chain** — the delegation lifecycle: each stage
   depends on the previous one (`write-code` on `write-implementation-plan`
   and the spec it implements; the PR on the code; the review on the PR;

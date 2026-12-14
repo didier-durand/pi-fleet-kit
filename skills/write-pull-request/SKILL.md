@@ -340,3 +340,4 @@ Then check both directions:
 - `apply-pull-request-review`
 - `review-pull-request`
 - `write-code`
+- `write-ticket`
