@@ -82,6 +82,7 @@ VIOLATIONS="$(awk -v COUNTS=/tmp/.consistency-counts '
     return out
   }
   END {
+    if (svc != "") order[++n] = svc   # the last service has no successor to flush it
     v = 0
     for (k = 1; k <= n; k++) {
       svc = order[k]

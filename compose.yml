@@ -794,105 +794,6 @@ services:
   # (/data/otel-archive.jsonl, unrotated retention) instead.
   # Start with: docker compose -f $PI_FLEET_KIT_HOME/pi-fleet-kit/compose.yml up -d jaeger
   # UI: http://localhost:16686
-  jaeger:
-    image: jaegertracing/jaeger:latest
-    container_name: jaeger
-    # Restart on crash (not on explicit stop): the OTLP backend should be
-    # self-healing — if it crashes, Docker brings it back within seconds.
-    restart: unless-stopped
-    # Jaeger v2 requires an explicit --config (OTel Collector format).
-    # The config adds metrics/logs pipelines (the default only has traces,
-    # which 404s pi-obs's /v1/metrics and /v1/logs requests).
-    # In-memory storage: traces are lost on restart (Badger persistence deferred
-    # — the v2.23.0 Badger config keys differ from the documented format).
-    volumes:
-      - ./config/otelcol-jaeger.yaml:/jaeger/config.yaml:ro
-    command: ["--config", "/jaeger/config.yaml"]
-    ports:
-      # Jaeger UI — open http://localhost:16686 in the host browser.
-      # Only this port needs host mapping; agents reach the OTLP
-      # collector over the compose network (service name `otlp-jaeger`),
-      # not via host ports.
-      - "16686:16686"
-      # OTLP/HTTP — uncomment to expose to the host (e.g. for the
-      # pi-obs test scripts running outside Docker):
-      # - "4318:4318"
-    environment:
-      - COLLECTOR_OTLP_ENABLED=true
-    # NOT labeled pi.agent.fleet=1: this is infrastructure, not an agent.
-    # docker compose run --rm otlp-jaeger would be wrong (it is a daemon).
-
-  # otlp-collector: the FIRST-LEVEL telemetry backend, on the host AND in CI.
-  # It carries the `otlp-jaeger` NETWORK ALIAS on the compose network, so
-  # agents keep exporting to http://otlp-jaeger:4318 with a byte-identical
-  # compose config — no agent drift, ever.
-  #
-  # One service, two configs, env-selected (the collector binary takes a
-  # single --config; compose interpolates the path):
-  #   host (default) → otelcol-watchdog.yaml: fan-out to Jaeger (UI/storage,
-  #     via OTLP/gRPC to `jaeger:4317`, bounded queue + retry forever) AND a
-  #     permanent raw OTLP/JSONL archive (/data/otel-archive.jsonl, 512 MB
-  #     rotation, no age/count limit) — the otel-watchdog service tails it
-  #     and alerts on faults, error spans and stream silence.
-  #   CI (fleet test)  → otelcol-capture.yaml: file-only capture to
-  #     /data/otel-capture.jsonl — push-based, deterministic assertions on
-  #     raw OTLP; Jaeger is not running there, no fan-out noise.
-  otlp-collector:
-    image: otel/opentelemetry-collector-contrib:latest
-    container_name: otlp-collector
-    restart: unless-stopped
-    command: ["--config", "/etc/otelcol/${OTELCOL_CONFIG:-otelcol-watchdog.yaml}"]
-    volumes:
-      - ./config/otelcol-watchdog.yaml:/etc/otelcol/otelcol-watchdog.yaml:ro
-      - ./config/otelcol-capture.yaml:/etc/otelcol/otelcol-capture.yaml:ro
-      - otel-capture:/data
-    ports:
-      # The collector's own health check — CI polls it to prove the backend
-      # RUNS (not just exists) before any agent is brought up.
-      - "13133:13133"
-      # OTLP/HTTP — exposed to the host: pi sessions running OUTSIDE Docker
-      # (the Mac) export to the same backend — the Mac settings.json points
-      # pi-obs at http://localhost:4318. The fleet agents reach the same
-      # collector over the compose network and never use this mapping.
-      - "4318:4318"
-    networks:
-      default:
-        aliases: [otlp-jaeger]
-    # Runs as root: the contrib image's UID 10001 cannot rely on the named
-    # volume's ownership; root sidesteps it and docker cp reads the capture
-    # regardless of who owns the file.
-    user: "0"
-
-  # otel-watchdog: real-time alerting over the permanent archive — the host
-  # operator's watchdog. Tails /data/otel-archive.jsonl (the collector's
-  # file leg) and raises alerts on: pi-obs fault log records (severity
-  # ERROR), error spans (failed tools, aborted turns), agent arrivals and
-  # stream silence (collector up but nothing flowing). Alerts go to stdout
-  # (docker compose logs -f otel-watchdog) and durably to
-  # /data/watchdog-alerts.jsonl. Dependency-free (fs + timers only).
-  # Starts automatically with any agent run (the agents' depends_on aliases
-  # x-otlp-depends), including in CI — where it idles quietly: the CI capture
-  # config writes otel-capture.jsonl, and a not-yet-created archive file is
-  # simply "nothing to watch" (the tailer retries).
-  otel-watchdog:
-    image: node:24-alpine
-    container_name: otel-watchdog
-    restart: unless-stopped
-    command: ["node", "/watchdog/watchdog.mjs"]
-    volumes:
-      - ./utils/watchdog:/watchdog:ro
-      - otel-capture:/data
-    environment:
-      - WATCHDOG_ARCHIVE=/data/otel-archive.jsonl
-      - WATCHDOG_STATE=/data/watchdog-state.json
-      - WATCHDOG_ALERTS=/data/watchdog-alerts.jsonl
-      # silence alarm after 6h without any OTLP data (agents are idle most
-      # of the time — silence alone is normal; a full quiet window is not):
-      - WATCHDOG_QUIET_HOURS=6
-      - WATCHDOG_POLL_MS=5000
-    depends_on:
-      - otlp-collector
-
   # pi-testing-1: verification agent (PI_FLEET_MODEL_1 — the GLM twin of the testing pair)
   pi-testing-1:
     # container_name: the launcher (agent_run.sh) names containers exactly this —
@@ -1038,6 +939,105 @@ services:
     # Uncomment to reach MCP servers or services running on the host:
     # extra_hosts:
     #   - "host.docker.internal:host-gateway"
+
+  jaeger:
+    image: jaegertracing/jaeger:latest
+    container_name: jaeger
+    # Restart on crash (not on explicit stop): the OTLP backend should be
+    # self-healing — if it crashes, Docker brings it back within seconds.
+    restart: unless-stopped
+    # Jaeger v2 requires an explicit --config (OTel Collector format).
+    # The config adds metrics/logs pipelines (the default only has traces,
+    # which 404s pi-obs's /v1/metrics and /v1/logs requests).
+    # In-memory storage: traces are lost on restart (Badger persistence deferred
+    # — the v2.23.0 Badger config keys differ from the documented format).
+    volumes:
+      - ./config/otelcol-jaeger.yaml:/jaeger/config.yaml:ro
+    command: ["--config", "/jaeger/config.yaml"]
+    ports:
+      # Jaeger UI — open http://localhost:16686 in the host browser.
+      # Only this port needs host mapping; agents reach the OTLP
+      # collector over the compose network (service name `otlp-jaeger`),
+      # not via host ports.
+      - "16686:16686"
+      # OTLP/HTTP — uncomment to expose to the host (e.g. for the
+      # pi-obs test scripts running outside Docker):
+      # - "4318:4318"
+    environment:
+      - COLLECTOR_OTLP_ENABLED=true
+    # NOT labeled pi.agent.fleet=1: this is infrastructure, not an agent.
+    # docker compose run --rm otlp-jaeger would be wrong (it is a daemon).
+
+  # otlp-collector: the FIRST-LEVEL telemetry backend, on the host AND in CI.
+  # It carries the `otlp-jaeger` NETWORK ALIAS on the compose network, so
+  # agents keep exporting to http://otlp-jaeger:4318 with a byte-identical
+  # compose config — no agent drift, ever.
+  #
+  # One service, two configs, env-selected (the collector binary takes a
+  # single --config; compose interpolates the path):
+  #   host (default) → otelcol-watchdog.yaml: fan-out to Jaeger (UI/storage,
+  #     via OTLP/gRPC to `jaeger:4317`, bounded queue + retry forever) AND a
+  #     permanent raw OTLP/JSONL archive (/data/otel-archive.jsonl, 512 MB
+  #     rotation, no age/count limit) — the otel-watchdog service tails it
+  #     and alerts on faults, error spans and stream silence.
+  #   CI (fleet test)  → otelcol-capture.yaml: file-only capture to
+  #     /data/otel-capture.jsonl — push-based, deterministic assertions on
+  #     raw OTLP; Jaeger is not running there, no fan-out noise.
+  otlp-collector:
+    image: otel/opentelemetry-collector-contrib:latest
+    container_name: otlp-collector
+    restart: unless-stopped
+    command: ["--config", "/etc/otelcol/${OTELCOL_CONFIG:-otelcol-watchdog.yaml}"]
+    volumes:
+      - ./config/otelcol-watchdog.yaml:/etc/otelcol/otelcol-watchdog.yaml:ro
+      - ./config/otelcol-capture.yaml:/etc/otelcol/otelcol-capture.yaml:ro
+      - otel-capture:/data
+    ports:
+      # The collector's own health check — CI polls it to prove the backend
+      # RUNS (not just exists) before any agent is brought up.
+      - "13133:13133"
+      # OTLP/HTTP — exposed to the host: pi sessions running OUTSIDE Docker
+      # (the Mac) export to the same backend — the Mac settings.json points
+      # pi-obs at http://localhost:4318. The fleet agents reach the same
+      # collector over the compose network and never use this mapping.
+      - "4318:4318"
+    networks:
+      default:
+        aliases: [otlp-jaeger]
+    # Runs as root: the contrib image's UID 10001 cannot rely on the named
+    # volume's ownership; root sidesteps it and docker cp reads the capture
+    # regardless of who owns the file.
+    user: "0"
+
+  # otel-watchdog: real-time alerting over the permanent archive — the host
+  # operator's watchdog. Tails /data/otel-archive.jsonl (the collector's
+  # file leg) and raises alerts on: pi-obs fault log records (severity
+  # ERROR), error spans (failed tools, aborted turns), agent arrivals and
+  # stream silence (collector up but nothing flowing). Alerts go to stdout
+  # (docker compose logs -f otel-watchdog) and durably to
+  # /data/watchdog-alerts.jsonl. Dependency-free (fs + timers only).
+  # Starts automatically with any agent run (the agents' depends_on aliases
+  # x-otlp-depends), including in CI — where it idles quietly: the CI capture
+  # config writes otel-capture.jsonl, and a not-yet-created archive file is
+  # simply "nothing to watch" (the tailer retries).
+  otel-watchdog:
+    image: node:24-alpine
+    container_name: otel-watchdog
+    restart: unless-stopped
+    command: ["node", "/watchdog/watchdog.mjs"]
+    volumes:
+      - ./utils/watchdog:/watchdog:ro
+      - otel-capture:/data
+    environment:
+      - WATCHDOG_ARCHIVE=/data/otel-archive.jsonl
+      - WATCHDOG_STATE=/data/watchdog-state.json
+      - WATCHDOG_ALERTS=/data/watchdog-alerts.jsonl
+      # silence alarm after 6h without any OTLP data (agents are idle most
+      # of the time — silence alone is normal; a full quiet window is not):
+      - WATCHDOG_QUIET_HOURS=6
+      - WATCHDOG_POLL_MS=5000
+    depends_on:
+      - otlp-collector
 
 
 volumes:
