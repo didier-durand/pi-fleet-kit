@@ -50,6 +50,30 @@ sessions.
    commit, push, publish. The bridge therefore extends the operator's
    identity to their phone.
 
+## The two Telegram identities (never swap them)
+
+Telegram calls both of them "users", which is where the confusion starts:
+
+| Role | Who | Configured as | Evidence |
+|---|---|---|---|
+| **Sender** (agent side) | the **bot** created with @BotFather | `TELEGRAM_BOT_TOKEN` → `telegram.json.botToken`; `getMe` yields its `id`, `username` and `is_bot: true` | every message from the agent arrives *from* this account |
+| **Recipient** (human side) | **you**, the operator | `allowedUserId` in `telegram.json` — from the `recipient` dispatch input or the `TELEGRAM_RECIPIENT` secret: a **numeric user id** | the only account the bot answers; everyone else is dropped |
+
+Failure modes this distinction prevents (both rejected at pre-flight in the
+CI variant, and the first is silent in the volume-native setup):
+
+- **Recipient = the bot's own id** → the bot would only accept messages from
+  itself; in practice it answers nobody. The workflow compares the two ids
+  and refuses.
+- **Recipient = a @username** → not an id at all; the extension compares
+  numbers, so nothing matches. Rejected as non-numeric.
+- **Token = a human account's token** → `is_bot: false`; BotFather tokens are
+  the only valid senders. Rejected.
+
+A useful sanity check in the volume-native case: `/telegram-status` in the
+tab reports the paired user id, and `getMe` (or the boot log line
+`telegram bridge: bot @…`) reports the sender.
+
 ## Trust boundary
 
 - **Inbound**: messages from the paired Telegram user are delivered into

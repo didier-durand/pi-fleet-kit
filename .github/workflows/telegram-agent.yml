@@ -12,7 +12,12 @@
 # VARIABLE OPENROUTER_MODEL (the same variable the fleet's other workflows
 # use), otherwise the job fails — never a silently different model.
 #
-# The recipient (the one Telegram user the bot answers) is:
+# TWO DIFFERENT TELEGRAM IDENTITIES are involved — do not swap them:
+#   SENDER    = the BOT (agent side): TELEGRAM_BOT_TOKEN → getMe → bot id +
+#               @username, is_bot=true. The agent speaks as this account.
+#   RECIPIENT = the HUMAN (you): numeric user id, written into telegram.json as
+#               allowedUserId. The bot answers this account and nobody else.
+# The recipient is resolved from:
 #   dispatch input `recipient`  →  repository secret TELEGRAM_RECIPIENT
 #
 # Required repository secrets (Settings → Secrets and variables → Actions):
@@ -131,7 +136,22 @@ jobs:
             echo "::error::getMe failed — the bot token is invalid or revoked"
             exit 1
           fi
-          echo "bot: @${bot} · recipient: ${RECIPIENT} · model: ${MODEL} · ${MINUTES} min"
+          # the sender identity must really be a bot (a user token would fail)
+          meta="$(printf '%s' "$me" | node -e '
+            let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => {
+              try { const j = JSON.parse(s); const r = j.result ?? {};
+                console.log(`${r.id ?? ""} ${r.is_bot === true ? "bot" : "NOT-A-BOT"}`); }
+              catch { console.log(""); }
+            });')"
+          bot_id="${meta%% *}"; bot_kind="${meta##* }"
+          [[ "$bot_kind" == "bot" ]] || {
+            echo "::error::TELEGRAM_BOT_TOKEN does not belong to a bot account (is_bot=false) — use the token BotFather gave you"; exit 1; }
+          # the classic mistake: the recipient is the sender (the bot talking to itself)
+          [[ "$RECIPIENT" != "$bot_id" ]] || {
+            echo "::error::the recipient is the BOT itself (id ${bot_id}) — TELEGRAM_RECIPIENT must be YOUR human user id, not the bot's"; exit 1; }
+          echo "sender (agent side):    @${bot} · bot id ${bot_id} · is_bot=true"
+          echo "recipient (human side): user id ${RECIPIENT} · allowlisted in telegram.json"
+          echo "model: ${MODEL} · ${MINUTES} min"
           echo "DM @${bot} from that Telegram account — messages from anyone else are ignored."
 
       - name: Pre-pair the bridge (config written before the session starts)
