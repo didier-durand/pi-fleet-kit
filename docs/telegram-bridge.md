@@ -374,13 +374,17 @@ agent you start with a button, not a permanently exposed service.
 - **Concurrency group** `telegram-agent`: two jobs polling one token would
   fight over `getUpdates`.
 
-**Verified 2026-12-16** (run 49738125163): token validated by `getMe`, bot
-identity `@PiFleetKitBot` printed, recipient discovered by pairing from
-`/start` and masked in the log, `sendMessage` accepted, message received.
-The chain — credential → bot identity → recipient → delivery — is proven
-end to end; what remains unproven is only the *conversational* path
-(`Telegram agent`, below), which needs the bridge extension rather than
-the raw Bot API.
+**Verified 2026-12-16**, both layers:
+
+| Run | Proves |
+|---|---|
+| 49738125163 (`Telegram hello`) | credential → `getMe` → bot identity → recipient discovered by pairing (masked) → `sendMessage` → **message received** |
+| 49739007087 (`Telegram agent`, 10 min) | the **conversational** path in CI: `/telegram-connect` → `handled` (bridge polling), self-test `SELF-TEST OK`, a real human DM answered, an inbound turn settling at 06:59, the 5-minute heartbeat, and a clean shutdown at the duration limit |
+
+Two blockers the first real dispatch exposed, both fixed: a `container:`
+job runs `run:` steps under **`sh`** (so `set -o pipefail` died instantly —
+every step now declares `shell: bash`), and the agent workflow lacked the
+pairing fallback that the hello workflow had.
 
 Getting your numeric Telegram user id: DM `@userinfobot` — it answers with
 `Id: <number>`. That number is the allowlist value.
