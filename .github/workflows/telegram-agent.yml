@@ -8,6 +8,10 @@
 # down before the hard limit). When the job ends the container dies and the bot
 # goes silent — that is the security model, not a limitation.
 #
+# Model resolution: the `model` input when given, otherwise the repository
+# VARIABLE OPENROUTER_MODEL (the same variable the fleet's other workflows
+# use), otherwise the job fails — never a silently different model.
+#
 # Required repository secrets (Settings → Secrets and variables → Actions):
 #   OPENROUTER_API_KEY        model access for the agent
 #   TELEGRAM_BOT_TOKEN        the bot created with @BotFather (/newbot)
@@ -25,9 +29,9 @@ on:
   workflow_dispatch:
     inputs:
       model:
-        description: "pi model spec (provider/model)"
-        required: true
-        default: "openrouter/deepseek/deepseek-v4.1-flash-1017"
+        description: "pi model spec (provider/model) — blank uses the repository variable OPENROUTER_MODEL"
+        required: false
+        default: ""
       minutes:
         description: "How long the agent stays reachable (1-350)"
         required: true
@@ -57,12 +61,33 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - name: Resolve the model (input → repository variable)
+        env:
+          MODEL_INPUT: ${{ inputs.model }}
+          MODEL_VAR: ${{ vars.OPENROUTER_MODEL }}
+        run: |
+          set -euo pipefail
+          MODEL="${MODEL_INPUT:-${MODEL_VAR:-}}"
+          # the repository variable holds the bare model id (z-ai/glm-5.3-flash);
+          # the fleet's workflows prepend the provider — do the same here
+          if [[ -n "$MODEL" && "$MODEL" != */*/* ]]; then
+            MODEL="openrouter/$MODEL"
+          fi
+          if [[ -z "$MODEL" ]]; then
+            echo "::error::no model: pass the 'model' input or set the repository variable OPENROUTER_MODEL (Settings → Secrets and variables → Actions → Variables)"
+            exit 1
+          fi
+          case "${MODEL_INPUT:-}" in
+            "") echo "model: $MODEL (from the repository variable OPENROUTER_MODEL, provider prefix added)" ;;
+            *)  echo "model: $MODEL (from the workflow input)" ;;
+          esac
+          echo "MODEL=$MODEL" >> "$GITHUB_ENV"
+
       - name: Pre-flight — secrets and inputs
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_ALLOWED_USER_ID: ${{ secrets.TELEGRAM_ALLOWED_USER_ID }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          MODEL: ${{ inputs.model }}
           MINUTES: ${{ inputs.minutes }}
         run: |
           set -euo pipefail
@@ -110,7 +135,6 @@ jobs:
         env:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          MODEL: ${{ inputs.model }}
           MINUTES: ${{ inputs.minutes }}
           BOT_PKG: ${{ inputs.bot_package }}
         run: node tools/ci/telegram-agent-driver.mjs

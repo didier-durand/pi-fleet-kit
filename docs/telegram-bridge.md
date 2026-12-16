@@ -296,6 +296,10 @@ agent you start with a button, not a permanently exposed service.
 - **Secrets required** (repository secrets): `OPENROUTER_API_KEY`,
   `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ALLOWED_USER_ID` (numeric id, not
   @username). Inputs: `model`, `minutes`, `bot_package` (commit-pinned).
+- **Model resolution**: the `model` input when given, else the repository
+  **variable** `OPENROUTER_MODEL` (the same one the fleet's other CI
+  flows use — bare id like `z-ai/glm-5.3-flash`, the `openrouter/`
+  prefix is added), else the job fails. Never a silently different model.
 - **No repository write access**: the job exposes no write `GITHUB_TOKEN`
   and makes no commits — the image entrypoint (signing mandate) is skipped
   on purpose.
