@@ -1,0 +1,96 @@
+#!/usr/bin/env node
+/**
+ * Minimal Telegram Bot API helper for CI steps — keeps the workflows free of
+ * inline JavaScript (which shellcheck cannot parse and reviewers cannot test).
+ *
+ * Usage (env: TELEGRAM_BOT_TOKEN, TELEGRAM_RECIPIENT):
+ *   node tools/ci/telegram-api.mjs getme
+ *       → "<id> <username> <bot|NOT-A-BOT>"
+ *   node tools/ci/telegram-api.mjs pair
+ *       → the numeric id of the last HUMAN who wrote to the bot ("" if none).
+ *         Used when TELEGRAM_RECIPIENT holds a handle instead of an id.
+ *   node tools/ci/telegram-api.mjs send              (text on stdin)
+ *       → "ok" or "failed: <description>" — sends to TELEGRAM_RECIPIENT.
+ *   node tools/ci/telegram-api.mjs send <chat_id>    (text on stdin)
+ *
+ * Exit codes: 0 on success, 2 on a configuration problem, 3 on an API refusal.
+ */
+const TOKEN = process.env.TELEGRAM_BOT_TOKEN ?? "";
+const RECIPIENT = process.env.TELEGRAM_RECIPIENT ?? "";
+const api = (m) => `https://api.telegram.org/bot${TOKEN}/${m}`;
+
+const die = (code, msg) => {
+	console.error(msg);
+	process.exit(code);
+};
+
+async function json(res) {
+	try {
+		return await res.json();
+	} catch {
+		return {};
+	}
+}
+
+async function main() {
+	const [cmd, arg] = process.argv.slice(2);
+	if (!TOKEN) die(2, "TELEGRAM_BOT_TOKEN is not set");
+
+	if (cmd === "getme") {
+		const res = await fetch(api("getMe"));
+		const j = await json(res);
+		const r = j.result ?? {};
+		if (!res.ok || !r.id) die(3, `getMe failed: ${j.description ?? res.status}`);
+		console.log(`${r.id} ${r.username ?? "?"} ${r.is_bot === true ? "bot" : "NOT-A-BOT"}`);
+		return;
+	}
+
+	if (cmd === "pair") {
+		const res = await fetch(api("getUpdates?limit=20"));
+		const j = await json(res);
+		if (!res.ok) die(3, `getUpdates failed: ${j.description ?? res.status}`);
+		let found = "";
+		for (const u of j.result ?? []) {
+			const m = u.message ?? u.edited_message ?? null;
+			if (m && m.from && m.from.is_bot === false) found = String(m.from.id);
+		}
+		// stdout is the id only — the caller masks it before anything is logged
+		console.log(found);
+		return;
+	}
+
+	if (cmd === "send") {
+		const chat = arg ?? RECIPIENT;
+		if (!chat) die(2, "no chat id: set TELEGRAM_RECIPIENT or pass one");
+		const chunks = await readStdin();
+		const text = chunks.trim() === "" ? "(empty message)" : chunks;
+		const MAX = 4000;
+		for (let i = 0; i < text.length; i += MAX) {
+			const res = await fetch(api("sendMessage"), {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ chat_id: /^-?\d+$/.test(String(chat)) ? Number(chat) : chat, text: text.slice(i, i + MAX) }),
+			});
+			const j = await json(res);
+			if (!res.ok || j.ok !== true) {
+				console.log(`failed: ${j.description ?? res.status}`);
+				process.exit(3);
+			}
+		}
+		console.log("ok");
+		return;
+	}
+
+	die(2, "usage: telegram-api.mjs <getme|pair|send [chat_id]>");
+}
+
+function readStdin() {
+	return new Promise((resolve) => {
+		let s = "";
+		process.stdin.on("data", (d) => (s += d));
+		process.stdin.on("end", () => resolve(s));
+		if (process.stdin.isTTY) resolve("");
+	});
+}
+
+main().catch((err) => die(3, `unexpected: ${err?.message ?? err}`));

@@ -1,9 +1,15 @@
-# One message, nothing else: proves the two Telegram secrets work end to end
+# One message, nothing else: proves the two Telegram secrets end to end
 # (bot token authenticates, recipient chat accepts) without starting a model,
 # an agent or the bridge. Manual dispatch only.
 #
-# Secrets: TELEGRAM_BOT_TOKEN (sender = the bot), TELEGRAM_RECIPIENT (the human).
-# Optional secret/variable used for the text: none — the message is generated.
+# SENDER    = the bot (TELEGRAM_BOT_TOKEN; getMe confirms is_bot=true)
+# RECIPIENT = the human: TELEGRAM_RECIPIENT as a numeric id, or — if it holds a
+#             handle/placeholder — discovered by PAIRING from the bot's recent
+#             updates (DM the bot once first). A discovered id is masked before
+#             anything is logged: this repository is public.
+#
+# The Bot API calls live in tools/ci/telegram-api.mjs, so the step below stays
+# plain shell (testable, shellcheck-clean).
 
 name: Telegram hello (manual)
 
@@ -23,6 +29,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - uses: actions/checkout@v5
+
       - name: Send one Telegram message
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -32,41 +40,36 @@ jobs:
           ACTOR: ${{ github.actor }}
         run: |
           set -euo pipefail
-          if [[ -z "${TELEGRAM_BOT_TOKEN:-}" || -z "${TELEGRAM_RECIPIENT:-}" ]]; then
-            echo "::error::TELEGRAM_BOT_TOKEN and TELEGRAM_RECIPIENT must both be set as repository secrets"
-            exit 1
-          fi
-          [[ "$TELEGRAM_RECIPIENT" =~ ^-?[0-9]+$ ]] || {
-            echo "::error::TELEGRAM_RECIPIENT must be a numeric Telegram user id"; exit 1; }
+          api() { node tools/ci/telegram-api.mjs "$@"; }
 
-          # identity of the sender, and the classic sanity checks — before sending
-          me="$(curl -fsS --max-time 15 "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getMe")"
-          bot="$(printf '%s' "$me" | node -e '
-            let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const r=JSON.parse(s).result??{};
-            console.log(`${r.id??""} ${r.username??""} ${r.is_bot===true?"bot":"NOT-A-BOT"}`)}catch{console.log("")}})')"
-          bot_id="${bot%% *}"; rest="${bot#* }"; bot_user="${rest%% *}"; bot_kind="${rest##* }"
-          [[ "$bot_kind" == "bot" ]] || { echo "::error::the token is not a bot account"; exit 1; }
-          [[ "$TELEGRAM_RECIPIENT" != "$bot_id" ]] || {
-            echo "::error::the recipient is the bot itself — set your own numeric user id"; exit 1; }
+          [[ -n "${TELEGRAM_BOT_TOKEN:-}" ]] || {
+            echo "::error::TELEGRAM_BOT_TOKEN must be set as a repository secret"; exit 1; }
+
+          # SENDER: must really be a bot
+          read -r bot_id bot_user bot_kind <<< "$(api getme)"
+          [[ "$bot_kind" == "bot" ]] || {
+            echo "::error::the token is not a bot account (is_bot=false) — use the BotFather token"; exit 1; }
+
+          # RECIPIENT: numeric id, else pair from the bot's updates
+          recipient="${TELEGRAM_RECIPIENT:-}"
+          if [[ ! "$recipient" =~ ^-?[0-9]+$ ]]; then
+            echo "recipient: TELEGRAM_RECIPIENT holds no numeric id — pairing from the bot's updates"
+            paired="$(api pair)"
+            [[ -n "$paired" ]] || {
+              echo "::error::no paired user found — open Telegram, DM the bot once (e.g. /start), then re-run"; exit 1; }
+            echo "::add-mask::$paired"
+            recipient="$paired"
+            echo "recipient: paired (id masked)"
+          fi
+          [[ "$recipient" != "$bot_id" ]] || {
+            echo "::error::the recipient is the BOT itself (id ${bot_id}) — set your own human id, or DM the bot and pair"; exit 1; }
 
           text="${TEXT_INPUT:-Hello from the pi fleet — workflow ${RUN_ID} by ${ACTOR} at $(date -u +%FT%TZ).}"
-          body="$(node -e '
-            const [text, chat] = [process.argv[1], process.argv[2]];
-            process.stdout.write(JSON.stringify({ chat_id: Number(chat) || chat, text }));' "$text" "$TELEGRAM_RECIPIENT")"
-
-          resp="$(curl -sS --max-time 20 -X POST \
-            -H "content-type: application/json" \
-            -d "$body" \
-            "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage")"
-          ok="$(printf '%s' "$resp" | node -e '
-            let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{
-            const j=JSON.parse(s); console.log(j.ok===true ? "ok" : `failed: ${j.description??"no description"}`);
-            }catch{console.log("failed: unparseable response")}})')"
-
-          if [[ "$ok" == "ok" ]]; then
-            echo "message delivered: bot @${bot_user} (id ${bot_id}) → recipient ${TELEGRAM_RECIPIENT}"
+          result="$(printf '%s' "$text" | api send "$recipient")"
+          if [[ "$result" == "ok" ]]; then
+            echo "message delivered: bot @${bot_user} (id ${bot_id}) → recipient (masked)"
             echo "text: ${text}"
           else
-            echo "::error::Telegram refused the message — ${ok}"
+            echo "::error::Telegram refused the message — ${result}"
             exit 1
           fi
