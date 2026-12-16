@@ -275,6 +275,36 @@ Rules that follow:
    and the PR: a phone door on a write-capable agent adds exposure
    without adding leverage.
 
+## CI variant: a manually dispatched agent on Telegram
+
+`.github/workflows/telegram-agent.yml` runs **one** pi-sandbox container in
+GitHub Actions with the bridge live, for a bounded time — a phone-reachable
+agent you start with a button, not a permanently exposed service.
+
+- **Manual dispatch only** (`workflow_dispatch`) — no push, schedule or PR
+  trigger. The job *is* the agent's lifetime: max 6h, capped at 350 min.
+- **Headless connect**: a CI job has no TUI, so the workflow drives pi in
+  **RPC mode** and sends `/telegram-connect` as a prompt — RPC's `prompt`
+  command executes extension commands, and the driver requires
+  `disposition: "handled"` as proof the bridge answered. A package that
+  failed to load returns `"started"` and the job fails with that diagnosis.
+- **Pre-paired, no pairing window**: `telegram.json` is written with
+  `botToken` + `allowedUserId` from secrets *before* the session starts, so
+  a stranger who finds the bot is ignored. This is the one case where the
+  env-provisioning rule applies: the token comes from a secret into a file
+  inside the ephemeral runner, never into compose or a volume.
+- **Secrets required** (repository secrets): `OPENROUTER_API_KEY`,
+  `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ALLOWED_USER_ID` (numeric id, not
+  @username). Inputs: `model`, `minutes`, `bot_package` (commit-pinned).
+- **No repository write access**: the job exposes no write `GITHUB_TOKEN`
+  and makes no commits — the image entrypoint (signing mandate) is skipped
+  on purpose.
+- **Concurrency group** `telegram-agent`: two jobs polling one token would
+  fight over `getUpdates`.
+
+Getting your numeric Telegram user id: DM `@userinfobot` — it answers with
+`Id: <number>`. That number is the allowlist value.
+
 ## Risk register
 
 | Risk | Severity | Mitigation |

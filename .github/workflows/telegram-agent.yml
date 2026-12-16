@@ -1,0 +1,116 @@
+# A one-click, human-in-the-loop agent: the pi-sandbox image runs one pi
+# session in RPC mode with the pi-telegram extension connected, so the operator
+# can DM it from a phone. MANUAL DISPATCH ONLY — nothing here runs on push,
+# schedule or PRs.
+#
+# The job is the agent's lifetime: the bot polls only while the job runs (max
+# 6h on GitHub-hosted runners; the input is capped at 350 min so we always shut
+# down before the hard limit). When the job ends the container dies and the bot
+# goes silent — that is the security model, not a limitation.
+#
+# Required repository secrets (Settings → Secrets and variables → Actions):
+#   OPENROUTER_API_KEY        model access for the agent
+#   TELEGRAM_BOT_TOKEN        the bot created with @BotFather (/newbot)
+#   TELEGRAM_ALLOWED_USER_ID  YOUR numeric Telegram user id (see docs)
+# No GITHUB_TOKEN is used: the agent gets no repository write access.
+#
+# Safety: telegram.json is written with botToken + allowedUserId BEFORE the
+# session starts, so the bot is pre-paired. A stranger who finds the bot and
+# sends /start is ignored — the extension pairs on first DM only when no
+# allowedUserId is configured. If the token ever leaks, revoke it in @BotFather.
+
+name: Telegram agent (manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: "pi model spec (provider/model)"
+        required: true
+        default: "openrouter/deepseek/deepseek-v4.1-flash-1017"
+      minutes:
+        description: "How long the agent stays reachable (1-350)"
+        required: true
+        default: "60"
+      bot_package:
+        description: "pi-telegram package spec (commit-pinned)"
+        required: true
+        default: "git:github.com/badlogic/pi-telegram@cb34008460b6c1ca036d92322f69d87f626be0fc"
+
+permissions:
+  contents: read
+
+concurrency:
+  # two bots polling one token fight for getUpdates — never run two of these
+  group: telegram-agent
+  cancel-in-progress: false
+
+jobs:
+  telegram-agent:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    container:
+      image: ghcr.io/didier-durand/pi-sandbox:latest
+      # skip the image entrypoint: it enforces the fleet's signing mandate,
+      # which a conversational agent has no use for (no commits are made here)
+      options: --entrypoint /bin/bash
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Pre-flight — secrets and inputs
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_ALLOWED_USER_ID: ${{ secrets.TELEGRAM_ALLOWED_USER_ID }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          MODEL: ${{ inputs.model }}
+          MINUTES: ${{ inputs.minutes }}
+        run: |
+          set -euo pipefail
+          missing=""
+          [[ -n "${TELEGRAM_BOT_TOKEN:-}" ]] || missing="$missing TELEGRAM_BOT_TOKEN"
+          [[ -n "${TELEGRAM_ALLOWED_USER_ID:-}" ]] || missing="$missing TELEGRAM_ALLOWED_USER_ID"
+          [[ -n "${OPENROUTER_API_KEY:-}" ]] || missing="$missing OPENROUTER_API_KEY"
+          if [[ -n "$missing" ]]; then
+            echo "::error::missing repository secret(s):$missing — add them in Settings → Secrets and variables → Actions"
+            exit 1
+          fi
+          [[ "$TELEGRAM_ALLOWED_USER_ID" =~ ^-?[0-9]+$ ]] || {
+            echo "::error::TELEGRAM_ALLOWED_USER_ID must be numeric (your user id, not @username)"; exit 1; }
+          [[ "$MINUTES" =~ ^[0-9]+$ ]] && (( MINUTES >= 1 && MINUTES <= 350 )) || {
+            echo "::error::minutes must be an integer between 1 and 350"; exit 1; }
+          # identity of the bot, so the log says which bot became reachable
+          me="$(curl -fsS --max-time 15 "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getMe" || true)"
+          bot="$(printf '%s' "$me" | sed -n 's/.*"username"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')"
+          if [[ -z "$bot" ]]; then
+            echo "::error::getMe failed — the bot token is invalid or revoked"
+            exit 1
+          fi
+          echo "bot: @${bot} · allowlisted user: ${TELEGRAM_ALLOWED_USER_ID} · model: ${MODEL} · ${MINUTES} min"
+          echo "DM @${bot} from that Telegram account — messages from anyone else are ignored."
+
+      - name: Pre-pair the bridge (config written before the session starts)
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_ALLOWED_USER_ID: ${{ secrets.TELEGRAM_ALLOWED_USER_ID }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.pi/agent"
+          node -e '
+            const fs = require("fs"), path = require("path");
+            const cfg = {
+              botToken: process.env.TELEGRAM_BOT_TOKEN,
+              allowedUserId: Number(process.env.TELEGRAM_ALLOWED_USER_ID),
+            };
+            const p = path.join(process.env.HOME, ".pi/agent/telegram.json");
+            fs.writeFileSync(p, JSON.stringify(cfg, null, "\t") + "\n", { mode: 0o600 });
+            console.log("telegram.json written (token + allowlist, no pairing window)");
+          '
+
+      - name: Run the agent (RPC + /telegram-connect)
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          MODEL: ${{ inputs.model }}
+          MINUTES: ${{ inputs.minutes }}
+          BOT_PKG: ${{ inputs.bot_package }}
+        run: node tools/ci/telegram-agent-driver.mjs

@@ -1,0 +1,137 @@
+#!/usr/bin/env node
+/**
+ * Drive a pi session in RPC mode with the pi-telegram extension connected.
+ *
+ * Why RPC: a CI job has no TUI, so nobody can type `/telegram-connect`. RPC's
+ * `prompt` command executes extension commands (docs/rpc-commands.md), so we
+ * send `/telegram-connect` as a prompt and require the response's
+ * `disposition` to be "handled" — that is the proof the bridge is live. If the
+ * extension failed to load, the prompt starts a normal turn instead ("started")
+ * and the driver exits non-zero with the reason.
+ *
+ * Env: MODEL, BOT_PKG, MINUTES, TELEGRAM_BOT_TOKEN (used only for redaction).
+ * Exit: 0 when the bridge ran for the requested duration; 1 on a broken bridge.
+ */
+import { spawn } from "node:child_process";
+
+const MODEL = process.env.MODEL;
+const BOT_PKG = process.env.BOT_PKG;
+const MINUTES = Number(process.env.MINUTES ?? "60");
+const TOKEN = process.env.TELEGRAM_BOT_TOKEN ?? "";
+
+const redact = (s) => (TOKEN ? s.split(TOKEN).join("<redacted>") : s);
+const log = (s) => console.log(redact(s));
+
+if (!MODEL || !BOT_PKG || !Number.isFinite(MINUTES) || MINUTES <= 0) {
+	console.error("driver: MODEL, BOT_PKG and a positive MINUTES are required");
+	process.exit(1);
+}
+
+// RPC mode must not see a TTY on stdout (it is the protocol channel); the
+// child inherits pipes, which is exactly what we want.
+const pi = spawn("pi", ["--mode", "rpc", "--model", MODEL, "-e", BOT_PKG], {
+	stdio: ["pipe", "pipe", "pipe"],
+});
+
+pi.stderr.on("data", (d) => process.stderr.write(redact(String(d))));
+pi.on("error", (err) => {
+	console.error(`driver: could not start pi: ${err.message}`);
+	process.exit(1);
+});
+
+let buffered = "";
+let connectPending = null; // resolve/reject for the /telegram-connect response
+let connected = false;
+
+pi.stdout.on("data", (chunk) => {
+	buffered += chunk;
+	let nl;
+	while ((nl = buffered.indexOf("\n")) >= 0) {
+		const line = buffered.slice(0, nl).trim();
+		buffered = buffered.slice(nl + 1);
+		if (!line) continue;
+		let rec;
+		try {
+			rec = JSON.parse(line);
+		} catch {
+			log(`[pi] ${line.slice(0, 300)}`); // non-protocol noise, keep it visible
+			continue;
+		}
+		// Responses to our commands
+		if (rec.type === "response" && rec.id === "connect") {
+			const disp = rec.data?.disposition;
+			if (rec.success && disp === "handled") {
+				connected = true;
+				log("[bridge] /telegram-connect handled — the bot is polling now");
+				connectPending?.resolve();
+			} else {
+				const why =
+					disp === "started"
+						? "the prompt started a model turn instead of an extension command — pi-telegram did NOT load (check the package spec and its typebox/type imports against this pi version)"
+						: `unexpected disposition ${JSON.stringify(disp)}`;
+				connectPending?.reject(new Error(why));
+			}
+			continue;
+		}
+		// Session events: log the ones an operator cares about, compactly
+		if (rec.type === "agent_settled") {
+			log("[agent] turn settled");
+		} else if (rec.type === "extension_ui_request") {
+			log(`[ui] ${rec.kind ?? rec.type} ${JSON.stringify(rec.message ?? "").slice(0, 200)}`);
+		} else if (rec.type === "error" || rec.error) {
+			log(`[error] ${JSON.stringify(rec).slice(0, 400)}`);
+		}
+	}
+});
+
+function send(rec) {
+	pi.stdin.write(`${JSON.stringify(rec)}\n`);
+}
+
+function connect() {
+	return new Promise((resolve, reject) => {
+		connectPending = { resolve, reject };
+		send({ id: "connect", type: "prompt", message: "/telegram-connect" });
+		setTimeout(() => reject(new Error("no response to /telegram-connect within 30s")), 30_000);
+	});
+}
+
+const deadline = Date.now() + MINUTES * 60_000;
+let heartbeat;
+
+async function main() {
+	// Give the session a moment to reach session_start (config read, temp dir).
+	await new Promise((r) => setTimeout(r, 3_000));
+	await connect();
+
+	heartbeat = setInterval(() => {
+		const left = Math.max(0, Math.round((deadline - Date.now()) / 60_000));
+		log(`[bridge] alive — connected=${connected} — ${left} min left (bot answers DMs from the allowlisted user only)`);
+	}, 5 * 60_000);
+
+	while (Date.now() < deadline) {
+		await new Promise((r) => setTimeout(r, 5_000));
+		if (pi.exitCode !== null) throw new Error(`pi exited early with code ${pi.exitCode}`);
+	}
+	log("[bridge] duration reached — shutting the session down (the bot goes offline)");
+}
+
+function shutdown(code) {
+	if (heartbeat) clearInterval(heartbeat);
+	try {
+		pi.kill("SIGTERM");
+	} catch {
+		/* already gone */
+	}
+	process.exit(code);
+}
+
+process.on("SIGTERM", () => shutdown(0));
+process.on("SIGINT", () => shutdown(130));
+
+main()
+	.then(() => shutdown(0))
+	.catch((err) => {
+		console.error(`driver: ${err.message}`);
+		shutdown(1);
+	});
