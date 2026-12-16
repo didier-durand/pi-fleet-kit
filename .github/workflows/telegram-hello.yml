@@ -44,7 +44,13 @@ jobs:
           set -euo pipefail
           api() { node tools/ci/telegram-api.mjs "$@"; }
 
-          api preflight --write-env "$GITHUB_ENV"
+          # preflight exports BOT_ID/BOT_USER/RECIPIENT; $GITHUB_ENV only reaches
+          # the NEXT step, so source a local copy for this one as well.
+          pf="$(mktemp)"
+          api preflight --write-env "$pf"
+          set -a; . "$pf"; set +a
+          cat "$pf" >> "$GITHUB_ENV"
+          rm -f "$pf"
 
           text="${TEXT_INPUT:-Hello from the pi fleet — workflow ${RUN_ID} by ${ACTOR} at $(date -u +%FT%TZ).}"
           result="$(printf '%s' "$text" | api send "$RECIPIENT")"
