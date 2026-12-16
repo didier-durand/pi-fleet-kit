@@ -50,6 +50,14 @@ sessions.
    commit, push, publish. The bridge therefore extends the operator's
    identity to their phone.
 
+**No PII in the repository — ever.** Neither the operator's handle
+(`@…`) nor the numeric user id is recorded in Git, not even in docs or
+examples: they belong in the `TELEGRAM_RECIPIENT` secret (CI) or in
+`telegram.json` on the agent's home volume (fleet). The pre-commit hook
+blocks the mechanical slips — `t.me/<handle>` links and
+`TELEGRAM_*=@handle` assignments — so a copy-paste cannot leak an
+identity into the history.
+
 ## The two Telegram identities (never swap them)
 
 Telegram calls both of them "users", which is where the confusion starts:

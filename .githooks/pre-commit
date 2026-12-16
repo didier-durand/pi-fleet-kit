@@ -71,6 +71,26 @@ for ext in $changed_exts; do
   fi
 done
 
+# --- Layer 0e: no PII in tracked files -------------------------------------
+# Telegram identities are PII: a handle (@someone) or a numeric user id must
+# never be recorded in the repository — they belong in a secret
+# (TELEGRAM_RECIPIENT) or in telegram.json on the agent's home volume. This
+# guard blocks the two objective shapes: profile links (t.me/<handle>) and a
+# handle where an id is required (TELEGRAM_*=@...). Prose is still a review
+# concern — the point here is that the mechanical slips cannot land.
+pii_pattern='t\.me/[A-Za-z0-9_+]+|TELEGRAM_[A-Z_]*=@[A-Za-z0-9_]+'
+pii_staged="$(git diff --cached --name-only --diff-filter=ACM | grep -vE '^\.githooks/')"
+for f in $pii_staged; do
+  if hits="$(git show ":$f" 2>/dev/null | grep -nE "$pii_pattern" | head -3)"; then
+    if [[ -n "$hits" ]]; then
+      echo "ERROR: possible personal Telegram identity in staged file '$f' — refusing to commit." >&2
+      echo "$hits" | sed 's/^/  /' >&2
+      echo "Fix: keep handles and user ids in TELEGRAM_RECIPIENT (secret) or telegram.json (volume), never in the repo." >&2
+      fail=1
+    fi
+  fi
+done
+
 # --- Layer 1: .env must contain references, not literals -------------------
 if ! git diff --cached --quiet -- .env; then
   violations=$(git show :.env 2>/dev/null | grep -nE \
