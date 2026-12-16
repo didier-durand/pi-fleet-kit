@@ -1,33 +1,43 @@
-# Warn the operator on Telegram when an issue is opened (or reopened).
+# Warn the operator on Telegram about activity in the repository.
 #
-# Design notes — an issue is UNTRUSTED INPUT:
-#   - the title/body come from whoever opened it, so they are passed to the
-#     step through the ENVIRONMENT (never interpolated into the script, which
-#     is how a title like `"; rm -rf /` would become code);
-#   - the title is truncated and sent as PLAIN text (no parse_mode): no
-#     markdown/HTML injection, no link previews from attacker URLs;
-#   - bots are skipped (dependabot & friends would be noise).
+# Events: a new or reopened issue, an issue EDIT, a new COMMENT on an issue or
+# pull request, and a pull request OPENED. Manual dispatch runs a smoke test.
 #
-# It sends ONE message: this workflow never starts a model or a pi session.
-# All Telegram semantics live in tools/ci/telegram-api.mjs (preflight + send).
+# Design notes — every payload field here is UNTRUSTED INPUT:
+#   - event data reaches the step through the ENVIRONMENT, never interpolated
+#     into the script (a title like `"; rm -rf /` would otherwise be code);
+#   - titles/comments are truncated and control characters stripped, and the
+#     message is sent as PLAIN text (no parse_mode): nothing is interpreted,
+#     no attacker URL is previewed;
+#   - issue bodies and pull request bodies are NEVER echoed — a comment gets a
+#     short excerpt because "someone said something" is useless without it,
+#     but the content stays reviewable on GitHub;
+#   - bot activity is skipped (dependabot & friends would be noise).
+#
+# One message, no model, no pi session. All Telegram semantics live in
+# tools/ci/telegram-api.mjs (preflight + send) — the same code the hello
+# workflow and the agent use.
 
 name: Telegram issue notify
 
 on:
   issues:
-    types: [opened, reopened]
+    types: [opened, reopened, edited]
+  issue_comment:
+    types: [created]
+  pull_request:
+    types: [opened]
   workflow_dispatch: # manual run = smoke test of the notification path
 
 permissions:
   contents: read
   issues: read
+  pull-requests: read
 
 jobs:
   notify:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # a bot opening issues is not news; manual dispatch always runs
-    if: github.event_name == 'workflow_dispatch' || github.event.issue.user.type != 'Bot'
     steps:
       - uses: actions/checkout@v5
 
@@ -36,17 +46,20 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_RECIPIENT: ${{ secrets.TELEGRAM_RECIPIENT }}
-          # event data travels as env vars — never inline in the script
+          # event data travels as env vars — never inline in the script.
+          # Each field resolves across the three payload shapes:
+          # issue (issues/issue_comment) · pull_request (pull_request)
           EVENT_NAME: ${{ github.event_name }}
-          ISSUE_NUMBER: ${{ github.event.issue.number }}
-          ISSUE_TITLE: ${{ github.event.issue.title }}
-          ISSUE_URL: ${{ github.event.issue.html_url }}
-          ISSUE_AUTHOR: ${{ github.event.issue.user.login }}
-          ISSUE_ASSOC: ${{ github.event.issue.author_association }}
-          ISSUE_ACTION: ${{ github.event.action }}
-          ISSUE_BODY: ${{ github.event.issue.body }}
-          REPO: ${{ github.repository }}
-          SERVER: ${{ github.server_url }}
+          ACTION: ${{ github.event.action }}
+          NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
+          TITLE: ${{ github.event.issue.title || github.event.pull_request.title }}
+          AUTHOR: ${{ github.event.comment.user.login || github.event.issue.user.login || github.event.pull_request.user.login }}
+          ASSOC: ${{ github.event.comment.author_association || github.event.issue.author_association || github.event.pull_request.author_association }}
+          AUTHOR_TYPE: ${{ github.event.comment.user.type || github.event.issue.user.type || github.event.pull_request.user.type }}
+          URL: ${{ github.event.comment.html_url || github.event.issue.html_url || github.event.pull_request.html_url }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
+          ISSUE_IS_PR: ${{ github.event.issue.pull_request != null }}
+          PR_DRAFT: ${{ github.event.pull_request.draft }}
         run: |
           set -euo pipefail
           api() { node tools/ci/telegram-api.mjs "$@"; }
@@ -59,25 +72,45 @@ jobs:
           set +a
           rm -f "$pf"
 
-          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
-            text="pi fleet · notification smoke test — the issue-opened path is wired and working."
-          else
-            action="${ISSUE_ACTION:-opened}"
-            title="${ISSUE_TITLE:-}"
-            (( ${#title} > 200 )) && title="${title:0:200}…"   # attacker-controlled length
-            # strip control characters/newlines: one clean line
-            title="$(printf '%s' "$title" | tr -d '\000-\010\013\014\016-\037' | tr '\n\r' '  ')"
-            body_note=""
-            if [[ -n "${ISSUE_BODY:-}" ]]; then
-              words="$(printf '%s' "$ISSUE_BODY" | wc -w | tr -d ' ')"
-              body_note=" · ${words} words"
-            fi
-            text="pi fleet · issue ${action}: #${ISSUE_NUMBER} ${title}
-          by ${ISSUE_AUTHOR} (${ISSUE_ASSOC:-unknown})${body_note}
-          ${ISSUE_URL}"
+          # one clean line: strip control characters/newlines, cap the length
+          clean() {
+            local s="$1" max="${2:-200}"
+            s="$(printf '%s' "$s" | tr -d '\000-\010\013\014\016-\037' | tr '\n\r' '  ')"
+            (( ${#s} > max )) && s="${s:0:max}…"
+            printf '%s' "$s"
+          }
+
+          # bots are not news (manual dispatch has no actor at all)
+          if [[ "${AUTHOR_TYPE:-}" == "Bot" ]]; then
+            echo "skipped: bot activity (${AUTHOR:-unknown})"
+            exit 0
           fi
 
-          # plain text, no parse_mode: nothing in the message is interpreted
+          title="$(clean "${TITLE:-}" 200)"
+          author_note="${AUTHOR:-unknown} (${ASSOC:-unknown})"
+
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            text="pi fleet · notification smoke test — issue, comment, edit and pull-request paths are wired and working."
+          elif [[ "$EVENT_NAME" == "issue_comment" ]]; then
+            where="issue"
+            [[ "${ISSUE_IS_PR:-false}" == "true" ]] && where="pull request"
+            excerpt="$(clean "${COMMENT_BODY:-}" 140)"
+            text="pi fleet · new comment on ${where} #${NUMBER} ${title}
+          by ${author_note}: "${excerpt}"
+          ${URL}"
+          elif [[ "$EVENT_NAME" == "pull_request" ]]; then
+            state="opened"
+            [[ "${PR_DRAFT:-false}" == "true" ]] && state="opened as draft"
+            text="pi fleet · pull request ${state}: #${NUMBER} ${title}
+          by ${author_note}
+          ${URL}"
+          else
+            # issues: opened / reopened / edited
+            text="pi fleet · issue ${ACTION}: #${NUMBER} ${title}
+          by ${author_note}
+          ${URL}"
+          fi
+
           result="$(printf '%s' "$text" | api send "$RECIPIENT")"
           if [[ "$result" != "ok" ]]; then
             echo "::error::Telegram refused the notification — ${result}"
