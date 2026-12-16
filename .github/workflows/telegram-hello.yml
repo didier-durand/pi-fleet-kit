@@ -46,7 +46,10 @@ jobs:
             echo "::error::TELEGRAM_BOT_TOKEN must be set as a repository secret"; exit 1; }
 
           # SENDER: must really be a bot
-          read -r bot_id bot_user bot_kind <<< "$(api getme)"
+          if ! me="$(api getme)"; then
+            echo "::error::the Telegram API rejected TELEGRAM_BOT_TOKEN — fix the secret (see the diagnosis line above)"; exit 1
+          fi
+          read -r bot_id bot_user bot_kind <<< "$me"
           [[ "$bot_kind" == "bot" ]] || {
             echo "::error::the token is not a bot account (is_bot=false) — use the BotFather token"; exit 1; }
 
@@ -54,7 +57,9 @@ jobs:
           recipient="${TELEGRAM_RECIPIENT:-}"
           if [[ ! "$recipient" =~ ^-?[0-9]+$ ]]; then
             echo "recipient: TELEGRAM_RECIPIENT holds no numeric id — pairing from the bot's updates"
-            paired="$(api pair)"
+            if ! paired="$(api pair)"; then
+              echo "::error::could not read the bot's updates — is the token valid?"; exit 1
+            fi
             [[ -n "$paired" ]] || {
               echo "::error::no paired user found — open Telegram, DM the bot once (e.g. /start), then re-run"; exit 1; }
             echo "::add-mask::$paired"
