@@ -374,6 +374,14 @@ agent you start with a button, not a permanently exposed service.
 - **Concurrency group** `telegram-agent`: two jobs polling one token would
   fight over `getUpdates`.
 
+**Verified 2026-12-16** (run 49738125163): token validated by `getMe`, bot
+identity `@PiFleetKitBot` printed, recipient discovered by pairing from
+`/start` and masked in the log, `sendMessage` accepted, message received.
+The chain — credential → bot identity → recipient → delivery — is proven
+end to end; what remains unproven is only the *conversational* path
+(`Telegram agent`, below), which needs the bridge extension rather than
+the raw Bot API.
+
 Getting your numeric Telegram user id: DM `@userinfobot` — it answers with
 `Id: <number>`. That number is the allowlist value.
 
