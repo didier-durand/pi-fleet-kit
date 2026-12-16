@@ -386,6 +386,13 @@ job runs `run:` steps under **`sh`** (so `set -o pipefail` died instantly —
 every step now declares `shell: bash`), and the agent workflow lacked the
 pairing fallback that the hello workflow had.
 
+**Pairing is a bootstrap, not a configuration.** It reads the bot's pending
+updates, and those are *transient*: the bridge advances `getUpdates` offsets
+while polling, so a completed run can leave nothing to pair from (observed:
+the first agent run consumed the `/start`, and the next pairing attempt
+found no updates). Set `TELEGRAM_RECIPIENT` to the numeric id once and no
+run ever depends on that history again.
+
 Getting your numeric Telegram user id: DM `@userinfobot` — it answers with
 `Id: <number>`. That number is the allowlist value.
 

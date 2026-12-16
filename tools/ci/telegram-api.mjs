@@ -111,7 +111,17 @@ async function main() {
 				if (m && m.from && m.from.is_bot === false) found = String(m.from.id);
 			}
 			if (found === "") {
-				die(2, `no paired user found — open Telegram, DM the bot once (e.g. /start), then re-run`);
+				// Two causes, indistinguishable from the API: nobody ever wrote to
+				// the bot, or a previous bridge/agent run consumed the updates
+				// (getUpdates offsets advance while polling — the backlog is
+				// transient). Either way the durable fix is the numeric id.
+				die(
+					2,
+					"no pending Telegram updates to pair from — either nobody DMed the bot yet, " +
+						"or a previous run's bridge already consumed them. Fix permanently: set the " +
+						"numeric id once (gh secret set TELEGRAM_RECIPIENT --body <id>). Or DM the bot " +
+						"again immediately before re-running.",
+				);
 			}
 			// mask BEFORE anything can log it (this repository is public)
 			console.log(`::add-mask::${found}`);
