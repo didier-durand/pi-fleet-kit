@@ -379,6 +379,7 @@ agent you start with a button, not a permanently exposed service.
 | Run | Proves |
 |---|---|
 | 49738125163 (`Telegram hello`) | credential → `getMe` → bot identity → recipient discovered by pairing (masked) → `sendMessage` → **message received** |
+| 49744165672 (`Telegram agent`, 6 min, numeric recipient) | the same path with **no pairing dependency**: recipient from the secret, two inbound turns answered, and the **outbound notices received by the operator** (`online` at start, `going offline` at the duration limit) — the only layer a log cannot prove on its own |
 | 49739007087 (`Telegram agent`, 10 min) | the **conversational** path in CI: `/telegram-connect` → `handled` (bridge polling), self-test `SELF-TEST OK`, a real human DM answered, an inbound turn settling at 06:59, the 5-minute heartbeat, and a clean shutdown at the duration limit |
 
 Two blockers the first real dispatch exposed, both fixed: a `container:`
