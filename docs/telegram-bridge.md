@@ -294,8 +294,13 @@ agent you start with a button, not a permanently exposed service.
   env-provisioning rule applies: the token comes from a secret into a file
   inside the ephemeral runner, never into compose or a volume.
 - **Secrets required** (repository secrets): `OPENROUTER_API_KEY`,
-  `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ALLOWED_USER_ID` (numeric id, not
-  @username). Inputs: `model`, `minutes`, `bot_package` (commit-pinned).
+  `TELEGRAM_BOT_TOKEN`, `TELEGRAM_RECIPIENT` (your numeric user id, not a
+  @username). Inputs: `model`, `recipient`, `minutes`, `bot_package`
+  (commit-pinned).
+- **Recipient resolution**: the `recipient` dispatch input when given, else
+  the repository secret `TELEGRAM_RECIPIENT`, else the job fails. It is
+  written into `telegram.json` as `allowedUserId` — the one account the
+  bot answers.
 - **Model resolution**: the `model` input when given, else the repository
   **variable** `OPENROUTER_MODEL` (the same one the fleet's other CI
   flows use — bare id like `z-ai/glm-5.3-flash`, the `openrouter/`

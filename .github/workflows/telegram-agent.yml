@@ -12,10 +12,14 @@
 # VARIABLE OPENROUTER_MODEL (the same variable the fleet's other workflows
 # use), otherwise the job fails — never a silently different model.
 #
+# The recipient (the one Telegram user the bot answers) is:
+#   dispatch input `recipient`  →  repository secret TELEGRAM_RECIPIENT
+#
 # Required repository secrets (Settings → Secrets and variables → Actions):
 #   OPENROUTER_API_KEY        model access for the agent
 #   TELEGRAM_BOT_TOKEN        the bot created with @BotFather (/newbot)
-#   TELEGRAM_ALLOWED_USER_ID  YOUR numeric Telegram user id (see docs)
+#   TELEGRAM_RECIPIENT        YOUR numeric Telegram user id (fallback for the
+#                             `recipient` input; from @userinfobot)
 # No GITHUB_TOKEN is used: the agent gets no repository write access.
 #
 # Safety: telegram.json is written with botToken + allowedUserId BEFORE the
@@ -30,6 +34,10 @@ on:
     inputs:
       model:
         description: "pi model spec (provider/model) — blank uses the repository variable OPENROUTER_MODEL"
+        required: false
+        default: ""
+      recipient:
+        description: "Telegram user id allowed to talk to the bot — blank uses the repository secret TELEGRAM_RECIPIENT"
         required: false
         default: ""
       minutes:
@@ -61,10 +69,12 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Resolve the model (input → repository variable)
+      - name: Resolve the model and the recipient
         env:
           MODEL_INPUT: ${{ inputs.model }}
           MODEL_VAR: ${{ vars.OPENROUTER_MODEL }}
+          RECIPIENT_INPUT: ${{ inputs.recipient }}
+          RECIPIENT_SECRET: ${{ secrets.TELEGRAM_RECIPIENT }}
         run: |
           set -euo pipefail
           MODEL="${MODEL_INPUT:-${MODEL_VAR:-}}"
@@ -83,24 +93,35 @@ jobs:
           esac
           echo "MODEL=$MODEL" >> "$GITHUB_ENV"
 
+          # The recipient is the single Telegram user id the bot answers:
+          # dispatch input first, then the repository secret TELEGRAM_RECIPIENT.
+          RECIPIENT="${RECIPIENT_INPUT:-${RECIPIENT_SECRET:-}}"
+          if [[ -z "$RECIPIENT" ]]; then
+            echo "::error::no recipient: pass the 'recipient' input or set the repository secret TELEGRAM_RECIPIENT (your numeric Telegram user id, from @userinfobot)"
+            exit 1
+          fi
+          [[ "$RECIPIENT" =~ ^-?[0-9]+$ ]] || {
+            echo "::error::the recipient must be a numeric Telegram user id, not a @username"; exit 1; }
+          case "${RECIPIENT_INPUT:-}" in
+            "") echo "recipient: $RECIPIENT (from the repository secret TELEGRAM_RECIPIENT)" ;;
+            *)  echo "recipient: $RECIPIENT (from the workflow input)" ;;
+          esac
+          echo "RECIPIENT=$RECIPIENT" >> "$GITHUB_ENV"
+
       - name: Pre-flight — secrets and inputs
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_ALLOWED_USER_ID: ${{ secrets.TELEGRAM_ALLOWED_USER_ID }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           MINUTES: ${{ inputs.minutes }}
         run: |
           set -euo pipefail
           missing=""
           [[ -n "${TELEGRAM_BOT_TOKEN:-}" ]] || missing="$missing TELEGRAM_BOT_TOKEN"
-          [[ -n "${TELEGRAM_ALLOWED_USER_ID:-}" ]] || missing="$missing TELEGRAM_ALLOWED_USER_ID"
           [[ -n "${OPENROUTER_API_KEY:-}" ]] || missing="$missing OPENROUTER_API_KEY"
           if [[ -n "$missing" ]]; then
             echo "::error::missing repository secret(s):$missing — add them in Settings → Secrets and variables → Actions"
             exit 1
           fi
-          [[ "$TELEGRAM_ALLOWED_USER_ID" =~ ^-?[0-9]+$ ]] || {
-            echo "::error::TELEGRAM_ALLOWED_USER_ID must be numeric (your user id, not @username)"; exit 1; }
           [[ "$MINUTES" =~ ^[0-9]+$ ]] && (( MINUTES >= 1 && MINUTES <= 350 )) || {
             echo "::error::minutes must be an integer between 1 and 350"; exit 1; }
           # identity of the bot, so the log says which bot became reachable
@@ -110,13 +131,12 @@ jobs:
             echo "::error::getMe failed — the bot token is invalid or revoked"
             exit 1
           fi
-          echo "bot: @${bot} · allowlisted user: ${TELEGRAM_ALLOWED_USER_ID} · model: ${MODEL} · ${MINUTES} min"
+          echo "bot: @${bot} · recipient: ${RECIPIENT} · model: ${MODEL} · ${MINUTES} min"
           echo "DM @${bot} from that Telegram account — messages from anyone else are ignored."
 
       - name: Pre-pair the bridge (config written before the session starts)
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_ALLOWED_USER_ID: ${{ secrets.TELEGRAM_ALLOWED_USER_ID }}
         run: |
           set -euo pipefail
           mkdir -p "$HOME/.pi/agent"
@@ -124,7 +144,7 @@ jobs:
             const fs = require("fs"), path = require("path");
             const cfg = {
               botToken: process.env.TELEGRAM_BOT_TOKEN,
-              allowedUserId: Number(process.env.TELEGRAM_ALLOWED_USER_ID),
+              allowedUserId: Number(process.env.RECIPIENT),
             };
             const p = path.join(process.env.HOME, ".pi/agent/telegram.json");
             fs.writeFileSync(p, JSON.stringify(cfg, null, "\t") + "\n", { mode: 0o600 });
