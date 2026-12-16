@@ -30,7 +30,12 @@ if (!MODEL || !BOT_PKG || !Number.isFinite(MINUTES) || MINUTES <= 0) {
 
 // RPC mode must not see a TTY on stdout (it is the protocol channel); the
 // child inherits pipes, which is exactly what we want.
-const pi = spawn("pi", ["--mode", "rpc", "--model", MODEL, "-e", BOT_PKG], {
+// The companion extension makes the bridge bidirectional: pi-telegram
+// receives (reply-only), telegram-outbound sends proactively to RECIPIENT.
+const OUTBOUND = process.env.OUTBOUND_EXT ?? "";
+const args = ["--mode", "rpc", "--model", MODEL, "-e", BOT_PKG];
+if (OUTBOUND) args.push("-e", OUTBOUND);
+const pi = spawn("pi", args, {
 	stdio: ["pipe", "pipe", "pipe"],
 });
 
@@ -133,6 +138,23 @@ function extractText(rec) {
 	return "";
 }
 
+/** One-shot Bot API send from the driver (independent of the agent's turn). */
+async function notify(text) {
+	const token = process.env.TELEGRAM_BOT_TOKEN;
+	const recipient = process.env.TELEGRAM_RECIPIENT;
+	if (!token || !recipient) return; // not configured: stay silent, never fail
+	try {
+		const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ chat_id: Number(recipient) || recipient, text }),
+		});
+		if (!res.ok) log(`[notify] sendMessage failed: HTTP ${res.status}`);
+	} catch (err) {
+		log(`[notify] sendMessage failed: ${err.message}`);
+	}
+}
+
 function send(rec) {
 	pi.stdin.write(`${JSON.stringify(rec)}\n`);
 }
@@ -172,6 +194,7 @@ async function main() {
 	// Give the session a moment to reach session_start (config read, temp dir).
 	await new Promise((r) => setTimeout(r, 3_000));
 	await connect();
+	await notify(`pi agent online (${MODEL}) — reply here, or wait for my reports.`);
 	if (SELF_TEST) await selfTest();
 
 	heartbeat = setInterval(() => {
@@ -184,6 +207,7 @@ async function main() {
 		if (pi.exitCode !== null) throw new Error(`pi exited early with code ${pi.exitCode}`);
 	}
 	log("[bridge] duration reached — shutting the session down (the bot goes offline)");
+	await notify("pi agent going offline (job duration reached) — the bot will not answer after this message.");
 }
 
 function shutdown(code) {

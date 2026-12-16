@@ -180,7 +180,11 @@ jobs:
         env:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          # the human counterpart — used by the outbound companion extension and
+          # by the driver's online/offline notices
+          TELEGRAM_RECIPIENT: ${{ inputs.recipient || secrets.TELEGRAM_RECIPIENT }}
           MINUTES: ${{ inputs.minutes }}
           SELF_TEST: ${{ inputs.self_test }}
           BOT_PKG: ${{ inputs.bot_package }}
+          OUTBOUND_EXT: tools/ci/telegram-outbound.ts
         run: node tools/ci/telegram-agent-driver.mjs

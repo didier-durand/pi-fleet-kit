@@ -307,6 +307,30 @@ Rules that follow:
    and the PR: a phone door on a write-capable agent adds exposure
    without adding leverage.
 
+### Bidirectional in CI: receive with pi-telegram, send with a companion
+
+`pi-telegram` is **reply-only** — every outbound call it makes is bound to an
+inbound turn, so it cannot start a conversation. A CI agent that only
+receives must always wait for the human to speak first, which is useless
+for *"done, take a look"* or *"blocked, need a decision"*.
+
+`tools/ci/telegram-outbound.ts` closes the other direction: it registers
+one tool, **`telegram_send`**, that posts to the Bot API with
+`chat_id = TELEGRAM_RECIPIENT`. Loaded with `-e` next to the bridge (the
+two coexist; loading pi-telegram twice, however, fails with a
+`telegram_attach` conflict), it makes the CI agent truly bidirectional:
+
+| Direction | Who carries it | Identity used |
+|---|---|---|
+| **receive** (human → agent) | `pi-telegram` | inbound `from.id` must equal `allowedUserId` |
+| **send** (agent → human) | `telegram-outbound` (`telegram_send`) | `chat_id` = `TELEGRAM_RECIPIENT` |
+| lifecycle notices | the driver (`online`, `going offline`) | same recipient |
+
+Verified end-to-end with Pi 1.10.0: the tool registers alongside the
+bridge, the model calls it, and a bogus token returns a clean
+`Telegram sendMessage failed (401)` — i.e. the request reaches the Bot API
+with the correct chat id and only the credential decides the outcome.
+
 ## CI variant: a manually dispatched agent on Telegram
 
 `.github/workflows/telegram-agent.yml` runs **one** pi-sandbox container in
