@@ -71,6 +71,61 @@ shift $((OPTIND - 1))
 # Normalize names (underscores -> hyphens) and build the selection.
 # NOTE: no `declare -A` here — macOS still ships bash 3.2, which lacks
 # associative arrays.
+# Portable file mtime (macOS stat -f %m, GNU stat -c %Y).
+file_mtime() {
+  local t=""
+  t="$(stat -f %m "$1" 2>/dev/null || true)"
+  case "$t" in ''|*[!0-9]*) t="$(stat -c %Y "$1" 2>/dev/null || true)" ;; esac
+  case "$t" in ''|*[!0-9]*) t=0 ;; esac
+  echo "$t"
+}
+
+# Fleet-launch mutual exclusion. Two Dock clicks (or a click while a previous
+# pass is still opening tabs) used to run two passes concurrently: both saw
+# "container not up yet" and both opened a tab for the same agent — the second
+# tab's agent_run.sh then failed (duplicate container) and the user saw a red
+# tab. Warp exposes no API to enumerate its tabs, so exclusion + debounce is
+# the only reliable equivalent of "a tab with this name already exists".
+# mkdir is atomic and portable (macOS has no flock(1)).
+HB_DIR="${PI_HEARTBEAT_DIR:-${PI_FLEET_KIT_HOME:-$HOME}/.pi-agent-fleet}"
+LOCK_DIR="$HB_DIR/launch.lock"
+LOCK_MAX_AGE=180          # a lock older than this is stale (killed launcher)
+LAUNCH_DEBOUNCE="${PI_LAUNCH_DEBOUNCE:-90}"   # seconds a just-opened tab counts as "launching"
+
+acquire_launch_lock() {
+  local waited=0 pid age
+  while ! mkdir "$LOCK_DIR" 2>/dev/null; do
+    pid="$(cat "$LOCK_DIR/pid" 2>/dev/null || true)"
+    age=$(( $(date +%s) - $(file_mtime "$LOCK_DIR") ))
+    if [[ -n "${pid:-}" ]] && ! kill -0 "$pid" 2>/dev/null; then
+      rm -rf "$LOCK_DIR"; continue        # owner died: reclaim
+    fi
+    if (( age > LOCK_MAX_AGE )); then
+      rm -rf "$LOCK_DIR"; continue        # stale lock
+    fi
+    if (( waited >= 20 )); then
+      echo "another fleet launch is in progress (lock: $LOCK_DIR) — not starting a second pass" >&2
+      return 1
+    fi
+    sleep 1
+    waited=$((waited + 1))
+  done
+  echo "$$" > "$LOCK_DIR/pid"
+  trap 'rm -rf "$LOCK_DIR"' EXIT INT TERM
+  return 0
+}
+
+# A tab opened moments ago has no container yet: without this, any click in
+# that window opens a duplicate tab. The marker is per agent and refreshed on
+# every open.
+launch_marker() { echo "$HB_DIR/.launched.$1"; }
+recently_launched() {
+  local f
+  f="$(launch_marker "$1")"
+  [[ -f "$f" ]] || return 1
+  (( $(date +%s) - $(file_mtime "$f") < LAUNCH_DEBOUNCE ))
+}
+
 known_agent() {
   local n="$1" a
   for a in "${ALL_AGENTS[@]}"; do [[ "$a" == "$n" ]] && return 0; done
@@ -100,7 +155,7 @@ default_tab_configs_dir() {
     Linux)  echo "${XDG_DATA_HOME:-$HOME/.local/share}/warp-terminal/tab_configs" ;;
     MINGW*|MSYS*|CYGWIN*)
       # Windows (Git Bash / MSYS); %APPDATA%\warp\Warp\data\tab_configs\
-      echo "${APPDATA}\\warp\\Warp\\data\\tab_configs" ;;
+      printf '%s\n' "${APPDATA}\\warp\\Warp\\data\\tab_configs" ;;
     *) echo "" ;;
   esac
 }
@@ -108,8 +163,10 @@ default_tab_configs_dir() {
 open_uri() {
   local uri="$1"
   case "$OS" in
-    Darwin) command -v open >/dev/null && open "$uri" || { echo "error: 'open' not found" >&2; return 1; } ;;
-    Linux)  command -v xdg-open >/dev/null && xdg-open "$uri" || { echo "error: 'xdg-open' not found (install xdg-utils)" >&2; return 1; } ;;
+    Darwin)
+      if command -v open >/dev/null; then open "$uri"; else echo "error: 'open' not found" >&2; return 1; fi ;;
+    Linux)
+      if command -v xdg-open >/dev/null; then xdg-open "$uri"; else echo "error: 'xdg-open' not found (install xdg-utils)" >&2; return 1; fi ;;
     MINGW*|MSYS*|CYGWIN*) start "" "$uri" ;;
     *) echo "error: unsupported platform '$OS' — open $uri manually" >&2; return 1 ;;
   esac
@@ -133,7 +190,7 @@ fi
 focus_warp() {
   case "$OS" in
     Darwin) open -a Warp >/dev/null 2>&1 || true ;;
-    Linux)  command -v wmctrl >/dev/null 2>&1 && wmctrl -xa Warp >/dev/null 2>&1 || true ;;
+    Linux)  if command -v wmctrl >/dev/null 2>&1; then wmctrl -xa Warp >/dev/null 2>&1 || true; fi ;;
     *) true ;;
   esac
 }
@@ -159,8 +216,10 @@ if (( REORDER )); then
   done
 fi
 
+acquire_launch_lock || exit 0
+
 echo
-echo "Opening agent tab(s) in Warp (skipping agents already running):"
+echo "Opening agent tab(s) in Warp (skipping agents running or just launched):"
 opened=0
 skipped=0
 for agent in "${agents[@]}"; do
@@ -169,10 +228,17 @@ for agent in "${agents[@]}"; do
     skipped=$((skipped + 1))
     continue
   fi
+  if recently_launched "$agent"; then
+    echo "  skipped:  $agent (a tab was opened <${LAUNCH_DEBOUNCE}s ago — still booting)"
+    skipped=$((skipped + 1))
+    continue
+  fi
   uri="warp://tab_config/${agent//-/_}"
   (( NEW_WINDOW )) && uri="$uri?new_window=true"
   if open_uri "$uri"; then
     echo "  started:  $agent  ($uri)"
+    mkdir -p "$HB_DIR" 2>/dev/null || true
+    touch "$(launch_marker "$agent")" 2>/dev/null || true
     opened=$((opened + 1))
     # Brief pause so Warp processes the URIs in the order they are opened
     # (otherwise rapid-fire opens can land out of order).
@@ -200,7 +266,7 @@ else
   echo
   echo "Verifying every requested agent is up..."
   verified=0
-  for attempt in 1 2 3 4 5; do
+  for _ in 1 2 3 4 5; do
     all_ok=1
     for a in "${agents[@]}"; do
       agent_running "$a" || all_ok=0

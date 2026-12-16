@@ -45,6 +45,18 @@ cannot race two copies into existence — Docker rejects the duplicate name.
 Docker is looked up beyond `PATH` (Docker Desktop install locations) so the
 check also works from Automator launchers with a minimal `PATH`.
 
+**One tab per agent, even on a double click.** Warp exposes no API to
+enumerate its open tabs, so "is a tab with this name already open?" is
+answered indirectly, with three layers: the launcher skips an agent whose
+container is up (`agent_run.sh --check`); it skips an agent whose tab was
+opened less than `PI_LAUNCH_DEBOUNCE` seconds ago (default 90 — a tab that
+is still booting has no container yet, and used to get a duplicate tab,
+whose `agent_run.sh` then failed on the duplicate container name); and the
+whole pass runs under an exclusive launch lock (`~/.pi-agent-fleet/launch.lock`,
+mkdir-based because macOS has no `flock`, stale after 180s or when its
+owner PID is gone). The Dock app adds its own guard: re-entrant clicks and
+clicks within 30s are ignored.
+
 **Docker daemon auto-start:** after a host reboot the daemon is usually DOWN
 (Docker Desktop does not launch itself headlessly) and every tab would die
 on its first `docker` call. Before anything else, the launcher probes the

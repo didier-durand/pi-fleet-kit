@@ -88,6 +88,14 @@ import Cocoa
 final class FleetDelegate: NSObject, NSApplicationDelegate {
     let agents = ["pi-fleet-kit", "pi-developer-1", "pi-developer-2", "pi-coding-1", "pi-coding-2", "pi-review-1", "pi-review-2", "pi-research", "pi-personal", "pi-testing-1", "pi-testing-2"]
     let grace: TimeInterval = 60
+    // Every Dock click fires applicationShouldHandleReopen. Without these two
+    // guards a double click (or a click while the previous pass is still
+    // opening tabs) started two launcher passes at once — both saw "container
+    // not up yet" and opened a second tab for the same agent, whose
+    // agent_run.sh then failed on the duplicate container.
+    let startInterval: TimeInterval = 30
+    var isStarting = false
+    var lastStart = Date.distantPast
     var lastSeenUp = Date()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -101,8 +109,16 @@ final class FleetDelegate: NSObject, NSApplicationDelegate {
     }
 
     func startFleet() {
+        if isStarting { return }                              // re-entrant click
+        if Date().timeIntervalSince(lastStart) < startInterval { return }  // too soon
+        isStarting = true
+        lastStart = Date()
         lastSeenUp = Date()
+        // agents_start.sh takes its own launch lock as well: this guard covers
+        // one app instance, the lock covers several (app + terminal + a click
+        // on a tab config at the same moment).
         _ = shell("nohup \"@FLEET_WARP@/agents_start.sh\" > /tmp/pi-agent-fleet.log 2>&1 & exit 0")
+        isStarting = false
     }
 
     func poll() {
@@ -212,13 +228,13 @@ grep -q "<string>AppIcon.icns</string>" "$APP/Contents/Info.plist" \
 # --- Install -----------------------------------------------------------------------
 
 mkdir -p "$DEST"
-rm -rf "$DEST/$APP_NAME"
+rm -rf "${DEST:?}/${APP_NAME:?}"
 cp -R "$APP" "$DEST/$APP_NAME"
 touch "$DEST/$APP_NAME"
 
 # Force LaunchServices to re-read the bundle (icon cache busting).
 LSREG="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
-[[ -x "$LSREG" ]] && "$LSREG" -f "$DEST/$APP_NAME" >/dev/null 2>&1 || true
+if [[ -x "$LSREG" ]]; then "$LSREG" -f "$DEST/$APP_NAME" >/dev/null 2>&1 || true; fi
 
 echo
 echo "Built: $DEST/$APP_NAME"
