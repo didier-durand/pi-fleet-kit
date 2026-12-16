@@ -79,13 +79,10 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Resolve the model and the recipient
+      - name: Resolve the model
         env:
           MODEL_INPUT: ${{ inputs.model }}
           MODEL_VAR: ${{ vars.OPENROUTER_MODEL }}
-          RECIPIENT_INPUT: ${{ inputs.recipient }}
-          RECIPIENT_SECRET: ${{ secrets.TELEGRAM_RECIPIENT }}
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
@@ -105,39 +102,14 @@ jobs:
           esac
           echo "MODEL=$MODEL" >> "$GITHUB_ENV"
 
-          # The recipient is the single Telegram user id the bot answers:
-          # dispatch input first, then the repository secret TELEGRAM_RECIPIENT.
-          RECIPIENT="${RECIPIENT_INPUT:-${RECIPIENT_SECRET:-}}"
-          if [[ -z "$RECIPIENT" ]]; then
-            echo "::error::no recipient: pass the 'recipient' input or set the repository secret TELEGRAM_RECIPIENT (your numeric Telegram user id, from @userinfobot)"
-            exit 1
-          fi
-          if [[ ! "$RECIPIENT" =~ ^-?[0-9]+$ ]]; then
-            # no numeric id: discover it from the bot's updates (the human DMs
-            # the bot once). The id is masked so it never reaches the log.
-            echo "recipient: no numeric id — pairing from the bot's updates"
-            paired="$(TELEGRAM_BOT_TOKEN="${TELEGRAM_BOT_TOKEN:-}" node tools/ci/telegram-api.mjs pair)" || {
-              echo "::error::could not read the bot's updates — check TELEGRAM_BOT_TOKEN"; exit 1; }
-            if [[ -z "$paired" ]]; then
-              echo "::error::no paired user found — DM the bot once (e.g. /start), then re-run"; exit 1
-            fi
-            echo "::add-mask::$paired"
-            RECIPIENT="$paired"
-            echo "recipient: paired (id masked)"
-          fi
-          case "${RECIPIENT_INPUT:-}" in
-            "") echo "recipient: $RECIPIENT (from the repository secret TELEGRAM_RECIPIENT)" ;;
-            *)  echo "recipient: $RECIPIENT (from the workflow input)" ;;
-          esac
-          echo "RECIPIENT=$RECIPIENT" >> "$GITHUB_ENV"
-          echo "TELEGRAM_RECIPIENT=$RECIPIENT" >> "$GITHUB_ENV"   # the driver + companion read this name
 
-      - name: Pre-flight — secrets and inputs
+      - name: Pre-flight — secrets, inputs and identities
+        shell: bash
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_RECIPIENT: ${{ inputs.recipient || secrets.TELEGRAM_RECIPIENT }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           MINUTES: ${{ inputs.minutes }}
-        shell: bash
         run: |
           set -euo pipefail
           missing=""
@@ -149,30 +121,11 @@ jobs:
           fi
           [[ "$MINUTES" =~ ^[0-9]+$ ]] && (( MINUTES >= 1 && MINUTES <= 350 )) || {
             echo "::error::minutes must be an integer between 1 and 350"; exit 1; }
-          # identity of the bot, so the log says which bot became reachable
-          me="$(curl -fsS --max-time 15 "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getMe" || true)"
-          bot="$(printf '%s' "$me" | sed -n 's/.*"username"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')"
-          if [[ -z "$bot" ]]; then
-            echo "::error::getMe failed — the bot token is invalid or revoked"
-            exit 1
-          fi
-          # the sender identity must really be a bot (a user token would fail)
-          meta="$(printf '%s' "$me" | node -e '
-            let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => {
-              try { const j = JSON.parse(s); const r = j.result ?? {};
-                console.log(`${r.id ?? ""} ${r.is_bot === true ? "bot" : "NOT-A-BOT"}`); }
-              catch { console.log(""); }
-            });')"
-          bot_id="${meta%% *}"; bot_kind="${meta##* }"
-          [[ "$bot_kind" == "bot" ]] || {
-            echo "::error::TELEGRAM_BOT_TOKEN does not belong to a bot account (is_bot=false) — use the token BotFather gave you"; exit 1; }
-          # the classic mistake: the recipient is the sender (the bot talking to itself)
-          [[ "$RECIPIENT" != "$bot_id" ]] || {
-            echo "::error::the recipient is the BOT itself (id ${bot_id}) — TELEGRAM_RECIPIENT must be YOUR human user id, not the bot's"; exit 1; }
-          echo "sender (agent side):    @${bot} · bot id ${bot_id} · is_bot=true"
-          echo "recipient (human side): user id ${RECIPIENT} · allowlisted in telegram.json"
+          # sender + recipient rules (one implementation, tools/ci/telegram-api.mjs):
+          # bot identity asserted, recipient resolved (secret/input or pairing,
+          # masked), BOT_ID/BOT_USER/RECIPIENT exported for the next steps.
+          node tools/ci/telegram-api.mjs preflight --write-env "$GITHUB_ENV"
           echo "model: ${MODEL} · ${MINUTES} min"
-          echo "DM @${bot} from that Telegram account — messages from anyone else are ignored."
 
       - name: Pre-pair the bridge (config written before the session starts)
         env:

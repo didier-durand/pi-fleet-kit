@@ -4,6 +4,10 @@
  * inline JavaScript (which shellcheck cannot parse and reviewers cannot test).
  *
  * Usage (env: TELEGRAM_BOT_TOKEN, TELEGRAM_RECIPIENT):
+ *   node tools/ci/telegram-api.mjs preflight [--write-env "$GITHUB_ENV"]
+ *       → the ONE implementation of the identity rules: sender must be a bot,
+ *         recipient must be a human id (secret/input, else discovered by
+ *         pairing and masked), exports BOT_ID/BOT_USER/RECIPIENT.
  *   node tools/ci/telegram-api.mjs getme
  *       → "<id> <username> <bot|NOT-A-BOT>"
  *   node tools/ci/telegram-api.mjs pair
@@ -79,6 +83,52 @@ async function main() {
 		return;
 	}
 
+	if (cmd === "preflight") {
+		// One implementation of the rules every workflow needs: the sender must
+		// be a bot, the recipient must be a human numeric id (from the secret/
+		// input, or discovered by pairing), and a discovered id is masked.
+		const envFileIdx = process.argv.indexOf("--write-env");
+		const envFile = envFileIdx !== -1 ? process.argv[envFileIdx + 1] : "";
+
+		const res = await fetch(api("getMe"));
+		const j = await json(res);
+		const me = j.result ?? {};
+		if (!res.ok || !me.id) die(3, `getMe failed: ${j.description ?? res.status}`);
+		if (me.is_bot !== true) die(2, `the token is not a bot account (is_bot=false) — use the BotFather token`);
+		const botId = String(me.id);
+		const botUser = me.username ?? "?";
+
+		let recipient = RECIPIENT;
+		let how = "from the repository secret/input";
+		if (!/^-?\d+$/.test(recipient)) {
+			how = "paired from the bot's updates";
+			const pr = await fetch(api("getUpdates?limit=20"));
+			const pj = await json(pr);
+			if (!pr.ok) die(3, `getUpdates failed: ${pj.description ?? pr.status}`);
+			let found = "";
+			for (const u of pj.result ?? []) {
+				const m = u.message ?? u.edited_message ?? null;
+				if (m && m.from && m.from.is_bot === false) found = String(m.from.id);
+			}
+			if (found === "") {
+				die(2, `no paired user found — open Telegram, DM the bot once (e.g. /start), then re-run`);
+			}
+			// mask BEFORE anything can log it (this repository is public)
+			console.log(`::add-mask::${found}`);
+			recipient = found;
+		}
+		if (recipient === botId) die(2, `the recipient is the BOT itself (id ${botId}) — set a human id, or pair from a DM`);
+
+		const lines = [`BOT_ID=${botId}`, `BOT_USER=${botUser}`, `RECIPIENT=${recipient}`, `TELEGRAM_RECIPIENT=${recipient}`];
+		if (envFile) {
+			const { appendFileSync } = await import("node:fs");
+			appendFileSync(envFile, lines.map((l) => l + "\n").join(""), "utf8");
+		}
+		console.log(`sender (the bot): @${botUser} (id ${botId})`);
+		console.log(`recipient: ${how}${how.startsWith("paired") ? " — id masked" : ""}`);
+		return;
+	}
+
 	if (cmd === "send") {
 		const chat = arg ?? RECIPIENT;
 		if (!chat) die(2, "no chat id: set TELEGRAM_RECIPIENT or pass one");
@@ -101,7 +151,7 @@ async function main() {
 		return;
 	}
 
-	die(2, "usage: telegram-api.mjs <getme|pair|send [chat_id]>");
+	die(2, "usage: telegram-api.mjs <preflight [--write-env F] | getme | pair | send [chat_id]>");
 }
 
 function readStdin() {

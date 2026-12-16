@@ -1,15 +1,16 @@
-# One message, nothing else: proves the two Telegram secrets end to end
-# (bot token authenticates, recipient chat accepts) without starting a model,
-# an agent or the bridge. Manual dispatch only.
+# One message, nothing else: the credential smoke test. It sends a single
+# Telegram message and exits — no model, no agent, no bridge — so a rotated
+# token or a broken recipient is diagnosed in seconds instead of after a
+# two-minute container boot inside a pi session.
 #
-# SENDER    = the bot (TELEGRAM_BOT_TOKEN; getMe confirms is_bot=true)
-# RECIPIENT = the human: TELEGRAM_RECIPIENT as a numeric id, or — if it holds a
-#             handle/placeholder — discovered by PAIRING from the bot's recent
-#             updates (DM the bot once first). A discovered id is masked before
-#             anything is logged: this repository is public.
+# All functional logic lives elsewhere (single implementation):
+#   - identity rules (sender must be a bot, recipient must be a human id,
+#     pairing fallback, masking): tools/ci/telegram-api.mjs `preflight`
+#   - the send itself: tools/ci/telegram-api.mjs `send`
+#   - the conversational agent: .github/workflows/telegram-agent.yml
+# What remains here is the hello message and nothing else.
 #
-# The Bot API calls live in tools/ci/telegram-api.mjs, so the step below stays
-# plain shell (testable, shellcheck-clean).
+# Manual dispatch only.
 
 name: Telegram hello (manual)
 
@@ -32,6 +33,7 @@ jobs:
       - uses: actions/checkout@v5
 
       - name: Send one Telegram message
+        shell: bash
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_RECIPIENT: ${{ secrets.TELEGRAM_RECIPIENT }}
@@ -42,40 +44,13 @@ jobs:
           set -euo pipefail
           api() { node tools/ci/telegram-api.mjs "$@"; }
 
-          [[ -n "${TELEGRAM_BOT_TOKEN:-}" ]] || {
-            echo "::error::TELEGRAM_BOT_TOKEN must be set as a repository secret"; exit 1; }
-
-          # SENDER: must really be a bot
-          if ! me="$(api getme)"; then
-            echo "::error::the Telegram API rejected TELEGRAM_BOT_TOKEN — fix the secret (see the diagnosis line above)"; exit 1
-          fi
-          read -r bot_id bot_user bot_kind <<< "$me"
-          echo "sender (the bot to DM): @${bot_user} (bot id ${bot_id})"
-          [[ "$bot_kind" == "bot" ]] || {
-            echo "::error::the token is not a bot account (is_bot=false) — use the BotFather token"; exit 1; }
-
-          # RECIPIENT: numeric id, else pair from the bot's updates
-          recipient="${TELEGRAM_RECIPIENT:-}"
-          if [[ ! "$recipient" =~ ^-?[0-9]+$ ]]; then
-            echo "recipient: TELEGRAM_RECIPIENT holds no numeric id — pairing from the bot's updates"
-            if ! paired="$(api pair)"; then
-              echo "::error::could not read the bot's updates — is the token valid?"; exit 1
-            fi
-            [[ -n "$paired" ]] || {
-              echo "::error::no paired user found — open Telegram, DM the bot once (e.g. /start), then re-run"; exit 1; }
-            echo "::add-mask::$paired"
-            recipient="$paired"
-            echo "recipient: paired (id masked)"
-          fi
-          [[ "$recipient" != "$bot_id" ]] || {
-            echo "::error::the recipient is the BOT itself (id ${bot_id}) — set your own human id, or DM the bot and pair"; exit 1; }
+          api preflight --write-env "$GITHUB_ENV"
 
           text="${TEXT_INPUT:-Hello from the pi fleet — workflow ${RUN_ID} by ${ACTOR} at $(date -u +%FT%TZ).}"
-          result="$(printf '%s' "$text" | api send "$recipient")"
-          if [[ "$result" == "ok" ]]; then
-            echo "message delivered: bot @${bot_user} (id ${bot_id}) → recipient (masked)"
-            echo "text: ${text}"
-          else
+          result="$(printf '%s' "$text" | api send "$RECIPIENT")"
+          if [[ "$result" != "ok" ]]; then
             echo "::error::Telegram refused the message — ${result}"
             exit 1
           fi
+          echo "message delivered: bot @${BOT_USER} (id ${BOT_ID}) → recipient (masked)"
+          echo "text: ${text}"
