@@ -95,8 +95,9 @@ jobs:
             where="issue"
             [[ "${ISSUE_IS_PR:-false}" == "true" ]] && where="pull request"
             excerpt="$(clean "${COMMENT_BODY:-}" 140)"
+            excerpt_q="\"${excerpt}\""   # quoted explicitly: no nested-quote ambiguity
             text="pi fleet · new comment on ${where} #${NUMBER} ${title}
-          by ${author_note}: "${excerpt}"
+          by ${author_note}: ${excerpt_q}
           ${URL}"
           elif [[ "$EVENT_NAME" == "pull_request" ]]; then
             state="opened"
