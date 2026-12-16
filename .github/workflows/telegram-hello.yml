@@ -48,6 +48,8 @@ jobs:
           # the NEXT step, so source a local copy for this one as well.
           pf="$(mktemp)"
           api preflight --write-env "$pf"
+          # the path is a mktemp value, unknown to shellcheck by design
+          # shellcheck disable=SC1090
           set -a; . "$pf"; set +a
           cat "$pf" >> "$GITHUB_ENV"
           rm -f "$pf"
