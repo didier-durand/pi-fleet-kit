@@ -44,6 +44,26 @@ function tokenProblem(token) {
 	return "";
 }
 
+/**
+ * Retry a Telegram call: notifications are best-effort-but-should-arrive, and
+ * a runner sees occasional DNS/TLS hiccups ("fetch failed") plus 429s when
+ * several events fire at once. 3 attempts, honouring retry_after on 429.
+ */
+async function withRetry(label, fn, attempts = 3) {
+	let lastErr;
+	for (let i = 1; i <= attempts; i++) {
+		try {
+			return await fn();
+		} catch (err) {
+			lastErr = err;
+			const wait = (err.retryAfter ?? i * 2) * 1000;
+			console.error(`${label} attempt ${i}/${attempts} failed: ${err.message}`);
+			if (i < attempts) await new Promise((r) => setTimeout(r, wait));
+		}
+	}
+	throw lastErr;
+}
+
 async function json(res) {
 	try {
 		return await res.json();
@@ -146,16 +166,28 @@ async function main() {
 		const text = chunks.trim() === "" ? "(empty message)" : chunks;
 		const MAX = 4000;
 		for (let i = 0; i < text.length; i += MAX) {
-			const res = await fetch(api("sendMessage"), {
-				method: "POST",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ chat_id: /^-?\d+$/.test(String(chat)) ? Number(chat) : chat, text: text.slice(i, i + MAX) }),
-			});
-			const j = await json(res);
-			if (!res.ok || j.ok !== true) {
-				console.log(`failed: ${j.description ?? res.status}`);
+			const chunk = text.slice(i, i + MAX);
+			await withRetry("sendMessage", async () => {
+				const res = await fetch(api("sendMessage"), {
+					method: "POST",
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify({ chat_id: /^-?\d+$/.test(String(chat)) ? Number(chat) : chat, text: chunk }),
+				});
+				const j = await json(res);
+				if (res.status === 429) {
+					const err = new Error(`rate limited (retry_after ${j.parameters?.retry_after ?? "?"}s)`);
+					err.retryAfter = j.parameters?.retry_after ?? 3;
+					throw err;
+				}
+				if (!res.ok || j.ok !== true) {
+					const err = new Error(`Telegram refused (${res.status}): ${j.description ?? "no description"}`);
+					err.permanent = res.status >= 400 && res.status < 500;
+					throw err;
+				}
+			}).catch((err) => {
+				console.log(`failed: ${err.message}`);
 				process.exit(3);
-			}
+			});
 		}
 		console.log("ok");
 		return;
