@@ -24,6 +24,22 @@ const die = (code, msg) => {
 	process.exit(code);
 };
 
+/**
+ * BotFather tokens are "<bot id digits>:<35-ish base64url chars>". Diagnose a
+ * malformed value by STRUCTURE only — never echo it (the log is public).
+ */
+function tokenProblem(token) {
+	if (token === "") return "empty";
+	if (token !== token.trim()) return "leading or trailing whitespace/newline (re-paste it)";
+	if (/["'`]/.test(token)) return "contains a quote character — the secret must be the raw token";
+	if (token.startsWith("@")) return "starts with @ — that is a username, not a token";
+	if (!token.includes(":")) return "no ':' separator — a BotFather token looks like 123456789:AAE...";
+	const [idPart, secretPart] = token.split(":");
+	if (!/^\d{6,}$/.test(idPart)) return "the part before ':' is not a numeric bot id";
+	if (!/^[A-Za-z0-9_-]{30,}$/.test(secretPart)) return "the part after ':' is not a valid token secret";
+	return "";
+}
+
 async function json(res) {
 	try {
 		return await res.json();
@@ -35,6 +51,10 @@ async function json(res) {
 async function main() {
 	const [cmd, arg] = process.argv.slice(2);
 	if (!TOKEN) die(2, "TELEGRAM_BOT_TOKEN is not set");
+	const problem = tokenProblem(TOKEN);
+	if (problem) {
+		die(2, `TELEGRAM_BOT_TOKEN is malformed: ${problem} (length ${TOKEN.length}; set it again with: gh secret set TELEGRAM_BOT_TOKEN)`);
+	}
 
 	if (cmd === "getme") {
 		const res = await fetch(api("getMe"));
