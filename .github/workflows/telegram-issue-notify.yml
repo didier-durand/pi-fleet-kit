@@ -1,0 +1,86 @@
+# Warn the operator on Telegram when an issue is opened (or reopened).
+#
+# Design notes — an issue is UNTRUSTED INPUT:
+#   - the title/body come from whoever opened it, so they are passed to the
+#     step through the ENVIRONMENT (never interpolated into the script, which
+#     is how a title like `"; rm -rf /` would become code);
+#   - the title is truncated and sent as PLAIN text (no parse_mode): no
+#     markdown/HTML injection, no link previews from attacker URLs;
+#   - bots are skipped (dependabot & friends would be noise).
+#
+# It sends ONE message: this workflow never starts a model or a pi session.
+# All Telegram semantics live in tools/ci/telegram-api.mjs (preflight + send).
+
+name: Telegram issue notify
+
+on:
+  issues:
+    types: [opened, reopened]
+  workflow_dispatch: # manual run = smoke test of the notification path
+
+permissions:
+  contents: read
+  issues: read
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # a bot opening issues is not news; manual dispatch always runs
+    if: github.event_name == 'workflow_dispatch' || github.event.issue.user.type != 'Bot'
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Send the notification
+        shell: bash
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_RECIPIENT: ${{ secrets.TELEGRAM_RECIPIENT }}
+          # event data travels as env vars — never inline in the script
+          EVENT_NAME: ${{ github.event_name }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_URL: ${{ github.event.issue.html_url }}
+          ISSUE_AUTHOR: ${{ github.event.issue.user.login }}
+          ISSUE_ASSOC: ${{ github.event.issue.author_association }}
+          ISSUE_ACTION: ${{ github.event.action }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          REPO: ${{ github.repository }}
+          SERVER: ${{ github.server_url }}
+        run: |
+          set -euo pipefail
+          api() { node tools/ci/telegram-api.mjs "$@"; }
+
+          pf="$(mktemp)"
+          api preflight --write-env "$pf"
+          set -a
+          # shellcheck source=/dev/null
+          . "$pf"
+          set +a
+          rm -f "$pf"
+
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            text="pi fleet · notification smoke test — the issue-opened path is wired and working."
+          else
+            action="${ISSUE_ACTION:-opened}"
+            title="${ISSUE_TITLE:-}"
+            (( ${#title} > 200 )) && title="${title:0:200}…"   # attacker-controlled length
+            # strip control characters/newlines: one clean line
+            title="$(printf '%s' "$title" | tr -d '\000-\010\013\014\016-\037' | tr '\n\r' '  ')"
+            body_note=""
+            if [[ -n "${ISSUE_BODY:-}" ]]; then
+              words="$(printf '%s' "$ISSUE_BODY" | wc -w | tr -d ' ')"
+              body_note=" · ${words} words"
+            fi
+            text="pi fleet · issue ${action}: #${ISSUE_NUMBER} ${title}
+          by ${ISSUE_AUTHOR} (${ISSUE_ASSOC:-unknown})${body_note}
+          ${ISSUE_URL}"
+          fi
+
+          # plain text, no parse_mode: nothing in the message is interpreted
+          result="$(printf '%s' "$text" | api send "$RECIPIENT")"
+          if [[ "$result" != "ok" ]]; then
+            echo "::error::Telegram refused the notification — ${result}"
+            exit 1
+          fi
+          echo "notified: ${text}"

@@ -387,6 +387,25 @@ job runs `run:` steps under **`sh`** (so `set -o pipefail` died instantly —
 every step now declares `shell: bash`), and the agent workflow lacked the
 pairing fallback that the hello workflow had.
 
+### Event notifications: an issue opened warns the operator
+
+`telegram-issue-notify.yml` sends **one** Telegram message when an issue is
+opened or reopened (`issues: [opened, reopened]`, plus manual dispatch as a
+smoke test). No model, no session — the notification path only.
+
+An issue is **untrusted input**, and the workflow is built around that:
+
+- the title, body and author reach the step through **environment
+  variables**, never interpolated into the script (a title containing shell
+  syntax would otherwise become code);
+- the title is truncated (200 chars), newlines and control characters are
+  stripped, and the message is sent as **plain text** — no `parse_mode`, so
+  nothing is interpreted and no attacker-supplied URL is previewed;
+- the body is summarised as a **word count**, not echoed: the phone shows
+  "there is a new issue", the content stays where it belongs — on GitHub;
+- issues opened by **bots** are skipped (dependabot noise), and a manual
+  dispatch always runs so the path can be tested without opening an issue.
+
 **Pairing is a bootstrap, not a configuration.** It reads the bot's pending
 updates, and those are *transient*: the bridge advances `getUpdates` offsets
 while polling, so a completed run can leave nothing to pair from (observed:
