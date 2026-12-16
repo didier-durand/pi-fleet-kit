@@ -85,6 +85,8 @@ jobs:
           MODEL_VAR: ${{ vars.OPENROUTER_MODEL }}
           RECIPIENT_INPUT: ${{ inputs.recipient }}
           RECIPIENT_SECRET: ${{ secrets.TELEGRAM_RECIPIENT }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        shell: bash
         run: |
           set -euo pipefail
           MODEL="${MODEL_INPUT:-${MODEL_VAR:-}}"
@@ -110,19 +112,32 @@ jobs:
             echo "::error::no recipient: pass the 'recipient' input or set the repository secret TELEGRAM_RECIPIENT (your numeric Telegram user id, from @userinfobot)"
             exit 1
           fi
-          [[ "$RECIPIENT" =~ ^-?[0-9]+$ ]] || {
-            echo "::error::the recipient must be a numeric Telegram user id, not a @username"; exit 1; }
+          if [[ ! "$RECIPIENT" =~ ^-?[0-9]+$ ]]; then
+            # no numeric id: discover it from the bot's updates (the human DMs
+            # the bot once). The id is masked so it never reaches the log.
+            echo "recipient: no numeric id — pairing from the bot's updates"
+            paired="$(TELEGRAM_BOT_TOKEN="${TELEGRAM_BOT_TOKEN:-}" node tools/ci/telegram-api.mjs pair)" || {
+              echo "::error::could not read the bot's updates — check TELEGRAM_BOT_TOKEN"; exit 1; }
+            if [[ -z "$paired" ]]; then
+              echo "::error::no paired user found — DM the bot once (e.g. /start), then re-run"; exit 1
+            fi
+            echo "::add-mask::$paired"
+            RECIPIENT="$paired"
+            echo "recipient: paired (id masked)"
+          fi
           case "${RECIPIENT_INPUT:-}" in
             "") echo "recipient: $RECIPIENT (from the repository secret TELEGRAM_RECIPIENT)" ;;
             *)  echo "recipient: $RECIPIENT (from the workflow input)" ;;
           esac
           echo "RECIPIENT=$RECIPIENT" >> "$GITHUB_ENV"
+          echo "TELEGRAM_RECIPIENT=$RECIPIENT" >> "$GITHUB_ENV"   # the driver + companion read this name
 
       - name: Pre-flight — secrets and inputs
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           MINUTES: ${{ inputs.minutes }}
+        shell: bash
         run: |
           set -euo pipefail
           missing=""
@@ -162,6 +177,7 @@ jobs:
       - name: Pre-pair the bridge (config written before the session starts)
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        shell: bash
         run: |
           set -euo pipefail
           mkdir -p "$HOME/.pi/agent"
@@ -180,11 +196,9 @@ jobs:
         env:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          # the human counterpart — used by the outbound companion extension and
-          # by the driver's online/offline notices
-          TELEGRAM_RECIPIENT: ${{ inputs.recipient || secrets.TELEGRAM_RECIPIENT }}
           MINUTES: ${{ inputs.minutes }}
           SELF_TEST: ${{ inputs.self_test }}
           BOT_PKG: ${{ inputs.bot_package }}
           OUTBOUND_EXT: tools/ci/telegram-outbound.ts
+        shell: bash
         run: node tools/ci/telegram-agent-driver.mjs
