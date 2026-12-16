@@ -17,6 +17,7 @@ import { spawn } from "node:child_process";
 const MODEL = process.env.MODEL;
 const BOT_PKG = process.env.BOT_PKG;
 const MINUTES = Number(process.env.MINUTES ?? "60");
+const SELF_TEST = (process.env.SELF_TEST ?? "false") === "true";
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN ?? "";
 
 const redact = (s) => (TOKEN ? s.split(TOKEN).join("<redacted>") : s);
@@ -34,6 +35,19 @@ const pi = spawn("pi", ["--mode", "rpc", "--model", MODEL, "-e", BOT_PKG], {
 });
 
 pi.stderr.on("data", (d) => process.stderr.write(redact(String(d))));
+// A dying child must fail the pending step immediately, not after a timeout:
+// a 30s (connect) or 120s (self-test) silence is otherwise indistinguishable
+// from a slow model.
+pi.on("exit", (code, signal) => {
+	const why = `pi exited during startup (code ${code ?? "null"}${signal ? `, ${signal}` : ""})`;
+	if (connectPending) connectPending.reject(new Error(why));
+	if (selfTestPending) selfTestPending.reject(new Error(why));
+	if (!connected) {
+		console.error(`driver: ${why}`);
+		process.exit(1);
+	}
+});
+
 pi.on("error", (err) => {
 	console.error(`driver: could not start pi: ${err.message}`);
 	process.exit(1);
@@ -41,6 +55,8 @@ pi.on("error", (err) => {
 
 let buffered = "";
 let connectPending = null; // resolve/reject for the /telegram-connect response
+let selfTestPending = null; // resolve/reject for the self-test prompt
+let lastAssistantText = "";
 let connected = false;
 
 pi.stdout.on("data", (chunk) => {
@@ -73,16 +89,49 @@ pi.stdout.on("data", (chunk) => {
 			}
 			continue;
 		}
+		if (rec.type === "response" && rec.id === "selftest") {
+			const disp = rec.data?.disposition;
+			if (rec.success && (disp === "started" || disp === "queued")) {
+				log("[self-test] prompt accepted — waiting for the answer (logged here, NOT sent to Telegram)");
+			} else {
+				selfTestPending?.reject(new Error(`self-test prompt rejected (${rec.success ? disp : JSON.stringify(rec.error ?? rec)})`));
+			}
+			continue;
+		}
 		// Session events: log the ones an operator cares about, compactly
 		if (rec.type === "agent_settled") {
 			log("[agent] turn settled");
+			if (selfTestPending) {
+				if (lastAssistantText.trim() !== "") selfTestPending.resolve(lastAssistantText.trim());
+				else selfTestPending.reject(new Error("the model turn settled with no assistant text"));
+			}
 		} else if (rec.type === "extension_ui_request") {
 			log(`[ui] ${rec.kind ?? rec.type} ${JSON.stringify(rec.message ?? "").slice(0, 200)}`);
+		} else if (rec.type === "assistant_message" || rec.type === "message" || rec.type === "message_end") {
+			const text = extractText(rec);
+			if (text) lastAssistantText = text;
 		} else if (rec.type === "error" || rec.error) {
 			log(`[error] ${JSON.stringify(rec).slice(0, 400)}`);
 		}
 	}
 });
+
+/** Pull assistant text out of the shapes the RPC event stream uses. */
+function extractText(rec) {
+	const msg = rec.message ?? rec.data?.message ?? rec.data ?? rec;
+	if (msg?.role !== undefined && msg.role !== "assistant") return "";
+	const content = msg?.content;
+	if (typeof content === "string") return content;
+	if (Array.isArray(content)) {
+		const parts = content
+			.filter((c) => c && (c.type === "text" || typeof c.text === "string"))
+			.map((c) => c.text ?? "")
+			.join("");
+		if (parts.trim() !== "") return parts;
+	}
+	if (typeof msg?.text === "string") return msg.text;
+	return "";
+}
 
 function send(rec) {
 	pi.stdin.write(`${JSON.stringify(rec)}\n`);
@@ -96,6 +145,26 @@ function connect() {
 	});
 }
 
+function selfTest() {
+	return new Promise((resolve, reject) => {
+		selfTestPending = { resolve, reject };
+		send({ id: "selftest", type: "prompt", message: "Reply with exactly: SELF-TEST OK" });
+		setTimeout(() => reject(new Error("no self-test answer within 120s (model/API key problem?)")), 120_000);
+	}).then(
+		(answer) => {
+			selfTestPending = null;
+			const ok = /SELF-TEST OK/i.test(answer);
+			log(`[self-test] model answered: ${JSON.stringify(answer.slice(0, 200))}`);
+			if (!ok) log("[self-test] WARNING: the answer does not contain SELF-TEST OK — the model works, the reply was unexpected");
+			log("[self-test] PASS — bridge loaded AND model reachable; the bot is waiting for YOUR DM now");
+		},
+		(err) => {
+			selfTestPending = null;
+			throw new Error(`self-test failed: ${err.message}`);
+		},
+	);
+}
+
 const deadline = Date.now() + MINUTES * 60_000;
 let heartbeat;
 
@@ -103,6 +172,7 @@ async function main() {
 	// Give the session a moment to reach session_start (config read, temp dir).
 	await new Promise((r) => setTimeout(r, 3_000));
 	await connect();
+	if (SELF_TEST) await selfTest();
 
 	heartbeat = setInterval(() => {
 		const left = Math.max(0, Math.round((deadline - Date.now()) / 60_000));

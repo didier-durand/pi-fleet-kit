@@ -167,14 +167,14 @@ rebuild-from-scratch automation — opt-in, per agent, with its own naming
 rule and checker (see *Multiple agents, multiple bots*). It changes
 compose only when you choose it.
 
-**Compatibility caveat — verify at first boot.** The package was last
-committed 2026-04-04, before the `@mariozechner/pi-*` → `@earendil-works/*`
-scope rename. Its type-only imports are erased at runtime, but it also
-imports `@sinclair/typebox` at runtime while current Pi ships `typebox`.
-If the extension fails to load (Pi warns and continues without it), the
-fix is a small patch fork — retarget the four imports — or switching to
-the actively maintained `@llblab/pi-telegram`. Decide from the boot log,
-not from assumption.
+**Compatibility — verified, not assumed.** The package was last committed
+2026-04-04, before the `@mariozechner/pi-*` → `@earendil-works/*` scope
+rename, and it imports `@sinclair/typebox` at runtime while Pi ships
+`typebox` — a real risk. Tested against **Pi 1.10.0** (2026-12-16): it
+loads, registers `telegram_attach`, answers `/telegram-connect` with
+`handled`, and a full round-trip (`SELF-TEST OK`) succeeds. One caveat
+observed: loading it **twice** (a global `pi install` *and* `-e`) fails
+with `Tool "telegram_attach" conflicts` — use one path only.
 
 **Pinning caveat**: a `git:` install follows `main` at install time and is
 not version-pinned. Its only updates happen when someone explicitly
@@ -337,6 +337,13 @@ agent you start with a button, not a permanently exposed service.
   **variable** `OPENROUTER_MODEL` (the same one the fleet's other CI
   flows use — bare id like `z-ai/glm-5.3-flash`, the `openrouter/`
   prefix is added), else the job fails. Never a silently different model.
+- **`self_test` input (default on)**: after connecting, the driver sends
+  one throwaway prompt and prints the answer in the **CI log** (never to
+  Telegram — the bridge is reply-only, with no chat context outside an
+  inbound message). It separates the two failure layers: `SELF-TEST OK`
+  means the bridge loaded *and* the model/key work, so anything left is
+  phone-side (wrong recipient id, DMing another bot). A missing answer
+  fails fast with the reason instead of a silent timeout.
 - **No repository write access**: the job exposes no write `GITHUB_TOKEN`
   and makes no commits — the image entrypoint (signing mandate) is skipped
   on purpose.

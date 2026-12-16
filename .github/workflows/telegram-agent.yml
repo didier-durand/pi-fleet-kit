@@ -45,6 +45,11 @@ on:
         description: "Telegram user id allowed to talk to the bot — blank uses the repository secret TELEGRAM_RECIPIENT"
         required: false
         default: ""
+      self_test:
+        description: "Run one throwaway prompt after connecting and print the answer in the CI log (proves model + key without touching Telegram)"
+        type: boolean
+        required: false
+        default: true
       minutes:
         description: "How long the agent stays reachable (1-350)"
         required: true
@@ -176,5 +181,6 @@ jobs:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           MINUTES: ${{ inputs.minutes }}
+          SELF_TEST: ${{ inputs.self_test }}
           BOT_PKG: ${{ inputs.bot_package }}
         run: node tools/ci/telegram-agent-driver.mjs
