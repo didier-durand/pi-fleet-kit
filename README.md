@@ -58,7 +58,7 @@ flowchart TB
   end
   LLM["LLM providers (OpenRouter)<br/>model set per agent in compose.yml"]
   GH["GitHub<br/>clone / pull / push over HTTPS (GITHUB_TOKEN)<br/>per-agent signed commits → Verified badge"]
-  NPM["npm registry · pi.dev/packages<br/>PI_PACKAGES=npm:pi-web-access<br/>pi-git-status · pi-prompt-trigger"]
+  NPM["npm registry · pi.dev/packages<br/>PI_PACKAGES=npm:pi-web-access@0.49.0<br/>pi-git-status · pi-prompt-trigger"]
   HOST -->|"docker compose run"| DOCKER
   HOST -->|"bind mounts · named volumes · env passthrough"| DOCKER
   DOCKER -->|"LLM API calls"| LLM
@@ -321,6 +321,7 @@ Emergency bypass (avoid): `git commit --no-verify`.
   fleet to it later is a one-line change per service.)
 - **Git hooks configured once per clone**:
   `git config core.hooksPath .githooks`
+- **Packages are pinned to an exact version** (`PI_WEB_ACCESS_VERSION` in `.env`): Pi checks the registry for any less specific spec and prints *"Package Updates Available — run pi update --extensions"* at every boot. An exact pin is not checked, so boots stay quiet; the pin is bumped deliberately.
 - **Network access** at first launch: npm registry (the `PI_PACKAGES`
   auto-install of `pi-web-access`) and the model API.
 - **Agent workspaces as git clones** under `$PI_FLEET_KIT_HOME/pi-agents/` (`git-status` is
