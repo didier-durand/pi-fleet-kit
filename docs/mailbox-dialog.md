@@ -78,6 +78,24 @@ window where a half-written envelope can be observed. A claimed message
 cannot be claimed twice (the rename is the lock), and an id already in
 the ledger goes straight to `processed/` (at-most-once).
 
+## Urgent traffic: priority without a hidden queue
+
+Most messages wait their turn. A few must not: a stop, a blocker, a decision
+the sender needs to continue. Those carry `--priority` (or a `PRIORITY:` first
+line) and are delivered on Pi's **`steer` lane** — after the current turn's
+tool calls, before the next model call — while everything else keeps the
+`followUp` lane (end of run).
+
+The design point worth keeping: **the priority queue is Pi's, not ours.**
+A private queue would be invisible in the TUI, and a prompt the operator
+cannot see is a prompt they cannot trust. Riding Pi's own lanes keeps every
+waiting message on screen, and a steer message interjects into the run
+instead of cancelling it — nothing is aborted, one thing simply goes next.
+
+Priority is self-declared and auditable: the ledger records the lane it rode
+(`delivered: request (priority 2, steer lane)`), so a pattern of abusing it
+is visible after the fact.
+
 ## Cascades: the dialog composes
 
 The two-way dialog above is the atom — chains of agents are built from it,

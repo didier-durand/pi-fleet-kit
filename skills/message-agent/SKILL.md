@@ -11,7 +11,7 @@ description: >
 
 # Mailbox: message a peer agent
 
-Skill version: 1.8.2 (semver — matches tag skill-message-agent-1.8.2)
+Skill version: 1.9.0 (semver — matches tag skill-message-agent-1.9.0)
 Author: Didier Durand
 Date: 2026-11-30
 
@@ -185,6 +185,41 @@ the turn normally after the send.
 | Send fails (exit 1) | recipient missing / no sender identity | Follow the pre-flight table; do not retry blindly |
 | Send fails (exit 2) | usage error (bad `--type`, empty body) | Fix the arguments, resend |
 
+## Priority messages (urgent traffic)
+
+A message can jump ahead of older traffic, without cancelling anything:
+`send.sh … --priority` (or `--priority=2`) sets the envelope's `priority`
+field, and a **first line** of `PRIORITY:`, `PRIORITY: 2` or `[P2]` is
+accepted as a text marker (stripped before delivery — the model never sees
+it; the structured field wins when both are present).
+
+How it works, and why it is safe to use: a priority envelope is delivered on
+Pi's **`steer` lane** (after the current turn's tool calls, before the next
+model call) instead of `followUp` (end of run). Both lanes belong to Pi, so
+both stay visible in the TUI — there is no private queue that could hide a
+waiting prompt.
+
+**Use it for exactly three things:**
+
+- a **stop** — the recipient must not continue the work in flight (a deploy,
+  a merge, a destructive migration);
+- a **blocker** — further work is pointless until they answer;
+- a **decision** that unblocks *you* and cannot wait one turn.
+
+**Never use it for**: ordinary requests, review asks, status, FYI, or
+anything that can wait one turn. A steer message **interjects into a running
+turn** and spends its context — overuse is not "being responsive", it is
+paying tokens to interrupt someone who was already working.
+
+**Frugality rules**: at most one priority message outstanding per
+conversation; if you already have one unanswered, wait. Priority is
+**self-declared**, so receivers may discount it — the conductor's priority
+is the one that carries weight, yours signals "look at this next", not "drop
+everything".
+
+The ledger records the lane (`delivered: request (priority 2, steer lane)`),
+so priority use is auditable after the fact.
+
 ## Multi-turn tasks: the final report
 
 When the answer cannot fit in one turn (e.g. a review loop with a peer):
@@ -242,12 +277,14 @@ file. On success send.sh also prints
 - Never address yourself (`to` = own id is pointless) and never guess recipient
   ids — check with `ls "$PI_TRIGGER_DIR/.."`.
 - `session_id` identity is automatic (extension publishes it) — do not fabricate it.
+- `--priority` is for stop/blocker/decision only — one outstanding at a time;
+  it interjects into the recipient's running turn and costs them context.
 
 ## Quick reference
 
 1. Choose the recipient by registry profile (peers whose bridge is dormant are excluded — the `/pi-trigger list` reachability column shows it); ambiguous → ask the user.
 2. Pre-flight: `PI_TRIGGER_DIR` + `.sender` + `send.sh` present, recipient id confirmed.
-3. Send: `bash /repo-extensions/prompt-trigger/send.sh <to> <body|-> [--attach=<file>]...` — remember the printed `msg-<id>`.
+3. Send: `bash /repo-extensions/prompt-trigger/send.sh <to> <body|-> [--attach=<file>]... [--priority]` — remember the printed `msg-<id>`. `--priority` = stop/blocker/decision only (steer lane), one outstanding at a time.
 4. Files: sent via `--attach` only; received paths arrive in the manifest line — verify, copy, clean up.
 5. Reply: automatic, arrives as the next prompt — no polling, no cross-dir reads.
 6. Failure: fix per the outcome table, resend; never hand-write envelopes.

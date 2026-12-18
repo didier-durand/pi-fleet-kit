@@ -13,7 +13,7 @@ description: >
 
 # Prompting Another Agent
 
-Skill version: 1.6.1 (semver — matches tag skill-prompt-agent-1.6.1)
+Skill version: 1.7.0 (semver — matches tag skill-prompt-agent-1.7.0)
 Author: Didier Durand
 Date: 2026-11-30
 
@@ -39,6 +39,7 @@ Workspace: <GitHub repo URL>
 Branch: <branch name, ref, or owner/repo#PR>
 Worktree state: <clean | dirty — what to expect>
 Scope: <paths or directories in focus>
+Priority: <normal | urgent — urgent only for stop/blocker/decision>
 
 Inputs:
 <the files this task works on, and where each lives — versioned ones
@@ -84,6 +85,11 @@ Agents that type the fields from memory reliably drop two of them.
   checks out its head, builds on it, and pushes revisions to the same
   branch per the one-PR-all-rounds rule (review-dialog). "the open PR"
   is not a ref — name it.
+- **Priority** — `urgent` means the order must reach the worker ahead of
+  older traffic (a stop, a blocker, a decision they need). It maps to the
+  message channel's `--priority` (Pi's `steer` lane), so it interjects into
+  whatever they are running: use it when waiting one turn would waste real
+  work, never to sound important. Omit the line or write `normal` otherwise.
 - **Inputs** — every file the task touches is either **versioned** or
   **transient**, and the worker must be able to tell which is which:
   - *Versioned* (code, docs, anything under version control): they ride on
