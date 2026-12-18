@@ -13,7 +13,7 @@ description: >
 
 # Prompting Another Agent
 
-Skill version: 1.6.0 (semver — matches tag skill-prompt-agent-1.6.0)
+Skill version: 1.6.1 (semver — matches tag skill-prompt-agent-1.6.1)
 Author: Didier Durand
 Date: 2026-11-30
 
@@ -126,6 +126,11 @@ Only use the channel named in the prompt; delivering results anywhere else
 is a lost result.
 
 ## Cascades (delegation chains)
+
+**Team boundary first**: a work order may only cross to an agent in the SAME
+team (name suffix `-N`); `none`-suffixed agents are exempt on both sides
+(message-agent §Team boundaries). A cross-team order is invalid — route it
+through that team's conductor instead of mailing the peer directly.
 
 Work orders compose: a worker may delegate sub-work to another agent under
 the same contract, and may run review/verify check-loops with peers (each

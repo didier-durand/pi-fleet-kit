@@ -12,7 +12,11 @@
 #   5. mailbox bridge: - PI_MAILBOX=1 present, and - PI_TRIGGER_DIR=
 #      NEVER declared anywhere (the entrypoint derives the mail dir from
 #      the identity; a declared PI_TRIGGER_DIR contradicts that)
-#   6. Telegram bridge (docs/telegram-bridge.md): the default is
+#   6. team boundary (message-agent section "Team boundaries"): every agent
+#      declares x-team (a number matching the name suffix, or "none" for a
+#      cross-cutting role). A missing x-team is a violation: a rule a typo can
+#      satisfy is not a rule, so "no team" must be DECLARED, never inferred.
+#   7. Telegram bridge (docs/telegram-bridge.md): the default is
 #      volume-native (no token in compose at all). IF a service maps
 #      TELEGRAM_BOT_TOKEN, it must come from TELEGRAM_BOT_TOKEN_PI_<ITS OWN
 #      AGENT>; a BARE "- TELEGRAM_BOT_TOKEN" passthrough and a foreign
@@ -40,6 +44,7 @@ VIOLATIONS="$(awk -v COUNTS=/tmp/.consistency-counts '
     home[svc] = 0; ws[svc] = 0; res[svc] = 0
     mailbox[svc] = 0; trigger[svc] = 0
     tg_x[svc] = 0; tg_own[svc] = 0; tg_bare[svc] = 0; tg_foreign[svc] = 0
+    team[svc] = ""
     skills_m[svc] = ""; skills_f[svc] = ""
   }
   sec == "volumes" && /^  [a-z0-9-]+-home:$/ {
@@ -53,6 +58,10 @@ VIOLATIONS="$(awk -v COUNTS=/tmp/.consistency-counts '
     if (line ~ ("PI_OBS_RESOURCE_SERVICE=pi-agent-" svc "$")) res[svc]++
     if (line ~ /- PI_MAILBOX=1/) mailbox[svc]++
     if (line ~ /- PI_TRIGGER_DIR=/) trigger[svc]++
+    if (line ~ /^ *x-team: /) {
+      tl = line; sub(/^ *x-team: */, "", tl); gsub(/"/, "", tl)
+      team[svc] = tl
+    }
     if (line ~ /^ *x-telegram: /) tg_x[svc]++
     norm = toupper(svc); gsub(/-/, "_", norm)
     if (line ~ ("TELEGRAM_BOT_TOKEN_" norm)) tg_own[svc]++
@@ -96,6 +105,19 @@ VIOLATIONS="$(awk -v COUNTS=/tmp/.consistency-counts '
       if (mailbox[svc] > 1) { print svc ": PI_MAILBOX=1 declared more than once"; v++ }
       if (trigger[svc] > 0) { print svc ": PI_TRIGGER_DIR is derived by the entrypoint and must never be declared in compose"; v++ }
       if (sorted(skills_m[svc]) != sorted(skills_f[svc])) { print svc ": skill mounts (" skills_m[svc] ") != --skill flags (" skills_f[svc] ") (as sets)"; v++ }
+      team_decl = team[svc]
+      suffix = ""
+      if (match(svc, /-[0-9]+$/)) suffix = substr(svc, RSTART + 1)
+      if (team_decl == "") {
+        print svc ": declares no x-team (a number matching the name suffix, or \"none\" for a cross-cutting role)"
+        v++
+      } else if (team_decl == "none" && suffix != "") {
+        print svc ": declares x-team none but its name carries the suffix -" suffix
+        v++
+      } else if (team_decl != "none" && team_decl != suffix) {
+        print svc ": declares x-team " team_decl " but its name suffix is " (suffix == "" ? "absent" : "-" suffix)
+        v++
+      }
       if (tg_bare[svc] > 0) { print svc ": bare \"- TELEGRAM_BOT_TOKEN\" passthrough is forbidden - map it from TELEGRAM_BOT_TOKEN_" norm " (docs/telegram-bridge.md)"; v++ }
       if (tg_own[svc] > 0 && tg_x[svc] == 0) { print svc ": maps a Telegram token but declares no x-telegram profile"; v++ }
       if (tg_foreign[svc] > 0) { print svc ": maps TELEGRAM_BOT_TOKEN from another agent variable - cross-wiring two agents onto one bot (docs/telegram-bridge.md)"; v++ }

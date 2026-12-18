@@ -11,7 +11,7 @@ description: >
 
 # Mailbox: message a peer agent
 
-Skill version: 1.7.1 (semver — matches tag skill-message-agent-1.7.1)
+Skill version: 1.8.0 (semver — matches tag skill-message-agent-1.8.0)
 Author: Didier Durand
 Date: 2026-11-30
 
@@ -45,6 +45,38 @@ not whom — choose the recipient by role, in this order:
 
 The choice happens BEFORE the pre-flight below; the pre-flight then
 verifies the chosen id exists and is reachable on the wire.
+
+## Team boundaries (who may exchange WORK with whom)
+
+Agents are grouped into **teams** by a suffix on their name: `pi-coding-1`,
+`pi-review-1` and `pi-developer-1` are team **1**; `-2` is team **2**.
+Agents with no suffix (`pi-fleet-kit`, `pi-research`, `pi-personal`) are
+**cross-cutting roles**, declared `x-team: none` in compose and exempt.
+
+The rule, in both directions:
+
+- **Never ask for work** across teams: a team-1 agent does not send a work
+  order to a team-2 agent.
+- **Never accept work** across teams: a team-1 agent refuses an inbound
+  request whose sender carries a different suffix.
+- **Exempt**: an agent with `x-team: none` may exchange work with any team,
+  and any team may address it. Research, the fleet manager and the personal
+  agent are deliberately outside the boundary — that is what makes them
+  useful to every team.
+- **Work, not words**: a plain question, a status note or a clarification is
+  not work and may cross teams. A message is work when it carries a
+  `Deliverable` (prompt-agent's contract) — that is the line to check.
+
+Where the boundary comes from: **compose declares it, not the message**. Each
+service carries `x-team: <n>|none`; `utils/check-compose-consistency.sh`
+refuses a declaration that disagrees with the name suffix, and refuses a
+missing one — "no team" must be declared, never inferred from a typo'd name.
+The registry shows the resulting topology in its **Team** column.
+
+If a task seems to require another team, the answer is **not** to mail them:
+route it through your team's conductor (`pi-developer-1` / `pi-developer-2`),
+which owns the cross-pool conversation. That keeps one accountable owner per
+team and stops the fleet's work graph from becoming a mesh.
 
 ## Pre-flight
 
