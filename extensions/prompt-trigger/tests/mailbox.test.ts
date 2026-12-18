@@ -1016,3 +1016,49 @@ test("a delivery rejected mid-stream is retried, never lost, and never throws ou
 		fs.rmSync(root, { recursive: true, force: true });
 	}
 });
+
+test("PRIORITY rides Pi's steer lane (both lanes are Pi-owned and TUI-visible)", { timeout: 10000 }, async (t) => {
+	t.mock.timers.enable({ apis: ["setInterval"] });
+	const { root, dirA, dirB } = makeFleet();
+	process.env.PI_TRIGGER_DIR = dirB;
+	const h = activate();
+	try {
+		await h.handlers.session_start(null, h.ctx);
+		fs.mkdirSync(path.join(dirA, "inbox"), { recursive: true });
+		// structured priority (send.sh --priority) and a normal message
+		const urgent = envelope("pi-b", "urgent: stop the deploy");
+		urgent.priority = 2;
+		const normal = envelope("pi-b", "no rush: rename this helper");
+		fs.writeFileSync(path.join(dirB, "inbox", `${urgent.id}.json`), JSON.stringify(urgent));
+		fs.writeFileSync(path.join(dirB, "inbox", `${normal.id}.json`), JSON.stringify(normal));
+		await runTicks(t, 1);
+		const byText = h.sent.map((m: { text: string; opts?: { deliverAs?: string } }) => ({ lane: m.opts?.deliverAs, urgent: m.text.includes("urgent:") }));
+		assert.deepEqual(byText.find((x: { urgent: boolean }) => x.urgent)?.lane, "steer", "priority → steer");
+		assert.deepEqual(byText.find((x: { urgent: boolean }) => !x.urgent)?.lane, "followUp", "normal → followUp");
+	} finally {
+		await h.handlers.session_shutdown();
+		delete process.env.PI_TRIGGER_DIR;
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test("a text marker on the first line marks priority and is stripped from the prompt", { timeout: 10000 }, async (t) => {
+	t.mock.timers.enable({ apis: ["setInterval"] });
+	const { root, dirA, dirB } = makeFleet();
+	process.env.PI_TRIGGER_DIR = dirB;
+	const h = activate();
+	try {
+		await h.handlers.session_start(null, h.ctx);
+		fs.mkdirSync(path.join(dirA, "inbox"), { recursive: true });
+		const req = envelope("pi-b", "[P2]\nincident: the collector is down");
+		fs.writeFileSync(path.join(dirB, "inbox", `${req.id}.json`), JSON.stringify(req));
+		await runTicks(t, 1);
+		assert.equal(h.sent[0].opts?.deliverAs, "steer", "text marker → steer lane");
+		assert.ok(!h.sent[0].text.includes("[P2]"), "the marker line is stripped before delivery");
+		assert.ok(h.sent[0].text.includes("incident: the collector is down"));
+	} finally {
+		await h.handlers.session_shutdown();
+		delete process.env.PI_TRIGGER_DIR;
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+});

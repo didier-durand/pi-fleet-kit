@@ -280,9 +280,28 @@ export default function (pi: ExtensionAPI) {
 		}
 	}
 
+	/**
+	 * Text-declared priority (in addition to the structured `priority` field):
+	 * a first line of `PRIORITY:` / `PRIORITY: 2` / `[P2]` marks the message
+	 * urgent, and the marker line is stripped from the delivered prompt so it
+	 * never reaches the model as noise. Structured `--priority` wins.
+	 */
+	function textPriority(body: string): { body: string; priority: number } {
+		const lines = body.split("\n");
+		const first = lines[0] ?? "";
+		const m = first.match(/^\s*(?:\[P([0-9])\]|PRIORITY(?::\s*([0-9]))?[:\s]*)$/i);
+		if (!m) return { body, priority: 0 };
+		const n = Number(m[1] ?? m[2] ?? "1");
+		const rest = lines.slice(1).join("\n").replace(/^\n+/, "");
+		return { body: rest === "" ? body : rest, priority: Number.isInteger(n) && n >= 1 && n <= 9 ? n : 1 };
+	}
+
 	/** Process one claimed envelope: deliver + schedule the reply. */
 	function processEnvelope(pi: ExtensionAPI, ctx: ExtensionContext, d: string, claimed: string, env: Envelope): void {
-		const deliver = (text: string): void => {
+		const deliver = (textIn: string): void => {
+			const marked = textPriority(textIn);
+			const text = marked.body;
+			const priority = env.priority ?? marked.priority;
 			try {
 				const manifest = attachmentsManifest(env);
 				// the mailbox header line: the delivered prompt is self-identifying —
@@ -292,12 +311,16 @@ export default function (pi: ExtensionAPI) {
 				const header = env.type === "request"
 					? `[mailbox ${env.id}: request from ${env.from} — reply via: send.sh ${env.from} <body> --type=reply --correlation-id=${env.id}]`
 					: `[mailbox ${env.id}: ${env.type} from ${env.from}${env.correlation_id ? ` · correlation ${env.correlation_id}` : ""}]`;
-				if (!queueOrSend(pi, manifest === null ? `${header}\n${text}` : `${header}\n${text}\n${manifest}`)) {
+				if (!queueOrSend(pi, manifest === null ? `${header}\n${text}` : `${header}\n${text}\n${manifest}`, priority)) {
 					// R10: rejected delivery — requeue with attempts+1, or failed/
 					requeueOrFail(d, claimed, { ...env, attempts: env.attempts + 1 });
 					return;
 				}
-				ledgerAppend(d, env.id, env.type === "request" ? "delivered: awaiting reply" : `delivered: ${env.type}`);
+				ledgerAppend(
+					d, env.id,
+					`${env.type === "request" ? "delivered: awaiting reply" : `delivered: ${env.type}`}` +
+						(env.priority ? ` (priority ${env.priority}, steer lane)` : ""),
+				);
 				// distributed traces: record the delivery in the session so pi-obs
 				// links the receiver's spans back to the sender's trace (R13)
 				try {
@@ -449,9 +472,17 @@ export default function (pi: ExtensionAPI) {
 	 * Returns false instead of throwing: a rejected delivery must not abort
 	 * the tick (the caller keeps the file for a bounded retry, then failed/).
 	 */
-	function queueOrSend(pi: ExtensionAPI, content: string): boolean {
+	function queueOrSend(pi: ExtensionAPI, content: string, priority = 0): boolean {
+		// Two Pi-owned lanes, BOTH visible in the TUI (we deliberately keep no
+		// private queue: a queued prompt the user cannot see is a prompt they
+		// cannot trust):
+		//   steer     → delivered after the current turn's tool calls, before the
+		//               next LLM call  ⇒ a later PRIORITY message overtakes
+		//               earlier normal ones, without aborting the run
+		//   followUp  → delivered when the agent has no more tool calls
+		const lane = priority > 0 ? "steer" : "followUp";
 		try {
-			pi.sendUserMessage(content, { deliverAs: "followUp" });
+			pi.sendUserMessage(content, { deliverAs: lane });
 			return true;
 		} catch {
 			// The caller keeps the prompt and reports it (ctx.ui is TUI-only —

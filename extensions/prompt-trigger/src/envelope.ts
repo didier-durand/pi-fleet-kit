@@ -51,6 +51,8 @@ export interface Envelope {
 	body: string;
 	attempts: number;
 	attachments?: AttachmentMeta[];
+	/** 1..9 = urgent (delivered on Pi's `steer` lane); absent/0 = normal. */
+	priority?: number;
 	/** 0.1.0+ envelopes carry the protocol identity; legacy ones omit it. */
 	protocol?: string;
 	version?: string;
@@ -79,6 +81,18 @@ export interface AttachmentMeta {
 const MAX_ATTACHMENTS = 10;
 const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const HEX64 = /^[0-9a-f]{64}$/;
+
+/**
+ * Validate the OPTIONAL priority field: absent, or an integer 1..9.
+ * Anything else is a violation (a string result), never a silent default — a
+ * message that claims urgency is either well-formed or rejected.
+ */
+function parsePriority(raw: unknown): number | undefined | string {
+	if (raw === undefined || raw === null) return undefined;
+	if (typeof raw !== "number" || !Number.isInteger(raw)) return "priority must be an integer 1-9";
+	if (raw < 1 || raw > 9) return "priority must be between 1 and 9";
+	return raw;
+}
 
 /**
  * Validate the OPTIONAL attachments field (R14) — fail-closed: array of
@@ -174,12 +188,15 @@ export function parseEnvelope(
 	const attemptsRaw = d.attempts ?? 0;
 	const attempts = typeof attemptsRaw === "number" && Number.isInteger(attemptsRaw) && attemptsRaw >= 0 ? attemptsRaw : undefined;
 	if (attempts === undefined) return bad("attempts must be a non-negative integer");
+	const priority = parsePriority(d.priority);
+	if (typeof priority === "string") return bad(priority);
 	const parsedAttachments = parseAttachments(d.attachments);
 	if (typeof parsedAttachments === "string") return bad(parsedAttachments);
 	const attachments = parsedAttachments;
 	return {
 		id, from, to, session_id: session, type, correlation_id: correlation, created, body, attempts,
 		...(attachments !== undefined ? { attachments } : {}),
+		...(priority !== undefined ? { priority } : {}),
 		...(d.protocol !== undefined ? { protocol: d.protocol as string, version: d.version as string } : {}),
 	};
 }

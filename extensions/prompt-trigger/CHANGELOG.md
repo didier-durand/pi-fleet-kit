@@ -1,3 +1,18 @@
+## [0.6.0] - 2026-12-18 — priority messages (Pi's lane, no private queue)
+
+- **A message can declare itself urgent** and reach the agent ahead of older
+  traffic: `send.sh --priority[=1..9]` sets the envelope's `priority` field,
+  and a first line of `PRIORITY:`, `PRIORITY: 2` or `[P2]` is accepted as a
+  text marker (stripped before delivery; the structured field wins).
+- **Delivered on Pi's `steer` lane** instead of `followUp`: a later priority
+  message overtakes earlier normal ones without aborting the run — Pi
+  delivers steer messages after the current turn's tool calls, before the
+  next LLM call. Both lanes are Pi-owned, so **both stay visible in the TUI**;
+  the extension deliberately keeps no private queue (a queued prompt the user
+  cannot see is one they cannot trust).
+- The ledger records the lane (`delivered: request (priority 2, steer lane)`),
+  and an invalid `priority` is rejected fail-closed like every other field.
+
 ## [0.5.0] - 2026-12-13 — delivery is always queued (streaming-safe)
 
 - **Fixed: "Agent is already processing. Specify streamingBehavior ('steer' or

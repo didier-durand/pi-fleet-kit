@@ -7,6 +7,7 @@
 #
 # Usage:
 #   send.sh <to> <body-file> [--type=request] [--correlation-id=<id>] [--from=<agent>]
+#             [--priority[=N]]
 #             [--attach=<path>]... [--attach=<path>]...
 #   cat body.txt | send.sh <to> -                      # body from stdin
 #
@@ -39,6 +40,7 @@ TYPE="request"
 CORRELATION=""
 FROM="${PI_AGENT_ID:-}"
 ATTACH_SOURCES=()
+PRIORITY=0
 
 [ $# -ge 1 ] || usage
 while [ $# -gt 0 ]; do
@@ -47,6 +49,8 @@ while [ $# -gt 0 ]; do
 		--correlation-id=*) CORRELATION="${1#--correlation-id=}" ;;
 		--from=*) FROM="${1#--from=}" ;;
 		--attach=*) ATTACH_SOURCES+=("${1#--attach=}") ;;
+		--priority) PRIORITY=1 ;;
+		--priority=*) PRIORITY="${1#--priority=}" ;;
 		-h|--help) usage 0 ;;
 		-)                          # body from stdin (must precede the option pattern)
 			if [ -z "$BODY_FILE" ]; then BODY_FILE="-"; else echo "send.sh: unexpected argument $1" >&2; exit 2; fi ;;
@@ -59,6 +63,9 @@ done
 [ -n "$TO" ] || usage
 [ -n "$BODY_FILE" ] || usage
 case "$TYPE" in request|reply|error) ;; *) echo "send.sh: invalid --type=$TYPE" >&2; exit 2 ;; esac
+# priority is a small non-negative integer (0 = normal, 1..9 = urgent)
+case "$PRIORITY" in ''|*[!0-9]*) echo "send.sh: --priority takes a number 0-9" >&2; exit 2 ;; esac
+[ "$PRIORITY" -le 9 ] || { echo "send.sh: --priority must be <= 9" >&2; exit 2; }
 
 [ -n "${PI_TRIGGER_DIR:-}" ] || { echo "send.sh: PI_TRIGGER_DIR is not set (run inside an agent container)" >&2; exit 1; }
 [ -z "$FROM" ] && FROM="$(basename "$PI_TRIGGER_DIR")"
@@ -101,7 +108,7 @@ if [ -z "${SESSION_ID:-}" ]; then
 	exit 1
 fi
 if [ "$SESSION_ID" = "unknown" ]; then
-	echo "send.sh: sender identity is "unknown" — the session id was unavailable at session start; refusing to send an untraceable message" >&2
+	echo 'send.sh: sender identity is unknown — the session id was unavailable at session start; refusing to send an untraceable message' >&2
 	exit 1
 fi
 printf 'session_id: %s\n' "$SESSION_ID" >&2  # visibility: the trace identity riding on this message
@@ -113,7 +120,6 @@ ATTACH_JSON=""
 if [ "${#ATTACH_SOURCES[@]}" -gt 0 ]; then
 	[ "${#ATTACH_SOURCES[@]}" -le 10 ] || { echo "send.sh: too many attachments (${#ATTACH_SOURCES[@]}; max 10)" >&2; exit 1; }
 	mkdir -p "$STAGE_DIR"
-	TOTAL=0
 	for SRC in "${ATTACH_SOURCES[@]}"; do
 		[ -f "$SRC" ] || { echo "send.sh: attachment not found: $SRC" >&2; rm -rf "$STAGE_DIR"; exit 1; }
 		NAME="$(basename "$SRC")"
@@ -124,6 +130,8 @@ if [ "${#ATTACH_SOURCES[@]}" -gt 0 ]; then
 		cp "$SRC" "$STAGE_DIR/$NAME"
 	done
 	# sizes + hashes + the sorted metadata list — one node pass (sha256sum is not portable; node is)
+	# literal JS for node: no shell expansion intended
+	# shellcheck disable=SC2016
 	ATTACH_JSON="$(STAGE="$STAGE_DIR" node -e '
 const fs = require("node:fs"), path = require("node:path"), crypto = require("node:crypto");
 const cap = 20 * 1024 * 1024;
@@ -144,7 +152,7 @@ DST="$INBOX/$ID.json"
 
 # the envelope is built by node with the exact JSON escaping rules of
 # src/envelope.ts (the body is arbitrary text; JSON.stringify handles it)
-printf '%s' "$BODY" | ID="$ID" FROM="$FROM" TO="$TO" SESSION="$SESSION_ID" TYPE="$TYPE" CORRELATION="$CORRELATION" CREATED="$CREATED" ATTACH="$ATTACH_JSON" \
+printf '%s' "$BODY" | ID="$ID" FROM="$FROM" TO="$TO" SESSION="$SESSION_ID" TYPE="$TYPE" CORRELATION="$CORRELATION" CREATED="$CREATED" ATTACH="$ATTACH_JSON" PRIORITY="$PRIORITY" \
 	PROTOCOL="pi-fleet-kit" VERSION="0.1.0" \
 	node -e '
 // the protocol identity MUST stay in sync with src/envelope.ts (ENVELOPE_PROTOCOL /
@@ -164,8 +172,10 @@ const env = {
 };
 const attachments = JSON.parse(process.env.ATTACH || "null");
 if (Array.isArray(attachments) && attachments.length > 0) env.attachments = attachments;
+const priority = Number(process.env.PRIORITY ?? "0");
+if (Number.isInteger(priority) && priority > 0) env.priority = priority;
 process.stdout.write(JSON.stringify(env) + "\n");
 ' > "$TMP"
 
 mv "$TMP" "$DST" || { rm -rf "$STAGE_DIR"; exit 1; } # the envelope is the commit: a failed commit leaves nothing sent
-echo "sent: $DST (from=$FROM to=$TO type=$TYPE id=$ID)"
+echo "sent: $DST (from=$FROM to=$TO type=$TYPE id=$ID${PRIORITY:+ priority=$PRIORITY})"
