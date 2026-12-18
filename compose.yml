@@ -108,7 +108,7 @@ services:
       - GITHUB_USER_EMAIL=durand.didier+pi-fleet-kit@gmail.com
       - GPG_PASSPHRASE
       # Pi Packages auto-installed into the agent home on first launch:
-      - PI_PACKAGES=npm:pi-web-access@${PI_WEB_ACCESS_VERSION:-0.49.0}
+      - PI_PACKAGES=npm:pi-web-access
       # pi-obs telemetry ENABLED fleet-wide (owner's decision: every fleet
       # container exports — no exceptions). The config manager writes the
       # fleet's own code, so its turns may contain fleet config content;
@@ -198,7 +198,7 @@ services:
       - GITHUB_USER_EMAIL=durand.didier+pi-developer-1@gmail.com
       - GPG_PASSPHRASE
       # Pi Packages auto-installed into the agent home on first launch:
-      - PI_PACKAGES=npm:pi-web-access@${PI_WEB_ACCESS_VERSION:-0.49.0}
+      - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
       - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-developer-1
       # content capture (owner's decision): prompts, answers and
@@ -282,7 +282,7 @@ services:
       - GITHUB_USER_EMAIL=durand.didier+pi-developer-2@gmail.com
       - GPG_PASSPHRASE
       # Pi Packages auto-installed into the agent home on first launch:
-      - PI_PACKAGES=npm:pi-web-access@${PI_WEB_ACCESS_VERSION:-0.49.0}
+      - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
       - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-developer-2
       # content capture (owner's decision): prompts, answers and
@@ -362,7 +362,7 @@ services:
       - GITHUB_USER_EMAIL=durand.didier+pi-coding-1@gmail.com
       - GPG_PASSPHRASE
       # Pi Packages auto-installed into the agent home on first launch:
-      - PI_PACKAGES=npm:pi-web-access@${PI_WEB_ACCESS_VERSION:-0.49.0}
+      - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
       - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-coding-1
       # content capture (owner's decision): prompts, answers and
@@ -443,7 +443,7 @@ services:
       - GITHUB_USER_EMAIL=durand.didier+pi-coding-2@gmail.com
       - GPG_PASSPHRASE
       # Pi Packages auto-installed into the agent home on first launch:
-      - PI_PACKAGES=npm:pi-web-access@${PI_WEB_ACCESS_VERSION:-0.49.0}
+      - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
       - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-coding-2
       # content capture (owner's decision): prompts, answers and
@@ -517,7 +517,7 @@ services:
       - GITHUB_USER_EMAIL=durand.didier+pi-review-1@gmail.com
       - GPG_PASSPHRASE
       # Pi Packages auto-installed into the agent home on first launch:
-      - PI_PACKAGES=npm:pi-web-access@${PI_WEB_ACCESS_VERSION:-0.49.0}
+      - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
       - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-review-1
       # content capture (owner's decision): prompts, answers and
@@ -588,7 +588,7 @@ services:
       - GITHUB_USER_EMAIL=durand.didier+pi-review-2@gmail.com
       - GPG_PASSPHRASE
       # Pi Packages auto-installed into the agent home on first launch:
-      - PI_PACKAGES=npm:pi-web-access@${PI_WEB_ACCESS_VERSION:-0.49.0}
+      - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
       - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-review-2
       # content capture (owner's decision): prompts, answers and
@@ -663,7 +663,7 @@ services:
       - GITHUB_USER_EMAIL=durand.didier+pi-research@gmail.com
       - GPG_PASSPHRASE
       # Pi Packages auto-installed into the agent home on first launch:
-      - PI_PACKAGES=npm:pi-web-access@${PI_WEB_ACCESS_VERSION:-0.49.0}
+      - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
       - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-research
       # content capture (owner's decision): prompts, answers and
@@ -754,7 +754,7 @@ services:
       # Pi Packages auto-installed into the agent home on first launch.
       # The Telegram bridge (docs/telegram-bridge.md) is PINNED to a commit —
       # git: specs reconcile to the configured ref, never to a moving main:
-      - PI_PACKAGES=npm:pi-web-access@${PI_WEB_ACCESS_VERSION:-0.49.0} git:github.com/badlogic/pi-telegram@cb34008460b6c1ca036d92322f69d87f626be0fc
+      - PI_PACKAGES=npm:pi-web-access git:github.com/badlogic/pi-telegram@cb34008460b6c1ca036d92322f69d87f626be0fc
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
       - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-personal
       # content capture (owner's decision): prompts, answers and
@@ -837,7 +837,7 @@ services:
       - GITHUB_USER_EMAIL=durand.didier+pi-testing-1@gmail.com
       - GPG_PASSPHRASE
       # Pi Packages auto-installed into the agent home on first launch:
-      - PI_PACKAGES=npm:pi-web-access@${PI_WEB_ACCESS_VERSION:-0.49.0}
+      - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
       - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-testing-1
       # content capture (owner's decision): prompts, answers and
@@ -913,7 +913,7 @@ services:
       - GITHUB_USER_EMAIL=durand.didier+pi-testing-2@gmail.com
       - GPG_PASSPHRASE
       # Pi Packages auto-installed into the agent home on first launch:
-      - PI_PACKAGES=npm:pi-web-access@${PI_WEB_ACCESS_VERSION:-0.49.0}
+      - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
       - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-testing-2
       # content capture (owner's decision): prompts, answers and

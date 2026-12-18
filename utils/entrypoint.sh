@@ -179,8 +179,9 @@ fi
 # Each is installed
 # into the agent's persistent home if not already registered in settings.json
 # — so a fresh agent home gets the fleet's packages on first launch, without
-# a manual `pi install` in each TUI. Failures (e.g. npm unreachable) warn but
-# never block the agent from starting.
+# a manual `pi install` in each TUI — and then refreshed to the latest version,
+# so no agent ever boots with a stale package (see PI_PACKAGE_UPDATE).
+# Failures (e.g. npm unreachable) warn but never block the agent from starting.
 if [[ -n "${PI_PACKAGES:-}" ]]; then
   settings="$HOME/.pi/agent/settings.json"
   for pkg in $PI_PACKAGES; do
@@ -191,6 +192,21 @@ if [[ -n "${PI_PACKAGES:-}" ]]; then
       pi install "$pkg" || echo "[entrypoint] WARNING: failed to install $pkg (continuing without it)" >&2
     fi
   done
+
+  # Float the packages to their latest version BEFORE pi starts. Two reasons:
+  # (1) an installed package older than the registry makes pi print
+  #     "Package Updates Available — run pi update --extensions" at every boot;
+  # (2) the fleet's rule is that the image is the upgrade vehicle, so a package
+  #     should not be frozen behind a manual `pi install`.
+  # Cost: one registry round-trip (≈0.2s when already current, a few seconds
+  # when an install is needed). Best effort: an offline boot must not be
+  # blocked, and the cached version still works. Set PI_PACKAGE_UPDATE=0 to
+  # skip (offline hosts, or an intentionally frozen agent home).
+  if [[ "${PI_PACKAGE_UPDATE:-1}" != "0" ]]; then
+    echo "[entrypoint] updating Pi Packages to their latest version"
+    pi update --extensions 2>&1 | sed 's/^/[entrypoint]   /' \
+      || echo "[entrypoint] WARNING: 'pi update --extensions' failed (offline?) — continuing with the installed versions" >&2
+  fi
 fi
 
 # Hand off to the original entrypoint (pi) with the compose `command` args:
