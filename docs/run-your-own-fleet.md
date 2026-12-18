@@ -64,6 +64,24 @@ Keep the `depends_on: *otlp-depends` alias — it is what makes any agent run pu
 
 To **remove** an agent, delete its block (and optionally its named volume). To **rename**, rename the service key — the service name IS the agent identity (exchange dir, workspace clone, container name all follow).
 
+### 3.1b Changing the entrypoint requires a new image
+
+`utils/entrypoint.sh` is **baked into the image** (`COPY … /usr/local/bin/entrypoint.sh`),
+so editing it does nothing until a new image is built and the container is
+recreated — `git pull` and a tab refresh are not enough (tab configs only
+describe how a tab is opened). The sequence is:
+
+```bash
+gh workflow run build-sandbox-image.yml          # or wait for the automatic run
+docker pull ghcr.io/didier-durand/pi-sandbox:latest
+docker rm -f <agent> && docker compose up -d <agent>
+docker logs <agent> 2>&1 | head -20              # the [entrypoint] lines
+```
+
+The launcher (`agent_run.sh`) pulls `latest` on every launch, so reopening a
+tab is usually enough — but a container still claimed by an open tab keeps
+running the old entrypoint until it is closed or recreated.
+
 ### 3.2 Model, extensions, skills
 
 Per agent, in its `command:`:
