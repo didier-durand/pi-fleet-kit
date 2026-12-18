@@ -75,9 +75,6 @@ services:
     container_name: pi-fleet-kit
     # profile: what this agent is best at — shown in the generated fleet registry
     x-profile: "Fleet manager: evolves the fleet itself — compose config, architecture, extensions, skills and docs (this repo)"
-    # team: agents share a suffix (-1, -2) and may exchange work only
-    # within it; "none" = cross-cutting role, exempt (docs: message-agent)
-    x-team: none
     image: ${PI_SANDBOX_IMAGE}
     volumes:
       # Private Pi home (config, auth, sessions, extensions):
@@ -159,9 +156,6 @@ services:
     container_name: pi-developer-1
     # profile: what this agent is best at — shown in the generated fleet registry
     x-profile: "Pool conductor: interacts on the TUI with the pi-coding and pi-review pools — specs and plans up front, dispatch and follow-up over the mailbox"
-    # team: agents share a suffix (-1, -2) and may exchange work only
-    # within it; "none" = cross-cutting role, exempt (docs: message-agent)
-    x-team: 1
     image: ${PI_SANDBOX_IMAGE}
     volumes:
       # Private Pi home (config, auth, sessions, extensions):
@@ -245,9 +239,6 @@ services:
     container_name: pi-developer-2
     # profile: what this agent is best at — shown in the generated fleet registry
     x-profile: "Pool conductor: interacts on the TUI with the pi-coding and pi-review pools — specs and plans up front, dispatch and follow-up over the mailbox"
-    # team: agents share a suffix (-1, -2) and may exchange work only
-    # within it; "none" = cross-cutting role, exempt (docs: message-agent)
-    x-team: 2
     image: ${PI_SANDBOX_IMAGE}
     volumes:
       # Private Pi home (config, auth, sessions, extensions):
@@ -332,9 +323,6 @@ services:
     container_name: pi-coding-1
     # profile: what this agent is best at — shown in the generated fleet registry
     x-profile: "Coding: implements features and fixes directly from requirements in its own workspace"
-    # team: agents share a suffix (-1, -2) and may exchange work only
-    # within it; "none" = cross-cutting role, exempt (docs: message-agent)
-    x-team: 1
     image: ${PI_SANDBOX_IMAGE}
     volumes:
       # Private Pi home (config, auth, sessions, extensions):
@@ -417,9 +405,6 @@ services:
     container_name: pi-coding-2
     # profile: what this agent is best at — shown in the generated fleet registry
     x-profile: "Coding: implements features and fixes directly from requirements in its own workspace"
-    # team: agents share a suffix (-1, -2) and may exchange work only
-    # within it; "none" = cross-cutting role, exempt (docs: message-agent)
-    x-team: 2
     image: ${PI_SANDBOX_IMAGE}
     volumes:
       # Private Pi home (config, auth, sessions, extensions):
@@ -497,9 +482,6 @@ services:
     container_name: pi-review-1
     # profile: what this agent is best at — shown in the generated fleet registry
     x-profile: "Review: reviews new code to improve it and verify it satisfies the requirements"
-    # team: agents share a suffix (-1, -2) and may exchange work only
-    # within it; "none" = cross-cutting role, exempt (docs: message-agent)
-    x-team: 1
     image: ${PI_SANDBOX_IMAGE}
     volumes:
       # Private Pi home (config, auth, sessions, extensions):
@@ -572,9 +554,6 @@ services:
     container_name: pi-review-2
     # profile: what this agent is best at — shown in the generated fleet registry
     x-profile: "Review: reviews new code to improve it and verify it satisfies the requirements"
-    # team: agents share a suffix (-1, -2) and may exchange work only
-    # within it; "none" = cross-cutting role, exempt (docs: message-agent)
-    x-team: 2
     image: ${PI_SANDBOX_IMAGE}
     volumes:
       # Private Pi home (config, auth, sessions, extensions):
@@ -649,9 +628,6 @@ services:
     container_name: pi-research
     # profile: what this agent is best at — shown in the generated fleet registry
     x-profile: "Research: deep research on new topics, condensed into findings and reusable sources"
-    # team: agents share a suffix (-1, -2) and may exchange work only
-    # within it; "none" = cross-cutting role, exempt (docs: message-agent)
-    x-team: none
     image: ${PI_SANDBOX_IMAGE}
     volumes:
       # Private Pi home (config, auth, sessions, extensions):
@@ -726,9 +702,6 @@ services:
     container_name: pi-personal
     # profile: what this agent is best at — shown in the generated fleet registry
     x-profile: "Personal: handles the personal matters of the human developer operating the fleet"
-    # team: agents share a suffix (-1, -2) and may exchange work only
-    # within it; "none" = cross-cutting role, exempt (docs: message-agent)
-    x-team: none
     # Telegram bridge (docs/telegram-bridge.md): operator DM, extension
     # installed from the pinned PI_PACKAGES spec below; configuration and
     # pairing live in the agent home, never in this file.
@@ -828,9 +801,6 @@ services:
     container_name: pi-testing-1
     # profile: what this agent is best at — shown in the generated fleet registry
     x-profile: "Testing: designs and runs verification, hunts flaky and missing coverage, and reports defects as tickets"
-    # team: agents share a suffix (-1, -2) and may exchange work only
-    # within it; "none" = cross-cutting role, exempt (docs: message-agent)
-    x-team: 1
     image: ${PI_SANDBOX_IMAGE}
     volumes:
       # Private Pi home (config, auth, sessions, extensions):
@@ -907,9 +877,6 @@ services:
     container_name: pi-testing-2
     # profile: what this agent is best at — shown in the generated fleet registry
     x-profile: "Testing: designs and runs verification, hunts flaky and missing coverage, and reports defects as tickets"
-    # team: agents share a suffix (-1, -2) and may exchange work only
-    # within it; "none" = cross-cutting role, exempt (docs: message-agent)
-    x-team: 2
     image: ${PI_SANDBOX_IMAGE}
     volumes:
       # Private Pi home (config, auth, sessions, extensions):

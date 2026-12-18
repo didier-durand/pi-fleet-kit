@@ -29,7 +29,7 @@ table="$(awk -v root="$ROOT" '
   sec != "volumes" && /^  [a-z0-9-]+:$/ {
     if (svc != "") flush()
     svc = $1; sub(/:$/, "", svc)
-    home = ""; ws = ""; exch = ""; skills = ""; exts = ""; trig = ""; pkgs = ""; prof = ""; model = ""; tg = ""; team = ""
+    home = ""; ws = ""; exch = ""; skills = ""; exts = ""; trig = ""; pkgs = ""; prof = ""; model = ""; tg = ""
   }
   svc != "" && /^ *x-profile: / {
     line = $0; sub(/^ *x-profile: */, "", line); gsub(/"/, "", line)
@@ -65,10 +65,6 @@ table="$(awk -v root="$ROOT" '
   svc != "" && /--model/, /PI_FLEET_MODEL_[12]/ {
     if (match($0, /PI_FLEET_MODEL_[12]/)) model = substr($0, RSTART, RLENGTH)
   }
-  svc != "" && /^ *x-team: / {
-    tl = $0; sub(/^ *x-team: */, "", tl); gsub(/"/, "", tl)
-    team = tl
-  }
   svc != "" && /^ *x-telegram: / {
     line = $0; sub(/^ *x-telegram: */, "", line); gsub(/"/, "", line)
     tg = line
@@ -85,11 +81,11 @@ table="$(awk -v root="$ROOT" '
     if (exch != "")      pt = sprintf("active — %s/pi-exchange/%s", root, exch)
     else if (trig != "") pt = "active — /exchange (whole-tree mount)"
     order[++n] = svc
-    rows[svc] = sprintf("| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s/pi-agents/%s |", svc, (team == "" ? "—" : team), (prof == "" ? "—" : prof), (model == "" ? "—" : model), (tg == "" ? "—" : tg), home, (skills == "" ? "—" : skills), (exts == "" ? "—" : exts), (pkgs == "" ? "—" : pkgs), pt, root, ws)
+    rows[svc] = sprintf("| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s/pi-agents/%s |", svc, (prof == "" ? "—" : prof), (model == "" ? "—" : model), (tg == "" ? "—" : tg), home, (skills == "" ? "—" : skills), (exts == "" ? "—" : exts), (pkgs == "" ? "—" : pkgs), pt, root, ws)
   }
   END {
-    print "| Agent | Team | Profile | Model | Telegram | Pi home volume | Skills | Extensions | Pi Packages | Prompt trigger | Workspace (host) |"
-    print "|---|---|---|---|---|---|---|---|---|---|---|"
+    print "| Agent | Profile | Model | Telegram | Pi home volume | Skills | Extensions | Pi Packages | Prompt trigger | Workspace (host) |"
+    print "|---|---|---|---|---|---|---|---|---|---|"
     for (i = 1; i <= n; i++) print rows[order[i]]
   }
 ' "$COMPOSE")"

@@ -127,8 +127,8 @@ is a lost result.
 
 ## Cascades (delegation chains)
 
-**Team boundary first**: a work order may only cross to an agent in the SAME
-team (name suffix `-N`); `none`-suffixed agents are exempt on both sides
+**Team boundary first**: a work order may only go to an agent in the SAME
+team (same name suffix `-N`); agents with no suffix are exempt on both sides
 (message-agent §Team boundaries). A cross-team order is invalid — route it
 through that team's conductor instead of mailing the peer directly.
 

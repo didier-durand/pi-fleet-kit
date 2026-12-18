@@ -11,7 +11,7 @@ description: >
 
 # Mailbox: message a peer agent
 
-Skill version: 1.8.0 (semver — matches tag skill-message-agent-1.8.0)
+Skill version: 1.8.1 (semver — matches tag skill-message-agent-1.8.1)
 Author: Didier Durand
 Date: 2026-11-30
 
@@ -48,35 +48,33 @@ verifies the chosen id exists and is reachable on the wire.
 
 ## Team boundaries (who may exchange WORK with whom)
 
-Agents are grouped into **teams** by a suffix on their name: `pi-coding-1`,
-`pi-review-1` and `pi-developer-1` are team **1**; `-2` is team **2**.
-Agents with no suffix (`pi-fleet-kit`, `pi-research`, `pi-personal`) are
-**cross-cutting roles**, declared `x-team: none` in compose and exempt.
+Agents are grouped into **teams** by the suffix on their name: `pi-developer-1`,
+`pi-coding-1`, `pi-review-1` and `pi-testing-1` are team **1**; the `-2` agents
+are team **2**. Agents with **no suffix** — `pi-fleet-kit`, `pi-research`,
+`pi-personal` — are cross-cutting roles and **exempt** from the boundary.
 
 The rule, in both directions:
 
-- **Never ask for work** across teams: a team-1 agent does not send a work
+- **Never ask for work across teams** — a team-1 agent does not send a work
   order to a team-2 agent.
-- **Never accept work** across teams: a team-1 agent refuses an inbound
-  request whose sender carries a different suffix.
-- **Exempt**: an agent with `x-team: none` may exchange work with any team,
-  and any team may address it. Research, the fleet manager and the personal
-  agent are deliberately outside the boundary — that is what makes them
+- **Never accept work across teams** — if a request arrives whose sender
+  carries a different suffix, decline it and say so; do not silently drop it.
+- **Exempt agents work with anyone** — no suffix means no boundary, on both
+  sides. That is what makes research, the fleet manager and the personal agent
   useful to every team.
-- **Work, not words**: a plain question, a status note or a clarification is
-  not work and may cross teams. A message is work when it carries a
-  `Deliverable` (prompt-agent's contract) — that is the line to check.
+- **Work, not words** — a plain question, a status note or a clarification is
+  not work and may cross teams freely. A message is work when it carries a
+  `Deliverable` (prompt-agent's contract): that is the line to check.
 
-Where the boundary comes from: **compose declares it, not the message**. Each
-service carries `x-team: <n>|none`; `utils/check-compose-consistency.sh`
-refuses a declaration that disagrees with the name suffix, and refuses a
-missing one — "no team" must be declared, never inferred from a typo'd name.
-The registry shows the resulting topology in its **Team** column.
+**When a task seems to need another team, do not mail the peer.** Route it
+through your team's conductor (`pi-developer-1` for team 1,
+`pi-developer-2` for team 2), which owns the cross-pool conversation and
+answers for its team. One accountable owner per team keeps the work graph from
+turning into a mesh.
 
-If a task seems to require another team, the answer is **not** to mail them:
-route it through your team's conductor (`pi-developer-1` / `pi-developer-2`),
-which owns the cross-pool conversation. That keeps one accountable owner per
-team and stops the fleet's work graph from becoming a mesh.
+**Team membership is read from the agent name, nothing else** — no attribute,
+no config key. If a name does not carry a suffix, that agent is exempt by
+definition, which is why the fleet keeps the suffix convention intact.
 
 ## Pre-flight
 
