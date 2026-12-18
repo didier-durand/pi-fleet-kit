@@ -11,7 +11,7 @@ description: >
 
 # Mailbox: message a peer agent
 
-Skill version: 1.8.1 (semver — matches tag skill-message-agent-1.8.1)
+Skill version: 1.8.2 (semver — matches tag skill-message-agent-1.8.2)
 Author: Didier Durand
 Date: 2026-11-30
 
@@ -53,18 +53,29 @@ Agents are grouped into **teams** by the suffix on their name: `pi-developer-1`,
 are team **2**. Agents with **no suffix** — `pi-fleet-kit`, `pi-research`,
 `pi-personal` — are cross-cutting roles and **exempt** from the boundary.
 
-The rule, in both directions:
+The rule, in both directions — note the condition: it applies only when **both
+names carry a suffix**:
 
-- **Never ask for work across teams** — a team-1 agent does not send a work
-  order to a team-2 agent.
-- **Never accept work across teams** — if a request arrives whose sender
-  carries a different suffix, decline it and say so; do not silently drop it.
-- **Exempt agents work with anyone** — no suffix means no boundary, on both
-  sides. That is what makes research, the fleet manager and the personal agent
-  useful to every team.
-- **Work, not words** — a plain question, a status note or a clarification is
+- **Never ask for work when both suffixes are present and differ.** Team 1 may
+  not send a work order to team 2. If either name has no suffix, there is no
+  boundary to cross.
+- **Never accept work under the same test**: a request from a sender whose
+  suffix differs from yours, *both present*, is refused — decline it and say
+  so; never silently drop it. A suffix-less sender is not a violation.
+- **Exempt agents work with anyone, in both directions.** No suffix means no
+  boundary: teams may ask them for work, and they may ask any team. That is
+  what makes research, the fleet manager and the personal agent useful to
+  every team.
+- **Work, not words**: a plain question, a status note or a clarification is
   not work and may cross teams freely. A message is work when it carries a
-  `Deliverable` (prompt-agent's contract): that is the line to check.
+  `Deliverable` (prompt-agent's contract) — that is the line to check.
+
+The matrix, so there is nothing to infer:
+
+| From ↓ / To → | team N | team M (M ≠ N) | no suffix (exempt) |
+|---|---|---|---|
+| **team N** | ✅ allowed | ❌ refuse — route via your conductor | ✅ allowed |
+| **no suffix (exempt)** | ✅ allowed | ✅ allowed | ✅ allowed |
 
 **When a task seems to need another team, do not mail the peer.** Route it
 through your team's conductor (`pi-developer-1` for team 1,
@@ -73,8 +84,8 @@ answers for its team. One accountable owner per team keeps the work graph from
 turning into a mesh.
 
 **Team membership is read from the agent name, nothing else** — no attribute,
-no config key. If a name does not carry a suffix, that agent is exempt by
-definition, which is why the fleet keeps the suffix convention intact.
+no config key. A name without a suffix is exempt by definition, which is why
+the fleet keeps the suffix convention intact.
 
 ## Pre-flight
 
