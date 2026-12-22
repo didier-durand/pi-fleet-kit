@@ -96,6 +96,87 @@ bash "$SKILL_DIR/host-exec" export my-rig /var/log/app.log ./app.log
 Paths are space-separated tokens (no spaces in paths — see the gateway
 sketch); every transfer is audited like an exec, with byte counts.
 
+## Docker verbs (operating the host's containers)
+
+The same gateway can carry a **fifth verb**, `docker`, which runs the host's
+`docker` CLI under an allowlist. This is the answer to "let an agent run
+docker commands" that does **not** mount a socket and does **not** need a
+`docker` CLI in the image: the agent sends a verb, the host executes it.
+
+```text
+host-exec docker ps --format '{{.Names}}'
+host-exec docker logs --tail 200 pi-coding-2
+host-exec docker restart pi-review-1
+```
+
+### The allowlist is the policy
+
+| Class | Verbs | Default |
+|---|---|---|
+| **read** | `ps`, `images`, `version`, `info`, `inspect`, `logs --tail ≤ 500`, `stats --no-stream` | **allowed** |
+| **lifecycle** | `restart`, `stop`, `start` — **only** containers whose name matches `^pi-` | **opt-in per agent** (`DOCKER_WRITE=1`) |
+| **always refused** | `run`, `create`, `exec`, `rm`, `rmi`, `compose`, `build`, `pull`, `push`, `login`, `system`, `volume`, `network`, `secret`, `config`, `swarm`, `node`, `cp`, `commit`, `save`, `load`, `attach`, `events`, `top`, `update` | — |
+
+Why exactly these:
+
+- **`run`/`create`/`build`/`compose` are refused** because they are how a
+  container reaches the host filesystem (`-v /:/host`), joins host
+  namespaces (`--pid host`, `--privileged`), or publishes ports. Allowing
+  them would make the allowlist theatre — one verb undoes the rest.
+- **`exec` is refused** — running commands *inside* another container is the
+  `exec` verb's own scope, already governed by its own rules.
+- **`cp`, `save`, `load`, `commit`** are refused as **exfiltration/import
+  paths**: they move arbitrary host or container files across the boundary
+  without passing the audited `import`/`export` verbs.
+- **`attach` and `events`** are refused because they are *streams*: a
+  forced-command gateway has no way to bound them, and a stuck stream is a
+  hung agent.
+- **`logs`/`stats` are bounded** (`--tail ≤ 500`, `--no-stream`) for the same
+  reason — an unbounded log dump can fill the agent's context and its disk.
+
+### Target restriction for lifecycle verbs
+
+`restart`, `stop` and `start` accept only a container name matching `^pi-`
+(the fleet's own agents), and — when `DOCKER_SELF_ONLY=1` is set for an
+agent — only `pi-<its own id>`. A read verb is unrestricted: knowing that a
+host container exists is not a power, and the fleet already exposes its own
+topology in `/fleet/agent-registry.md`.
+
+### What this buys, and what it does not
+
+- **Buys**: no socket in any container, no daemon API stream, per-agent
+  identity on every call, one audit line per verb, revocation by deleting an
+  `authorized_keys` line. The agent cannot create, delete, mount, exec or
+  exfiltrate — the four things that actually matter.
+- **Does not buy**: a full `docker` experience. No `compose up`, no image
+  builds, no `exec`. If an agent needs those, that is a different decision
+  (DinD — see the options discussion) and a different document.
+
+### Gateway sketch for the verb
+
+```bash
+docker\ *)
+  req="${req#docker }"
+  # verb = first token; refuse anything outside the allowlist before running
+  verb="${req%% *}"
+  case "$verb" in
+    ps|images|version|info|inspect) exec "$DOCKER" $req ;;
+    logs)    [[ "$req" == *--tail* ]] || { echo "refused: logs needs --tail" >&2; exit 1; }
+             exec "$DOCKER" $req ;;
+    stats)   [[ "$req" == *--no-stream* ]] || { echo "refused: stats needs --no-stream" >&2; exit 1; }
+             exec "$DOCKER" $req ;;
+    restart|stop|start)
+             [[ "${DOCKER_WRITE:-0}" == "1" ]] || { echo "refused: lifecycle verbs are opt-in (DOCKER_WRITE=1)" >&2; exit 1; }
+             target="${req#* }"; target="${target%% *}"
+             [[ "$target" =~ ^pi-[a-z0-9-]+$ ]] || { echo "refused: lifecycle verbs are limited to pi-* containers" >&2; exit 1; }
+             exec "$DOCKER" $req ;;
+    *)       echo "refused: docker verb '$verb' is not in the allowlist" >&2; exit 1 ;;
+  esac ;;
+```
+
+Every branch is logged with the agent id and the full request before the
+`case` runs — the audit line is the same shape as for `exec`/`import`/`export`.
+
 ## Host setup (one-time, macOS primary target)
 
 1. **Enable Remote Login** on the host (macOS: System Settings → Sharing
@@ -189,7 +270,7 @@ esac
 
 | Layer | Change | Who |
 |---|---|---|
-| Host | Remote Login on, gateway script, `authorized_keys` lines, per-agent keys | operator, once |
+| Host | Remote Login on, gateway script (exec · import · export · **docker**), `authorized_keys` lines, per-agent keys | operator, once |
 | Sandbox image | `ssh` client present (verify; add only if missing) | one image build |
 | compose.yml | one key mount + `known_hosts` mount **per authorized agent** — none for the rest | per agent, opt-in |
 | Skills | `host-exec` skill: SKILL.md + the `host-exec` wrapper as an auxiliary file in the skill dir (mounted everywhere already) | one skill dir |
@@ -223,6 +304,8 @@ mailbox, telemetry — is untouched.
 1. the `host-exec` skill: SKILL.md + wrapper script in the skill dir (plain `ssh` remains the baseline capability)
 2. Sandbox image: verify/enable the ssh client; toolchain smoke 6 → 7
 3. Gateway script + host setup instructions verified end-to-end (one
-   agent, one ephemeral target)
+   agent, one ephemeral target) — plus the `docker` verb allowlist, with a
+   test per refusal branch (`run`, `exec`, `cp`, `attach`, unbounded `logs`,
+   lifecycle without `DOCKER_WRITE=1`, lifecycle on a non-`pi-` container)
 4. compose mounts for the authorized agents; registry regeneration
 5. Doc cross-links: README doc map, run-your-own-fleet, skill mention
