@@ -65,7 +65,8 @@ because everything in the daemon becomes reachable to it.
 
   pi-testing-1:
     environment:
-      - DOCKER_HOST=tcp://pi-dind-1:2375    # ← the only change to the agent
+      - DOCKER_HOST=tcp://pi-dind-1:2375    # ← the capability
+      - PI_DIND=1                           # ← the marker: "you are in DinD"
     depends_on:
       - pi-dind-1
 
@@ -116,11 +117,14 @@ docker compose -p pi-testing-1 up -d              # compose projects too
 
 A tiny wrapper injects the prefix automatically, so the agent cannot forget
 it; the convention is what keeps two agents of the same team from colliding
-on tags, names and compose projects. **Where it lives**: a script shipped in
-the `run-live-tests` skill directory (like `host-exec`'s wrapper), invoked by
-path — not an image binary, so it versions with the skill. **Until it ships,
-neither the prefix nor the team guard is enforced**: both are documentation,
-and this section is the specification for implementation step 5.
+on tags, names and compose projects. **Where it lives**: `fleet/docker-guard.sh`, **not** in a skill directory.
+`fleet/` is mounted read-only into *every* agent at `/fleet` by construction,
+so the guard reaches any agent that ever gets a `DOCKER_HOST` — whereas a
+skill-directory script would only reach the agents that happen to carry that
+skill, which is exactly the capability-without-guard split the guard exists to
+prevent. **Until it ships, neither the prefix nor the team guard is enforced**:
+both are documentation, and this section is the specification for
+implementation step 5.
 
 ## Wiring another agent (the procedure)
 
@@ -158,14 +162,16 @@ which is the only kind of record that does not drift.
 
 ### The guard (explicit parse, no compose keys)
 
-**The daemon must be named `pi-dind-<team>`** — that is the contract the guard
-enforces, and it is stated here so nobody discovers it by being refused. A
-suffix-less daemon (`dind`), a unix socket, or a decorated name
-(`pi-dind-1-backup`) is refused: fail-closed, because an unparseable daemon is
-a daemon whose team nobody can check.
+**The daemon must be named `pi-dind-<team>` and listen on 2375** — that is the
+contract the guard enforces, stated here so nobody discovers it by being
+refused. A suffix-less daemon (`dind`), a unix socket, a decorated name
+(`pi-dind-1-backup`) or a different port is refused: fail-closed, because an
+unparseable endpoint is an endpoint whose team nobody can check — and a wrong
+port would otherwise surface as a TLS/handshake error that reads like a network
+fault.
 
 ```bash
-if [[ ! "${DOCKER_HOST:-}" =~ ^tcp://pi-dind-([0-9]+):[0-9]+$ ]]; then
+if [[ ! "${DOCKER_HOST:-}" =~ ^tcp://pi-dind-([0-9]+):2375$ ]]; then
   echo "refusing: DOCKER_HOST must be tcp://pi-dind-<team>:<port> (got: ${DOCKER_HOST:-unset})" >&2
   exit 1
 fi
@@ -190,6 +196,7 @@ wrong by parsing with `##*-`:
 | `tcp://dind:2375` | — | refuse: daemon has no team |
 | `tcp://pi-dind-1-backup:2375` | — | refuse: decorated name |
 | `tcp://pi-dind-01:2375` | `01` | allow only for an agent named `*-01` |
+| `tcp://pi-dind-1:2376` | — | refuse: wrong port (the wiring says 2375) |
 | unset | — | refuse: no route configured (see the failure mode below) |
 
 ## Privilege — the honest choice
@@ -296,7 +303,7 @@ docker ps --format '{{.Names}}' | grep -c . # nothing left behind
 | CI | `dind-smoke.yml` |
 | skill/wrapper | the `docker` prefix wrapper with the team-suffix guard |
 | docs | this file + a README doc-map line |
-| constraint | infrastructure services must **never** mount `/workspace` — `utils/list-agents.sh` counts services by that mount, so a daemon with one would be treated as an agent |
+| constraint | `/workspace` is the **agent contract**: `utils/list-agents.sh` selects services by that mount, so infrastructure must never mount it (a daemon would be counted as an agent) and an agent must always mount it (otherwise it silently disappears from the fleet test and the exchange-dir setup) |
 
 ## Verifying this design's claims
 
