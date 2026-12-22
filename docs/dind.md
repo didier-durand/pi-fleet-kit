@@ -160,6 +160,47 @@ hand-maintained table here: the registry is generated from compose by
 `DOCKER_HOST` line added without regenerating therefore fails the commit —
 which is the only kind of record that does not drift.
 
+### How the guard is actually invoked (the `PATH` shim)
+
+A check nobody calls enforces nothing. The guard is therefore **wired into the
+command itself**: the image ships `/usr/local/bin/docker` as a shim that runs
+the guard, injects the agent's prefix, and then executes the real CLI
+(`/usr/bin/docker` from `docker-ce-cli`). `/usr/local/bin` precedes `/usr/bin`
+in `PATH`, so an agent typing `docker …` goes through it — no discipline
+required, nothing to remember.
+
+```text
+agent:  docker build -t app-tests .        (the only thing it ever types)
+  ↓ /usr/local/bin/docker  (the shim)
+  1. guard:   DOCKER_HOST is tcp://pi-dind-<my team>:2375, else refuse
+  2. prefix:  build -t app-tests → -t pi-testing-1-app-tests
+  3. exec:    /usr/bin/docker build -t pi-testing-1-app-tests .
+```
+
+What the shim prefixes, and what it refuses:
+
+| Verb | Shim behaviour |
+|---|---|
+| `build -t <tag>` | tag becomes `pi-<agent>-<tag>` (idempotent: an already-prefixed tag is left alone) |
+| `run`, `create` | `--name` prefixed; **no `--name`** → one is generated (`pi-<agent>-<random>`) |
+| `compose …` | `-p pi-<agent>` added unless already present |
+| `rm`, `rmi`, `exec`, `logs`, `stop`, `start`, `restart`, `inspect` | the **target must already be `pi-<agent>-*`** — touching a peer's containers is refused, which is what keeps a shared daemon honest inside a team |
+| anything it cannot parse | **refused** (fail-closed), with the expected shape |
+
+An agent with **no** `DOCKER_HOST` gets `refusing: this agent is not wired to a
+daemon` — which is the accurate answer, and better than *"Cannot connect to the
+Docker daemon"*.
+
+Two consequences to accept:
+
+1. **`docker` is no longer the stock CLI.** The toolchain smoke must assert
+   both that the shim exists and that it delegates (`docker --version` through
+   the shim equals the real CLI's version), otherwise a broken shim would look
+   like a broken Docker.
+2. **The skill explains, the shim enforces.** `run-live-tests` still documents
+   *why* names are prefixed and *when* to prune; that text is guidance, not the
+   mechanism.
+
 ### The guard (explicit parse, no compose keys)
 
 **The daemon must be named `pi-dind-<team>` and listen on 2375** — that is the
@@ -301,7 +342,8 @@ docker ps --format '{{.Names}}' | grep -c . # nothing left behind
 | image build | one CI run, then the documented rebuild cycle |
 | host | nothing (no socket, no daemon port on the host) |
 | CI | `dind-smoke.yml` |
-| skill/wrapper | the `docker` prefix wrapper with the team-suffix guard |
+| `fleet/docker-guard.sh` | the guard + prefix injector (mounted read-only into every agent) |
+| image | `/usr/local/bin/docker` shim → guard → `/usr/bin/docker`; toolchain smoke asserts the shim delegates |
 | docs | this file + a README doc-map line |
 | constraint | `/workspace` is the **agent contract**: `utils/list-agents.sh` selects services by that mount, so infrastructure must never mount it (a daemon would be counted as an agent) and an agent must always mount it (otherwise it silently disappears from the fleet test and the exchange-dir setup) |
 
@@ -342,5 +384,9 @@ was asserted without running this.)
    untouched (daemons are not agents).
 3. Image: CLI + smoke tool.
 4. `dind-smoke.yml`.
-5. Skill text: `run-live-tests` gains "containers run in YOUR daemon — prefix
-   names, `--rm`, prune, and never mount the Pi home".
+5. Three artifacts, in this order: **`fleet/docker-guard.sh`** (guard +
+   prefix injector) → **the `/usr/local/bin/docker` shim** in the image
+   (+ smoke assertion that it delegates) → **`run-live-tests` text** ("containers
+   run in YOUR daemon — names are prefixed for you, `--rm`, prune, never mount
+   the Pi home"). Step 5 is not done until the shim is in the image and the
+   smoke proves it: prose alone changes nothing.
