@@ -18,8 +18,21 @@ REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 COMPOSE="${1:-$REPO_DIR/compose.yml}"
 [[ -f "$COMPOSE" ]] || { echo "error: no compose file: $COMPOSE" >&2; exit 1; }
 
-# docker compose config resolves the .env interpolation, so the image is the
-# real one (PI_SANDBOX_IMAGE), not the literal "${PI_SANDBOX_IMAGE}" string.
+# Two backends, ONE definition (a service mounting a /workspace bind):
+#   - docker available → `docker compose config` (authoritative: interpolation
+#     resolved, profiles applied)
+#   - otherwise (pre-commit hook, a laptop without docker) → the same rule
+#     parsed from the YAML text with awk
+if ! command -v docker >/dev/null 2>&1 || ! docker compose -f "$COMPOSE" config >/dev/null 2>&1; then
+  awk '
+    /^services:/ { f = 1; next }
+    f && /^[^ #]/ { f = 0 }
+    f && /^  [a-z0-9-]+:$/ { svc = $1; sub(/:$/, "", svc) }
+    f && svc != "" && /pi-agents\/[a-z0-9-]+:\/workspace/ { print svc }
+  ' "$COMPOSE" | sort -u
+  exit 0
+fi
+
 docker compose -f "$COMPOSE" config --format json 2>/dev/null \
   | node -e '
     let s = "";

@@ -66,7 +66,9 @@ end_group
 step "3. protocol identity parity (send.sh header vs ENVELOPE_PROTOCOL/VERSION)"
 TS_PROTOCOL="$(sed -n 's/.*ENVELOPE_PROTOCOL = "\(.*\)".*/\1/p' "$ENVELOPE" | head -1)"
 TS_VERSION="$(sed -n 's/.*ENVELOPE_VERSION = "\(.*\)".*/\1/p' "$ENVELOPE" | head -1)"
-[ -n "$TS_PROTOCOL" ] && [ -n "$TS_VERSION" ] || bad "could not read ENVELOPE_PROTOCOL/ENVELOPE_VERSION from src/envelope.ts"
+if [ -z "$TS_PROTOCOL" ] || [ -z "$TS_VERSION" ]; then
+	bad "could not read ENVELOPE_PROTOCOL/ENVELOPE_VERSION from src/envelope.ts"
+fi
 grep -q "PROTOCOL=\"$TS_PROTOCOL\"" "$SEND" || bad "send.sh protocol differs from src/envelope.ts ENVELOPE_PROTOCOL ('$TS_PROTOCOL')"
 grep -q "VERSION=\"$TS_VERSION\"" "$SEND" || bad "send.sh version differs from src/envelope.ts ENVELOPE_VERSION ('$TS_VERSION')"
 [ "$fail" = 0 ] && ok "send.sh and envelope.ts agree: $TS_PROTOCOL / $TS_VERSION"
@@ -75,11 +77,15 @@ end_group
 # --- 4. roster parity: skill's peer list vs compose.yml services ----------------
 step "4. roster parity (skill's fleet list vs compose.yml services)"
 # the roster lives on ONE line in the skill: extract the backticked ids from it
+# the sed/grep patterns are literal (backticks are data, not expansion)
+# shellcheck disable=SC2016
 SKILL_ROSTER="$(sed -n '/The full fleet roster:/,/recipient id/p' "$SKILL/SKILL.md" | grep -o '`[a-z][a-z0-9-]*`' | tr -d '`' | sort)"
-# the agents are the pi-* SERVICES (the compose file also declares backend
-# services and top-level named volumes — neither is a peer a request can be
-# addressed to); scope the parse to the services: block
-COMPOSE_ROSTER="$(awk '/^services:/{f=1; next} f && /^[^ #]/{f=0} f && /^  pi-[a-z0-9-]+:/{sub(/^  /,""); sub(/:.*$/, ""); print}' "$COMPOSE" | sort)"
+# The agents are the services that mount a /workspace — NOT every pi-* service.
+# Infrastructure carries a pi- name too (the per-team DinD daemons pi-dind-1/2),
+# and a name-prefix filter would demand that a daemon be listed as a peer a
+# request can be addressed to. utils/list-agents.sh is the single definition
+# (it is what the fleet test and the host setup use).
+COMPOSE_ROSTER="$("$REPO/utils/list-agents.sh" "$COMPOSE" | sort)"
 [ -n "$SKILL_ROSTER" ] || bad "could not extract the roster line from SKILL.md"
 DIFF="$(comm -3 <(printf '%s\n' "$SKILL_ROSTER") <(printf '%s\n' "$COMPOSE_ROSTER") | tr -d '\t \n' || true)"
 if [ -n "$DIFF" ]; then
@@ -105,6 +111,8 @@ SEND_SH="$SEND" "$SEND" pi-b "$BODY" > "$TMP/out1" 2>&1 \
 	|| { bad "plain send failed: $(cat "$TMP/out1")"; end_group; exit 1; }
 grep -q '^sent: .*type=request id=msg-' "$TMP/out1" || bad "plain send did not print the expected 'sent:' line"
 ENV1="$(ls "$TMP/pi-b/inbox")"
+# literal JS for node: no shell expansion intended
+# shellcheck disable=SC2016
 TMP="$TMP" ENV1="$ENV1" node -e '
 const fs = require("fs");
 const env = JSON.parse(fs.readFileSync(`${process.env.TMP}/pi-b/inbox/${process.env.ENV1}`, "utf8"));
@@ -113,7 +121,7 @@ if (keys.slice(0, 3).join(",") !== "protocol,version,type") { console.error("hea
 ' || bad "the sent envelope does not carry the protocol,version,type header order"
 "$SEND" pi-b "$BODY" --attach="$BODY" > "$TMP/out2" 2>&1 \
 	|| { bad "attach send failed: $(cat "$TMP/out2")"; end_group; exit 1; }
-[ "$(ls "$TMP/pi-b/attachments" | wc -l)" = 1 ] || bad "attach send did not stage exactly one attachments/<msg-id>/ dir"
+[ "$(find "$TMP/pi-b/attachments" -maxdepth 1 -mindepth 1 | wc -l)" = 1 ] || bad "attach send did not stage exactly one attachments/<msg-id>/ dir"
 # failure paths: loud, exit 1, actionable
 if "$SEND" pi-nobody "$BODY" >/dev/null 2>&1; then bad "unknown recipient must fail (exit 1)"; else :; fi
 if env -u PI_TRIGGER_DIR "$SEND" pi-b "$BODY" >/dev/null 2>&1; then bad "missing PI_TRIGGER_DIR must fail (exit 1)"; else :; fi

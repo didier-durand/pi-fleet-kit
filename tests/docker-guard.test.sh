@@ -1,0 +1,204 @@
+#!/usr/bin/env bash
+# Unit tests for fleet/docker-guard.sh — no Docker daemon needed.
+#
+# The guard is the only path to `docker` for a fleet agent, so its refusals are
+# the security boundary: each case below asserts the exact behaviour the design
+# promises (docs/dind.md). Run from the repo root:
+#   bash tests/docker-guard.test.sh
+set -uo pipefail
+
+REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+GUARD="$REPO_DIR/fleet/docker-guard.sh"
+STUB_DIR="$(mktemp -d)"
+trap 'rm -rf "$STUB_DIR"' EXIT
+
+# a stub "real" docker that prints what it was asked to run, one arg per line
+cat > "$STUB_DIR/docker" <<'STUB'
+#!/usr/bin/env bash
+printf 'EXEC %s\n' "$*"
+STUB
+chmod +x "$STUB_DIR/docker"
+
+pass=0
+fail=0
+
+# run_case <name> <expect: exec|refuse|refuse-match> <agent> <docker-host> <args…>
+run_case() {
+	local name="$1" expect="$2" agent="$3" host="$4"
+	shift 4
+	local out rc ok
+	out="$(PI_AGENT_ID="$agent" DOCKER_HOST="$host" PI_REAL_DOCKER="$STUB_DIR/docker" \
+		bash "$GUARD" "$@" 2>&1)"
+	rc=$?
+	ok=1
+	case "$expect" in
+		exec)   { [[ $rc -eq 0 && "$out" == EXEC* ]]; } || ok=0 ;;
+		EXEC*)
+			# a glob is intended here: generated container names vary
+			# shellcheck disable=SC2053
+			{ [[ $rc -eq 0 && "$out" == $expect ]]; } || ok=0 ;;
+		refuse) { [[ $rc -ne 0 && "$out" == refusing:* ]]; } || ok=0 ;;
+		*)      { [[ $rc -ne 0 && "$out" == *"$expect"* ]]; } || ok=0 ;;
+	esac
+	if (( ok )); then
+		printf '  ok   %s\n' "$name"; pass=$((pass + 1))
+	else
+		printf '  FAIL %s\n       expected %s, got rc=%s out=%s\n' "$name" "$expect" "$rc" "${out//$'\n'/ | }"
+		fail=$((fail + 1))
+	fi
+}
+
+echo "docker-guard: wiring and team boundary"
+run_case "wired, same team"                 exec  pi-testing-1 tcp://pi-dind-1:2375 ps
+run_case "cross-team daemon refused"        refuse pi-testing-2 tcp://pi-dind-1:2375 ps
+run_case "cross-cutting agent, any daemon"  exec  pi-research  tcp://pi-dind-2:2375 ps
+run_case "socket mount refused"             "must be tcp" pi-testing-1 unix:///var/run/docker.sock ps
+run_case "no team in daemon name"           "must be tcp" pi-testing-1 tcp://dind:2375 ps
+run_case "wrong port refused"               "must be tcp" pi-testing-1 tcp://pi-dind-1:2376 ps
+run_case "unwired agent refused"            "not wired"  pi-testing-1 "" ps
+
+echo "docker-guard: prefix injection"
+run_case "build tag prefixed"               "EXEC build -t pi-testing-1-app ." pi-testing-1 tcp://pi-dind-1:2375 build -t app .
+run_case "build tag idempotent"             "EXEC build -t pi-testing-1-app ." pi-testing-1 tcp://pi-dind-1:2375 build -t pi-testing-1-app .
+run_case "run --name prefixed"              "EXEC run --name pi-testing-1-rig alpine true" pi-testing-1 tcp://pi-dind-1:2375 run --name rig alpine true
+
+echo "docker-guard: existing objects are agent-scoped"
+run_case "rm own container"                 "EXEC rm pi-testing-1-rig" pi-testing-1 tcp://pi-dind-1:2375 rm pi-testing-1-rig
+run_case "rm peer container refused"        "off limits" pi-testing-1 tcp://pi-dind-1:2375 rm pi-coding-1-rig
+run_case "exec peer container refused"      "off limits" pi-testing-1 tcp://pi-dind-1:2375 exec pi-coding-1-rig sh
+run_case "logs own container"               "EXEC logs --tail 50 pi-testing-1-rig" pi-testing-1 tcp://pi-dind-1:2375 logs --tail 50 pi-testing-1-rig
+
+echo "docker-guard: unknown verbs fail closed"
+run_case "system prune refused"             "not allowed" pi-testing-1 tcp://pi-dind-1:2375 system prune -af
+run_case "no verb refused"                  "usage" pi-testing-1 tcp://pi-dind-1:2375
+
+echo "docker-guard: mounts are scoped to the agent's own workspace"
+run_case "own workspace allowed"            "EXEC run --name pi-testing-1-x -v /pi-agents/pi-testing-1:/src alpine ls" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --name x -v /pi-agents/pi-testing-1:/src alpine ls
+run_case "peer workspace refused"           "outside your workspace" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --rm -v /pi-agents/pi-coding-2:/x alpine cat /x/f
+run_case "peer workspace via --volume= refused" "outside your workspace" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --rm --volume=/pi-agents/pi-coding-2:/x alpine ls /x
+run_case "peer workspace via --mount refused"   "outside your workspace" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --rm --mount type=bind,source=/pi-agents/pi-coding-2,target=/x alpine ls /x
+run_case "named volume via --mount prefixed" "EXEC run --name pi-testing-1-x --rm --mount type=volume,source=pi-testing-1-mydata,target=/x alpine ls /x" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --name x --rm --mount type=volume,source=mydata,target=/x alpine ls /x
+run_case "volumes-from refused"             "not allowed" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --rm --volumes-from pi-coding-2-x alpine ls /
+run_case "host path refused"                "outside your workspace" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --rm -v /etc:/x alpine ls /x
+
+echo "docker-guard: privilege and namespace overrides are refused"
+run_case "--privileged refused"             "not allowed" pi-testing-1 tcp://pi-dind-1:2375 run --rm --privileged alpine id
+run_case "--pid=host refused"               "not allowed" pi-testing-1 tcp://pi-dind-1:2375 run --rm --pid=host alpine ps aux
+run_case "--net=host refused"               "not allowed" pi-testing-1 tcp://pi-dind-1:2375 run --rm --net=host alpine true
+run_case "--cap-add refused"                "not allowed" pi-testing-1 tcp://pi-dind-1:2375 run --rm --cap-add=SYS_ADMIN alpine true
+run_case "--device refused"                 "not allowed" pi-testing-1 tcp://pi-dind-1:2375 run --rm --device /dev/sda alpine true
+run_case "--security-opt refused"           "not allowed" pi-testing-1 tcp://pi-dind-1:2375 run --rm --security-opt seccomp=unconfined alpine true
+
+echo "docker-guard: every target is checked, not just the first"
+run_case "rm peer as 2nd target refused"    "off limits" pi-testing-1 tcp://pi-dind-1:2375 rm -f pi-testing-1-mine pi-coding-2-theirs
+run_case "stop peer as 2nd target refused"  "off limits" pi-testing-1 tcp://pi-dind-1:2375 stop pi-testing-1-mine pi-coding-2-theirs
+run_case "rm two own containers allowed"    "EXEC rm -f pi-testing-1-a pi-testing-1-b" \
+	pi-testing-1 tcp://pi-dind-1:2375 rm -f pi-testing-1-a pi-testing-1-b
+
+echo "docker-guard: build contexts stay in the agent's filesystem"
+run_case "relative context allowed"         "EXEC build -t pi-testing-1-x ." pi-testing-1 tcp://pi-dind-1:2375 build -t x .
+run_case "/workspace context allowed"       "EXEC build -t pi-testing-1-x /workspace" pi-testing-1 tcp://pi-dind-1:2375 build -t x /workspace
+run_case "daemon-side context refused"      "must live under /workspace" pi-testing-1 tcp://pi-dind-1:2375 build -t x /pi-agents/pi-coding-2
+
+echo "docker-guard: traversal and alternate mount spellings (round-3 blockers)"
+run_case ".. traversal to a peer refused"    "must not contain" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --rm -v /pi-agents/pi-testing-1/../pi-coding-2:/x alpine ls /x
+run_case ".. traversal to the host refused"  "must not contain" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --rm -v /pi-agents/pi-testing-1/../../../etc:/x alpine ls /x
+run_case "-v= short form checked"            "outside your workspace" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --rm -v=/pi-agents/pi-coding-2:/x alpine ls /x
+run_case "-v= own workspace allowed"         "EXEC run --name pi-testing-1-x -v=/pi-agents/pi-testing-1:/src alpine ls" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --name x -v=/pi-agents/pi-testing-1:/src alpine ls
+run_case "unknown -v spelling refused"       "unrecognised mount option" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --rm -vfoo alpine ls /
+run_case ".. traversal via --mount refused"  "must not contain" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --rm --mount type=bind,source=/pi-agents/pi-testing-1/../pi-coding-2,target=/x alpine ls /x
+run_case "anonymous volume allowed"          "EXEC run --name pi-testing-1-x -v /data alpine ls /data" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --name x -v /data alpine ls /data
+run_case "named volume prefixed"             "EXEC run --name pi-testing-1-x -v pi-testing-1-mydata:/data alpine ls /data" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --name x -v mydata:/data alpine ls /data
+
+echo "docker-guard: compose is refused until a validator exists"
+run_case "compose up refused"                "not available through the guard" \
+	pi-testing-1 tcp://pi-dind-1:2375 compose -f /workspace/compose.yml up -d
+run_case "compose run refused"               "not available through the guard" \
+	pi-testing-1 tcp://pi-dind-1:2375 compose run --rm evil cat /etc/passwd
+
+echo "docker-guard: one case per ATTACHMENT KIND (the review's matrix)"
+# path
+run_case "path: own workspace ok"        "EXEC run --name pi-testing-1-x -v /pi-agents/pi-testing-1:/s alpine ls" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --name x -v /pi-agents/pi-testing-1:/s alpine ls
+run_case "path: peer refused"            "outside your workspace" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --rm -v /pi-agents/pi-coding-2:/s alpine ls
+# namespace
+run_case "namespace: --pid=host refused" "not allowed" pi-testing-1 tcp://pi-dind-1:2375 run --rm --pid=host alpine true
+run_case "namespace: --network=container peer refused" "not allowed" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --rm --network=container:pi-coding-2-theirs alpine true
+run_case "namespace: --net=container peer refused"     "not allowed" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --rm --net=container:pi-coding-2-theirs alpine true
+run_case "namespace: --ipc=container peer refused"     "not allowed" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --rm --ipc=container:pi-coding-2-theirs alpine true
+# volume
+run_case "volume: peer's named volume unreachable (prefixed)" \
+	"EXEC run --name pi-testing-1-x -v pi-testing-1-pi-coding-2-data:/x alpine ls" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --name x -v pi-coding-2-data:/x alpine ls
+run_case "volume: relative source refused" "absolute path or a plain volume name" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --rm -v ../pi-coding-2:/x alpine ls
+run_case "volume: --volumes-from refused"  "not allowed" pi-testing-1 tcp://pi-dind-1:2375 run --rm --volumes-from peer alpine true
+# device
+run_case "device: --device refused"       "not allowed" pi-testing-1 tcp://pi-dind-1:2375 run --rm --device /dev/sda alpine true
+# capability
+run_case "capability: --privileged refused" "not allowed" pi-testing-1 tcp://pi-dind-1:2375 run --rm --privileged alpine true
+run_case "capability: --cap-add refused"    "not allowed" pi-testing-1 tcp://pi-dind-1:2375 run --rm --cap-add=SYS_ADMIN alpine true
+# network
+run_case "network: --net=host refused"      "not allowed" pi-testing-1 tcp://pi-dind-1:2375 run --rm --net=host alpine true
+
+echo "docker-guard: build cannot reach the fleet network"
+run_case "build --network=host refused"     "only --network=none" pi-testing-1 tcp://pi-dind-1:2375 build --network=host -t x .
+run_case "build --network=none allowed"     "EXEC build --network=none -t pi-testing-1-x ." \
+	pi-testing-1 tcp://pi-dind-1:2375 build --network=none -t x .
+
+echo "docker-guard: -- ends docker's flags"
+run_case "command arg after -- is not a mount" "EXEC run --name pi-testing-1-x --rm alpine -- -v /etc:/x" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --name x --rm alpine -- -v /etc:/x
+
+echo "docker-guard: IDENTITY — an allowed call reaches the CLI unchanged"
+# The invariant: for allowed input, the EXEC line equals what the agent typed
+# (plus the documented rewrites: tag, --name, project, volume source). Every
+# case here is an input that needs NO rewrite, so it must come out identical.
+identity() {  # identity <name> <args…>
+	local name="$1"; shift
+	local out
+	out="$(PI_AGENT_ID=pi-testing-1 DOCKER_HOST=tcp://pi-dind-1:2375 PI_REAL_DOCKER="$STUB_DIR/docker" \
+		bash "$GUARD" "$@" 2>&1)"
+	if [[ "$out" == "EXEC $*" ]]; then
+		printf '  ok   %s\n' "$name"; pass=$((pass + 1))
+	else
+		printf '  FAIL %s\n       expected EXEC %s\n       got      %s\n' "$name" "$*" "$out"
+		fail=$((fail + 1))
+	fi
+}
+
+identity "ps"                       ps -a
+identity "images"                   images --format '{{.Repository}}'
+identity "version"                  version --format '{{.Server.Version}}'
+run_case "own volume already prefixed (unchanged)" \
+	"EXEC run --name pi-testing-1-* -v pi-testing-1-data:/x alpine ls /x" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --rm -v pi-testing-1-data:/x alpine ls /x
+run_case "own bind (name generated)"      "EXEC run --name pi-testing-1-*-v /pi-agents/pi-testing-1:/s alpine ls /s" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --rm -v /pi-agents/pi-testing-1:/s alpine ls /s
+identity "exec with -- command"     exec pi-testing-1-x -- ls -l /
+identity "exec with flags"          exec -e A=b pi-testing-1-x env
+identity "rm -- own container"      rm -- pi-testing-1-x
+identity "logs with --tail"         logs --tail 50 pi-testing-1-x
+identity "build with own tag"       build -t pi-testing-1-app .
+
+printf '\ndocker-guard: %d passed, %d failed\n' "$pass" "$fail"
+(( fail == 0 ))

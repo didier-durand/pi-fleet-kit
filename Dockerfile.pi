@@ -51,6 +51,30 @@ RUN PY_ARCH=$(case "${TARGETARCH:-$(uname -m)}" in arm64|aarch64) echo aarch64 ;
  && /usr/local/bin/python3 --version \
  && /usr/local/bin/python3 -m pip --version
 
+# Docker CLI (static binary, pinned): the testing agents run containers in a
+# per-team DinD daemon (docs/dind.md), so they need the client. Static build =
+# no engine, no apt repo, arch-agnostic via TARGETARCH. The COMPOSE plugin is
+# fetched separately (the static tarball does not carry it).
+ARG DOCKER_CLI_VERSION=27.5.1
+ARG COMPOSE_VERSION=2.40.3
+RUN D_ARCH=$(case "${TARGETARCH:-$(uname -m)}" in arm64|aarch64) echo aarch64 ;; *) echo x86_64 ;; esac) \
+ && curl -fsSL "https://download.docker.com/linux/static/stable/${D_ARCH}/docker-${DOCKER_CLI_VERSION}.tgz" -o /tmp/docker.tgz \
+ && tar -C /tmp -xzf /tmp/docker.tgz \
+ && mv /tmp/docker/docker /usr/bin/docker \
+ && rm -rf /tmp/docker /tmp/docker.tgz \
+ && mkdir -p /usr/local/lib/docker/cli-plugins \
+ && curl -fsSL "https://github.com/docker/compose/releases/download/v${COMPOSE_VERSION}/docker-compose-linux-${D_ARCH}" \
+      -o /usr/local/lib/docker/cli-plugins/docker-compose \
+ && chmod +x /usr/local/lib/docker/cli-plugins/docker-compose \
+ && /usr/bin/docker --version \
+ && /usr/bin/docker compose version
+
+# The PATH shim: /usr/local/bin precedes /usr/bin, so an agent typing `docker`
+# goes through the guard in fleet/ (mounted at /fleet). The real CLI stays at
+# /usr/bin/docker; the shim delegates to it when no fleet is mounted.
+COPY utils/docker-shim.sh /usr/local/bin/docker
+RUN chmod +x /usr/local/bin/docker
+
 # PI_INSTALL_BUST: the CI workflow passes a unique value per run (github.run_id),
 # forcing a fresh npm install — picks up the latest pi version from the
 # registry even when the Dockerfile hasn't changed (Docker layer cache

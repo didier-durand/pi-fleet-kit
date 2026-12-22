@@ -53,8 +53,19 @@ jobs:
         with:
           node-version: 24
 
+      # STRUCTURAL validation: the awk checker above is line-based and cannot
+      # see a malformed depends_on / anchors / merge keys. This one can.
+      - name: Compose validity (structural)
+        run: docker compose -f compose.yml config --quiet
+
       - name: Compose identity consistency (name defined once, derived everywhere)
         run: utils/check-compose-consistency.sh
+
+      # The guard is the only path to docker for a wired agent, so its cases
+      # must run on every PR — not only in dind-smoke (which needs main and a
+      # daemon). No daemon required: the tests stub the real CLI.
+      - name: Docker guard rules
+        run: bash tests/docker-guard.test.sh
 
       - name: Validate the message-agent skill
         run: utils/check-message-agent-skill.sh

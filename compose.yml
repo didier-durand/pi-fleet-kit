@@ -839,6 +839,10 @@ services:
       # Pi Packages auto-installed into the agent home on first launch:
       - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
+      # Per-team DinD (docs/dind.md): the capability and the marker.
+      # The guard in /fleet refuses a daemon of another team.
+      - DOCKER_HOST=tcp://pi-dind-1:2375
+      - PI_DIND=1
       - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-testing-1
       # content capture (owner's decision): prompts, answers and
       # tool I/O land on the spans as pi.content.text — R2 redaction applies
@@ -851,7 +855,12 @@ services:
     # the most recent session automatically (fresh start: /new inside pi):
     # Telemetry coupling (see x-otlp-depends): any agent run brings the
     # collector, Jaeger and the archive watchdog up first.
-    depends_on: *otlp-depends
+    depends_on:
+      # the team's daemon first, then the telemetry coupling (merge key: the
+      # anchor is a mapping, so it is merged, not nested as a list item)
+      <<: *otlp-depends
+      pi-dind-1:
+        condition: service_started
 
     command:
       ["--model", "${PI_FLEET_MODEL_1}", "--continue",
@@ -915,6 +924,10 @@ services:
       # Pi Packages auto-installed into the agent home on first launch:
       - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
+      # Per-team DinD (docs/dind.md): the capability and the marker.
+      # The guard in /fleet refuses a daemon of another team.
+      - DOCKER_HOST=tcp://pi-dind-2:2375
+      - PI_DIND=1
       - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-testing-2
       # content capture (owner's decision): prompts, answers and
       # tool I/O land on the spans as pi.content.text — R2 redaction applies
@@ -927,7 +940,12 @@ services:
     # the most recent session automatically (fresh start: /new inside pi):
     # Telemetry coupling (see x-otlp-depends): any agent run brings the
     # collector, Jaeger and the archive watchdog up first.
-    depends_on: *otlp-depends
+    depends_on:
+      # the team's daemon first, then the telemetry coupling (merge key: the
+      # anchor is a mapping, so it is merged, not nested as a list item)
+      <<: *otlp-depends
+      pi-dind-2:
+        condition: service_started
 
     command:
       ["--model", "${PI_FLEET_MODEL_2}", "--continue",
@@ -1046,6 +1064,39 @@ services:
       - otlp-collector
 
 
+  # --- per-team DinD daemons (docs/dind.md) ----------------------------------
+  # Infrastructure, NOT agents: they mount no /workspace, so utils/list-agents.sh
+  # does not select them and the registry does not list them. Rootless first —
+  # a privileged daemon would be host-equivalent trust (see the design doc).
+  pi-dind-1:
+    container_name: pi-dind-1
+    image: docker:dind-rootless
+    environment:
+      - DOCKER_TLS_CERTDIR=            # plain TCP 2375 on the fleet network
+    volumes:
+      - pi-dind-1-data:/var/lib/docker
+      # every workspace at the SAME path the agents see: Docker resolves -v on
+      # the daemon's filesystem, not the client's
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents:/pi-agents
+    security_opt:
+      - seccomp=unconfined             # rootless dind needs it for overlayfs
+      - apparmor=unconfined
+    restart: unless-stopped
+
+  pi-dind-2:
+    container_name: pi-dind-2
+    image: docker:dind-rootless
+    environment:
+      - DOCKER_TLS_CERTDIR=
+    volumes:
+      - pi-dind-2-data:/var/lib/docker
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents:/pi-agents
+    security_opt:
+      - seccomp=unconfined
+      - apparmor=unconfined
+    restart: unless-stopped
+
+
 volumes:
   # shared /data for the telemetry backend: CI capture file + host archive
   # + watchdog state/alerts (one volume — docker cp reads it in CI)
@@ -1061,3 +1112,5 @@ volumes:
   pi-personal-home:
   pi-testing-1-home:
   pi-testing-2-home:
+  pi-dind-1-data:
+  pi-dind-2-data:

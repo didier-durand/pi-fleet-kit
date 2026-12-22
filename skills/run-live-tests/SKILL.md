@@ -13,7 +13,7 @@ description: >
 
 # Run live tests
 
-Skill version: 1.0.0 (semver — matches tag skill-run-live-tests-1.0.0)
+Skill version: 1.1.2 (semver — matches tag skill-run-live-tests-1.1.2)
 Author: Didier Durand
 Date: 2026-12-14
 
@@ -30,7 +30,7 @@ looked — not a score to report.
 | Own workspace | work in your own clone; never in the author's tree | clone it: `git clone <url> <dir> && cd <dir> && git switch <branch>` |
 | Baseline green | the existing suite passes BEFORE you change anything | a red baseline is **finding #1** — report it, then test around it |
 | Tooling present | `.venv` + `pytest` (+ `pytest-cov`, `mypy`, `pylint` per best-practices-python) | create it; never test against system Python |
-| Runtime reachable | the live system starts (`docker compose up`, `make run`, …) and its logs/traces are visible | if it does not start, that IS the finding — capture the failure |
+| Runtime reachable | the live system starts (`docker run`, `make run`, …) and its logs/traces are visible — note that `docker compose` is refused in DinD | if it does not start, that IS the finding — capture the failure |
 | Isolation | your own containers/ports/dirs; no shared state with other agents | pick distinct ports and a scratch dir; never touch another agent's workspace |
 
 ## Phase 1 — Map the risk before writing a test
@@ -85,6 +85,39 @@ For each uncovered branch, in risk order:
    them. A test that needs a fixed clock gets a fixed clock injected.
 5. **One reason to fail**: a test asserting five things tells you nothing
    when it breaks.
+
+## Containers run in YOUR daemon (DinD)
+
+The testing agents are wired to a **private Docker daemon** for their team
+(`DOCKER_HOST=tcp://pi-dind-<team>:2375`, `PI_DIND=1`), not to the host's. What
+that means when you run `docker …`:
+
+- **You are not on the host daemon.** `docker ps` shows only what your team's
+  daemon runs; the fleet's own containers are invisible — and unreachable.
+- **Names are prefixed for you.** A shim in the image injects `pi-<agent>-` into
+  build tags, container names and compose projects, so two agents on one daemon
+  cannot collide. Type the plain name; the guard prefixes it.
+- **Existing objects are yours only.** `rm`, `exec`, `logs`, `stop`, `restart`
+  and `inspect` accept only `pi-<agent>-*`: a peer's container is refused, even
+  inside your team. That is deliberate — you cannot read another agent's
+  mounted workspace through its container.
+- **Paths are the daemon's.** `-v /pi-agents/<agent>:/src` — the daemon sees
+  `/pi-agents`, not your `/workspace`. A bind source must be **your own**
+  workspace: a peer's path (or a `..` that walks to it) is refused.
+- **Named volumes are prefixed** `pi-<agent>-` for you, because volume names
+  are daemon-global: `-v data:/x` becomes your own `pi-<agent>-data`. Anonymous
+  volumes (`-v /x`) are fine. Bind sources must be your own workspace.
+- **`docker compose` is not available** through the guard yet — it refuses the
+  verb, because a compose file could declare privileges or host mounts the
+  guard cannot check. Start multi-container systems with explicit `run`, or ask
+  the operator to bring the stack up.
+- **Clean up after a campaign**: `--rm` for one-shot runs, and
+  `docker system prune -af` for images you built — the daemon's disk is the
+  host's disk.
+
+If a `docker` call refuses with `this agent is not wired to a daemon`, that is
+the truth about your container, not a fault: report it, do not look for a
+socket.
 
 ## Phase 4 — Exercise the system live
 
