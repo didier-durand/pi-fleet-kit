@@ -244,12 +244,27 @@ wrong by parsing with `##*-`:
 | `tcp://pi-dind-1:2376` | — | refuse: wrong port (the wiring says 2375) |
 | unset | — | refuse: no route configured (see the failure mode below) |
 
+**Finding (2026-12-22, dind-smoke run 51001678065).** `docker:dind-rootless`
+does not start on a GitHub-hosted runner:
+
+```
+[rootlesskit:parent] error: failed to start the child: fork/exec /proc/self/exe: operation not permitted
+```
+
+rootlesskit needs unprivileged user namespaces, which the hosted runner kernel
+does not grant. Since CI is where this design is exercised, the fleet ships the
+**privileged** daemon and records it as the exception the table anticipates —
+the mitigation being the guard, which refuses `--privileged`, `--device`,
+`--cap-add`, `--security-opt` and any bind outside the agent's own workspace.
+If the host later gains unprivileged user namespaces, switch the image back and
+delete this paragraph.
+
 ## Privilege — the honest choice
 
 | Variant | Daemon flags | Blast radius | Notes |
 |---|---|---|---|
-| `docker:dind-rootless` | `--security-opt seccomp=unconfined` (apparmor likewise), cgroup v2 | **the user namespace** | **prerequisite**, not a preference — see below |
-| `docker:dind` | `privileged: true` | **host-equivalent** | only as a recorded exception, with the operator's sign-off |
+| `docker:dind-rootless` | `--security-opt seccomp=unconfined` (apparmor likewise), cgroup v2 | **the user namespace** | preferred — **but it does not start on GitHub-hosted runners** (see the finding below) |
+| `docker:dind` | `privileged: true` | **host-equivalent** | **shipped**, as a recorded exception with the operator's sign-off |
 
 **Why the privileged variant is host-equivalent, not "one kernel exploit
 away".** Inside a privileged daemon, an agent can run:
