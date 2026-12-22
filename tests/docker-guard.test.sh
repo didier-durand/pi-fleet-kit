@@ -33,7 +33,10 @@ run_case() {
 	ok=1
 	case "$expect" in
 		exec)   { [[ $rc -eq 0 && "$out" == EXEC* ]]; } || ok=0 ;;
-		EXEC*)  { [[ $rc -eq 0 && "$out" == "$expect" ]]; } || ok=0 ;;
+		EXEC*)
+			# a glob is intended here: generated container names vary
+			# shellcheck disable=SC2053
+			{ [[ $rc -eq 0 && "$out" == $expect ]]; } || ok=0 ;;
 		refuse) { [[ $rc -ne 0 && "$out" == refusing:* ]]; } || ok=0 ;;
 		*)      { [[ $rc -ne 0 && "$out" == *"$expect"* ]]; } || ok=0 ;;
 	esac
@@ -165,6 +168,37 @@ run_case "build --network=none allowed"     "EXEC build --network=none -t pi-tes
 echo "docker-guard: -- ends docker's flags"
 run_case "command arg after -- is not a mount" "EXEC run --name pi-testing-1-x --rm alpine -- -v /etc:/x" \
 	pi-testing-1 tcp://pi-dind-1:2375 run --name x --rm alpine -- -v /etc:/x
+
+echo "docker-guard: IDENTITY — an allowed call reaches the CLI unchanged"
+# The invariant: for allowed input, the EXEC line equals what the agent typed
+# (plus the documented rewrites: tag, --name, project, volume source). Every
+# case here is an input that needs NO rewrite, so it must come out identical.
+identity() {  # identity <name> <args…>
+	local name="$1"; shift
+	local out
+	out="$(PI_AGENT_ID=pi-testing-1 DOCKER_HOST=tcp://pi-dind-1:2375 PI_REAL_DOCKER="$STUB_DIR/docker" \
+		bash "$GUARD" "$@" 2>&1)"
+	if [[ "$out" == "EXEC $*" ]]; then
+		printf '  ok   %s\n' "$name"; pass=$((pass + 1))
+	else
+		printf '  FAIL %s\n       expected EXEC %s\n       got      %s\n' "$name" "$*" "$out"
+		fail=$((fail + 1))
+	fi
+}
+
+identity "ps"                       ps -a
+identity "images"                   images --format '{{.Repository}}'
+identity "version"                  version --format '{{.Server.Version}}'
+run_case "own volume already prefixed (unchanged)" \
+	"EXEC run --name pi-testing-1-* -v pi-testing-1-data:/x alpine ls /x" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --rm -v pi-testing-1-data:/x alpine ls /x
+run_case "own bind (name generated)"      "EXEC run --name pi-testing-1-*-v /pi-agents/pi-testing-1:/s alpine ls /s" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --rm -v /pi-agents/pi-testing-1:/s alpine ls /s
+identity "exec with -- command"     exec pi-testing-1-x -- ls -l /
+identity "exec with flags"          exec -e A=b pi-testing-1-x env
+identity "rm -- own container"      rm -- pi-testing-1-x
+identity "logs with --tail"         logs --tail 50 pi-testing-1-x
+identity "build with own tag"       build -t pi-testing-1-app .
 
 printf '\ndocker-guard: %d passed, %d failed\n' "$pass" "$fail"
 (( fail == 0 ))

@@ -298,6 +298,24 @@ flags, and agents reach it only through the Docker API, never a shell.
    daemon"*. Agents should read that as "this agent is not wired to a daemon",
    not as "the daemon is down".
 
+### The identity invariant (what the guard must not change)
+
+For an **allowed** invocation the guard must hand the real CLI exactly what the
+agent typed, except for the documented rewrites:
+
+| Rewrite | Why |
+|---|---|
+| `build -t <tag>` → `pi-<agent>-<tag>` | tags are daemon-global |
+| `run/create --name <n>` → `pi-<agent>-<n>` (or a generated one) | names are daemon-global |
+| `-v <name>:…` → `-v pi-<agent>-<name>:…` | volumes are daemon-global |
+| *(compose: refused)* | a file declares all of the above |
+
+Everything else — flags, mounts, commands, `--` handling — must pass through
+byte-identical. The suite asserts this as a named section (*IDENTITY*), because
+a rewriter that silently drops an argument is as harmful as one that lets a
+forbidden one through: the failure lands far from the guard, as a docker
+argument error the agent cannot explain.
+
 ### The attachment policy (one decision per kind)
 
 Every way a container can reach outside itself is decided once, and the guard's

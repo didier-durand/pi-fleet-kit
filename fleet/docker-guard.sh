@@ -84,7 +84,11 @@ rewrite_volume_spec() {
 			# mistake we refuse rather than reclassify
 			[[ "$src" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] \
 				|| refuse "volume source '$src' must be an absolute path or a plain volume name"
-			[[ "$src" == "$prefix"* ]] || printf '%s%s:%s' "$prefix" "$src" "$rest" ;;
+			if [[ "$src" == "$prefix"* ]]; then
+				printf '%s' "$spec"          # already ours: unchanged
+			else
+				printf '%s%s:%s' "$prefix" "$src" "$rest"
+			fi ;;
 	esac
 }
 
@@ -106,7 +110,7 @@ rewrite_mount_spec() {
 			printf '%s' "$spec"
 			return 0 ;;
 		volume)
-			[[ -n "$src" ]] || return 0                  # anonymous
+			[[ -n "$src" ]] || { printf '%s' "$spec"; return 0; }   # anonymous
 			[[ "$src" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] \
 				|| refuse "volume source '$src' must be a plain volume name"
 			if [[ "$src" == "$prefix"* ]]; then printf '%s' "$spec"; return 0; fi
@@ -185,7 +189,14 @@ validate_targets() {
 	local i=0 a seen=0
 	while (( i < ${#args[@]} )); do
 		a="${args[$i]}"
-		[[ "$a" == "--" ]] && { i=$((i + 1)); continue; }
+		if [[ "$a" == "--" ]]; then
+			# `docker exec [OPTS] CONTAINER COMMAND…` — after -- comes the
+			# command, not a target. `docker rm/stop/… [OPTS] NAME…` — after --
+			# come the names, so validation must continue there.
+			[[ "$verb" == "exec" ]] && return 0
+			i=$((i + 1))
+			continue
+		fi
 		if [[ "$a" == -* ]]; then
 			if [[ " $value_flags " == *" $a "* ]]; then i=$((i + 2)); else i=$((i + 1)); fi
 			continue
@@ -193,6 +204,9 @@ validate_targets() {
 		[[ "$a" == "$prefix"* ]] \
 			|| refuse "$verb $a — only ${prefix}* (another agent's containers are off limits)"
 		seen=$((seen + 1))
+		# `exec CONTAINER COMMAND…`: everything after the container is the
+		# command, so stop validating (the other verbs accept many names)
+		[[ "$verb" == "exec" ]] && return 0
 		i=$((i + 1))
 	done
 	(( seen > 0 )) || refuse "$verb: a target is required"
