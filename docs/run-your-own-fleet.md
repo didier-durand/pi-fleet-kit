@@ -51,7 +51,7 @@ export X_ACCESS_TOKEN=… X_REFRESH_TOKEN=… X_CLIENT_ID=… X_CLIENT_SECRET=�
 
 ### 3.1 The agent recipe
 
-Each agent is one compose service block (CI derives the fleet roster with `utils/list-agents.sh`, which selects services that mount a `/workspace` — infrastructure such as `pi-dind-1` is excluded by definition, not by name; `docker compose config --services | grep '^pi-'`). To **add an agent**, copy a block and touch four things:
+Each agent is one compose service block. The fleet roster comes from `utils/list-agents.sh`, which selects services that mount a `/workspace` — so infrastructure such as a `pi-dind-1` daemon is excluded by definition, not by name. To **add an agent**, copy a block and touch four things:
 
 | Element | What to change |
 |---|---|
