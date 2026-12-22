@@ -53,6 +53,11 @@ jobs:
         with:
           node-version: 24
 
+      # STRUCTURAL validation: the awk checker above is line-based and cannot
+      # see a malformed depends_on / anchors / merge keys. This one can.
+      - name: Compose validity (structural)
+        run: docker compose -f compose.yml config --quiet
+
       - name: Compose identity consistency (name defined once, derived everywhere)
         run: utils/check-compose-consistency.sh
 

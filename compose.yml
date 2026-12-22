@@ -856,8 +856,11 @@ services:
     # Telemetry coupling (see x-otlp-depends): any agent run brings the
     # collector, Jaeger and the archive watchdog up first.
     depends_on:
-      - pi-dind-1
-      - *otlp-depends
+      # the team's daemon first, then the telemetry coupling (merge key: the
+      # anchor is a mapping, so it is merged, not nested as a list item)
+      <<: *otlp-depends
+      pi-dind-1:
+        condition: service_started
 
     command:
       ["--model", "${PI_FLEET_MODEL_1}", "--continue",
@@ -938,8 +941,11 @@ services:
     # Telemetry coupling (see x-otlp-depends): any agent run brings the
     # collector, Jaeger and the archive watchdog up first.
     depends_on:
-      - pi-dind-2
-      - *otlp-depends
+      # the team's daemon first, then the telemetry coupling (merge key: the
+      # anchor is a mapping, so it is merged, not nested as a list item)
+      <<: *otlp-depends
+      pi-dind-2:
+        condition: service_started
 
     command:
       ["--model", "${PI_FLEET_MODEL_2}", "--continue",

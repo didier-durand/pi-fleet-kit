@@ -44,6 +44,93 @@ if [[ -n "$my_team" && "$my_team" != "$daemon_team" ]]; then
 fi
 
 prefix="${agent}-"
+ws="/pi-agents/${agent}"
+
+# Flags a fleet container may never carry: each one is a namespace, capability
+# or device override — inside a privileged daemon, `--privileged` alone is the
+# documented host-equivalent path (docs/dind.md).
+deny_dangerous_flags() {
+	local a
+	for a in "${args[@]}"; do
+		case "$a" in
+			--privileged|--privileged=*|--pid=*|--ipc=*|--uts=*|--userns=*|\
+			--net=host|--network=host|--cgroupns=*|--device|--device=*|\
+			--cap-add|--cap-add=*|--security-opt|--security-opt=*|\
+			--volumes-from|--volumes-from=*|--runtime=*|--device-cgroup-rule=*)
+				refuse "$verb: '$a' is not allowed in a fleet container" ;;
+		esac
+	done
+}
+
+# A bind source must be the agent's OWN workspace: the daemon mounts all of
+# pi-agents, so an unrestricted -v is a read path into every peer's files.
+check_source() {
+	local src="$1"
+	[[ "$src" == "$ws" || "$src" == "$ws/"* ]] \
+		|| refuse "mount source '$src' is outside your workspace ($ws) — a peer's files are not yours to read"
+}
+
+check_mount_spec() {
+	local spec="$1" part type="" src=""
+	local -a parts=()
+	IFS=',' read -r -a parts <<< "$spec"
+	for part in "${parts[@]}"; do
+		case "$part" in
+			type=*) type="${part#type=}" ;;
+			source=*|src=*) src="${part#*=}" ;;
+		esac
+	done
+	[[ "$type" == "bind" ]] || refuse "--mount type '${type:-?}' is not allowed (bind to $ws only)"
+	[[ -n "$src" ]] || refuse "--mount needs source="
+	check_source "$src"
+}
+
+validate_mounts() {
+	local i=0 a src
+	while (( i < ${#args[@]} )); do
+		a="${args[$i]}"
+		case "$a" in
+			-v|--volume)
+				src="${args[$((i + 1))]:-}"
+				[[ -n "$src" ]] || refuse "$verb: $a needs a value"
+				check_source "${src%%:*}"
+				i=$((i + 2)) ;;
+			--volume=*)
+				src="${a#--volume=}"
+				check_source "${src%%:*}"
+				i=$((i + 1)) ;;
+			--mount)
+				src="${args[$((i + 1))]:-}"
+				[[ -n "$src" ]] || refuse "$verb: --mount needs a value"
+				check_mount_spec "$src"
+				i=$((i + 2)) ;;
+			--mount=*)
+				check_mount_spec "${a#--mount=}"
+				i=$((i + 1)) ;;
+			*)
+				i=$((i + 1)) ;;
+		esac
+	done
+}
+
+# Every positional argument of a target-taking verb must be ours — not just the
+# first one (`rm -f mine peer` must not delete the peer's container).
+validate_targets() {
+	local i=0 a seen=0
+	while (( i < ${#args[@]} )); do
+		a="${args[$i]}"
+		if [[ "$a" == -* ]]; then
+			if [[ " $value_flags " == *" $a "* ]]; then i=$((i + 2)); else i=$((i + 1)); fi
+			continue
+		fi
+		[[ "$a" == "$prefix"* ]] \
+			|| refuse "$verb $a — only ${prefix}* (another agent's containers are off limits)"
+		seen=$((seen + 1))
+		i=$((i + 1))
+	done
+	(( seen > 0 )) || refuse "$verb: a target is required"
+}
+
 verb="${1:-}"
 [[ -n "$verb" ]] || refuse "usage: docker <verb> [args…]"
 shift
@@ -75,6 +162,14 @@ target_of() {
 
 case "$verb" in
 	build)
+		# the context is tarred CLIENT-side; an absolute path outside the agent's
+		# own filesystem is a mistake at best and a leak at worst
+		for a in "${args[@]}"; do
+			case "$a" in
+				/*) [[ "$a" == /workspace || "$a" == /workspace/* ]] \
+						|| refuse "build context '$a' must live under /workspace" ;;
+			esac
+		done
 		i=0
 		while (( i < ${#args[@]} )); do
 			case "${args[$i]}" in
@@ -91,6 +186,8 @@ case "$verb" in
 			esac
 		done ;;
 	run|create)
+		deny_dangerous_flags
+		validate_mounts
 		has_name=0
 		for a in "${args[@]}"; do
 			case "$a" in --name|--name=*) has_name=1 ;; esac
@@ -130,9 +227,7 @@ case "$verb" in
 			stats)   value_flags="--format" ;;
 			*)       value_flags="" ;;
 		esac
-		target="$(target_of "$value_flags")" || refuse "$verb: a target is required"
-		[[ "$target" == "$prefix"* ]] \
-			|| refuse "$verb $target — only ${prefix}* (another agent's containers are off limits)"
+		validate_targets
 		out=("${args[@]}") ;;
 	ps|images|version|info|pull)
 		out=("${args[@]}") ;;

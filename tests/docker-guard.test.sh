@@ -70,5 +70,40 @@ echo "docker-guard: unknown verbs fail closed"
 run_case "system prune refused"             "not allowed" pi-testing-1 tcp://pi-dind-1:2375 system prune -af
 run_case "no verb refused"                  "usage" pi-testing-1 tcp://pi-dind-1:2375
 
+echo "docker-guard: mounts are scoped to the agent's own workspace"
+run_case "own workspace allowed"            "EXEC run --name pi-testing-1-x -v /pi-agents/pi-testing-1:/src alpine ls" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --name x -v /pi-agents/pi-testing-1:/src alpine ls
+run_case "peer workspace refused"           "outside your workspace" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --rm -v /pi-agents/pi-coding-2:/x alpine cat /x/f
+run_case "peer workspace via --volume= refused" "outside your workspace" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --rm --volume=/pi-agents/pi-coding-2:/x alpine ls /x
+run_case "peer workspace via --mount refused"   "outside your workspace" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --rm --mount type=bind,source=/pi-agents/pi-coding-2,target=/x alpine ls /x
+run_case "volume mount type refused"        "not allowed" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --rm --mount type=volume,source=mydata,target=/x alpine ls /x
+run_case "volumes-from refused"             "not allowed" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --rm --volumes-from pi-coding-2-x alpine ls /
+run_case "host path refused"                "outside your workspace" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --rm -v /etc:/x alpine ls /x
+
+echo "docker-guard: privilege and namespace overrides are refused"
+run_case "--privileged refused"             "not allowed" pi-testing-1 tcp://pi-dind-1:2375 run --rm --privileged alpine id
+run_case "--pid=host refused"               "not allowed" pi-testing-1 tcp://pi-dind-1:2375 run --rm --pid=host alpine ps aux
+run_case "--net=host refused"               "not allowed" pi-testing-1 tcp://pi-dind-1:2375 run --rm --net=host alpine true
+run_case "--cap-add refused"                "not allowed" pi-testing-1 tcp://pi-dind-1:2375 run --rm --cap-add=SYS_ADMIN alpine true
+run_case "--device refused"                 "not allowed" pi-testing-1 tcp://pi-dind-1:2375 run --rm --device /dev/sda alpine true
+run_case "--security-opt refused"           "not allowed" pi-testing-1 tcp://pi-dind-1:2375 run --rm --security-opt seccomp=unconfined alpine true
+
+echo "docker-guard: every target is checked, not just the first"
+run_case "rm peer as 2nd target refused"    "off limits" pi-testing-1 tcp://pi-dind-1:2375 rm -f pi-testing-1-mine pi-coding-2-theirs
+run_case "stop peer as 2nd target refused"  "off limits" pi-testing-1 tcp://pi-dind-1:2375 stop pi-testing-1-mine pi-coding-2-theirs
+run_case "rm two own containers allowed"    "EXEC rm -f pi-testing-1-a pi-testing-1-b" \
+	pi-testing-1 tcp://pi-dind-1:2375 rm -f pi-testing-1-a pi-testing-1-b
+
+echo "docker-guard: build contexts stay in the agent's filesystem"
+run_case "relative context allowed"         "EXEC build -t pi-testing-1-x ." pi-testing-1 tcp://pi-dind-1:2375 build -t x .
+run_case "/workspace context allowed"       "EXEC build -t pi-testing-1-x /workspace" pi-testing-1 tcp://pi-dind-1:2375 build -t x /workspace
+run_case "daemon-side context refused"      "must live under /workspace" pi-testing-1 tcp://pi-dind-1:2375 build -t x /pi-agents/pi-coding-2
+
 printf '\ndocker-guard: %d passed, %d failed\n' "$pass" "$fail"
 (( fail == 0 ))
