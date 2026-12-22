@@ -1,5 +1,9 @@
 # Per-team DinD: build/run containers from inside the fleet
 
+> **Status: design — nothing is wired yet.** No agent carries a `DOCKER_HOST`
+> in `compose.yml`; the registry's "Docker daemon" column reads "—" for every
+> agent. The diagram below is the target state, not the current one.
+>
 > The testing agents need the **real** Docker CLI — `run`, `create`, `exec`,
 > `rm`, `build` — not an allowlist. The answer is one **private daemon per
 > team**, reachable only by that team's testing agent. No host socket, no
@@ -61,7 +65,8 @@ because everything in the daemon becomes reachable to it.
 
   pi-testing-1:
     environment:
-      - DOCKER_HOST=tcp://pi-dind-1:2375    # ← the only change to the agent
+      - DOCKER_HOST=tcp://pi-dind-1:2375    # ← the capability
+      - PI_DIND=1                           # ← the marker: "you are in DinD"
     depends_on:
       - pi-dind-1
 
@@ -112,18 +117,187 @@ docker compose -p pi-testing-1 up -d              # compose projects too
 
 A tiny wrapper injects the prefix automatically, so the agent cannot forget
 it; the convention is what keeps two agents of the same team from colliding
-on tags, names and compose projects.
+on tags, names and compose projects. **Where it lives**: `fleet/docker-guard.sh`, **not** in a skill directory.
+`fleet/` is mounted read-only into *every* agent at `/fleet` by construction,
+so the guard reaches any agent that ever gets a `DOCKER_HOST` — whereas a
+skill-directory script would only reach the agents that happen to carry that
+skill, which is exactly the capability-without-guard split the guard exists to
+prevent. **Until it ships, neither the prefix nor the team guard is enforced**:
+both are documentation, and this section is the specification for
+implementation step 5.
+
+## Wiring another agent (the procedure)
+
+The wiring is one environment line; the *decision* is the suffix rule.
+
+```yaml
+  pi-coding-1:                       # ← team 1 agent
+    environment:
+      - DOCKER_HOST=tcp://pi-dind-1:2375
+    depends_on:
+      - pi-dind-1
+```
+
+Three conditions, in this order:
+
+1. **Same team.** The agent's name suffix must match the daemon's suffix
+   (`pi-*-2` → `pi-dind-2`). Wiring a team-2 agent to `pi-dind-1` hands it
+   `exec` and `rm` over team-1's containers and read access to their mounted
+   workspaces — the team boundary is then enforced by nothing.
+2. **The prefix wrapper is in place.** With more than one agent per daemon,
+   `docker build -t app-tests .` from two agents is one tag and one silent
+   overwrite. The wrapper that injects `pi-<agent>-` into image tags,
+   container names and compose projects must exist *before* the second agent
+   is wired.
+3. **The table below gains a row.** The daemon's reach is a security fact:
+   it is written down, not remembered.
+
+### Wired agents — recorded in the generated registry
+
+The record is **`fleet/agent-registry.md`'s "Docker daemon" column**, not a
+hand-maintained table here: the registry is generated from compose by
+`utils/gen-fleet-registry.sh` and the pre-commit hook refuses a stale one. A
+`DOCKER_HOST` line added without regenerating therefore fails the commit —
+which is the only kind of record that does not drift.
+
+### How the guard is actually invoked (the `PATH` shim)
+
+A check nobody calls enforces nothing. The guard is therefore **wired into the
+command itself**: the image ships `/usr/local/bin/docker` as a shim that runs
+the guard, injects the agent's prefix, and then executes the real CLI
+(`/usr/bin/docker` from `docker-ce-cli`). `/usr/local/bin` precedes `/usr/bin`
+in `PATH`, so an agent typing `docker …` goes through it — no discipline
+required, nothing to remember.
+
+```text
+agent:  docker build -t app-tests .        (the only thing it ever types)
+  ↓ /usr/local/bin/docker  (the shim)
+  1. guard:   DOCKER_HOST is tcp://pi-dind-<my team>:2375, else refuse
+  2. prefix:  build -t app-tests → -t pi-testing-1-app-tests
+  3. exec:    /usr/bin/docker build -t pi-testing-1-app-tests .
+```
+
+What the shim prefixes, and what it refuses:
+
+| Verb | Shim behaviour |
+|---|---|
+| `build -t <tag>` | tag becomes `pi-<agent>-<tag>` (idempotent: an already-prefixed tag is left alone) |
+| `run`, `create` | `--name` prefixed; **no `--name`** → one is generated (`pi-<agent>-<random>`) |
+| `compose …` | `-p pi-<agent>` added unless already present |
+| `rm`, `rmi`, `exec`, `logs`, `stop`, `start`, `restart`, `inspect` | the **target must already be `pi-<agent>-*`** — touching a peer's containers is refused, which is what keeps a shared daemon honest inside a team |
+| anything it cannot parse | **refused** (fail-closed), with the expected shape |
+
+An agent with **no** `DOCKER_HOST` gets `refusing: this agent is not wired to a
+daemon` — which is the accurate answer, and better than *"Cannot connect to the
+Docker daemon"*.
+
+Two consequences to accept:
+
+1. **`docker` is no longer the stock CLI.** The toolchain smoke must assert
+   both that the shim exists and that it delegates (`docker --version` through
+   the shim equals the real CLI's version), otherwise a broken shim would look
+   like a broken Docker.
+2. **The skill explains, the shim enforces.** `run-live-tests` still documents
+   *why* names are prefixed and *when* to prune; that text is guidance, not the
+   mechanism.
+
+### The guard (explicit parse, no compose keys)
+
+**The daemon must be named `pi-dind-<team>` and listen on 2375** — that is the
+contract the guard enforces, stated here so nobody discovers it by being
+refused. A suffix-less daemon (`dind`), a unix socket, a decorated name
+(`pi-dind-1-backup`) or a different port is refused: fail-closed, because an
+unparseable endpoint is an endpoint whose team nobody can check — and a wrong
+port would otherwise surface as a TLS/handshake error that reads like a network
+fault.
+
+```bash
+if [[ ! "${DOCKER_HOST:-}" =~ ^tcp://pi-dind-([0-9]+):2375$ ]]; then
+  echo "refusing: DOCKER_HOST must be tcp://pi-dind-<team>:<port> (got: ${DOCKER_HOST:-unset})" >&2
+  exit 1
+fi
+daemon_team="${BASH_REMATCH[1]}"
+case "${PI_AGENT_ID:-}" in
+  *-[0-9]) my_team="${PI_AGENT_ID##*-}" ;;
+  *)       my_team="" ;;                  # cross-cutting role: no team, any daemon
+esac
+[[ -z "$my_team" || "$my_team" == "$daemon_team" ]] || {
+  echo "refusing: $PI_AGENT_ID is wired to a daemon of another team ($DOCKER_HOST)" >&2
+  exit 1
+}
+```
+
+Its test table — the cases that matter, including the ones the first draft got
+wrong by parsing with `##*-`:
+
+| `DOCKER_HOST` | parsed team | result |
+|---|---|---|
+| `tcp://pi-dind-1:2375` | `1` | allow (team 1) / refuse (team 2) |
+| `unix:///var/run/docker.sock` | — | refuse: not a `pi-dind-<team>` endpoint |
+| `tcp://dind:2375` | — | refuse: daemon has no team |
+| `tcp://pi-dind-1-backup:2375` | — | refuse: decorated name |
+| `tcp://pi-dind-01:2375` | `01` | allow only for an agent named `*-01` |
+| `tcp://pi-dind-1:2376` | — | refuse: wrong port (the wiring says 2375) |
+| unset | — | refuse: no route configured (see the failure mode below) |
 
 ## Privilege — the honest choice
 
-| Variant | Container flags | Blast radius | Notes |
+| Variant | Daemon flags | Blast radius | Notes |
 |---|---|---|---|
-| `docker:dind-rootless` | none (needs user namespaces + `fuse-overlayfs`) | the user namespace | **preferred**; some builds/`--privileged` workloads unsupported |
-| `docker:dind` | `privileged: true` | a kernel escape away from the host | works everywhere; try rootless first |
+| `docker:dind-rootless` | `--security-opt seccomp=unconfined` (apparmor likewise), cgroup v2 | **the user namespace** | **prerequisite**, not a preference — see below |
+| `docker:dind` | `privileged: true` | **host-equivalent** | only as a recorded exception, with the operator's sign-off |
 
-Either way the **agent** containers stay unprivileged — only the daemon has
-the flag, and it is a container the agents can reach only through the Docker
-API, never a shell.
+**Why the privileged variant is host-equivalent, not "one kernel exploit
+away".** Inside a privileged daemon, an agent can run:
+
+```bash
+docker run --rm --privileged -v /dev:/dev --pid host alpine sh
+```
+
+The nested container receives the **daemon's** `/dev`, which is the host's
+`/dev`, and the host's PID namespace. That is host device and namespace access
+**by configuration** — no exploit, no race, nothing to patch. So the privileged
+variant must be treated as "the agent has operator power over this host", and
+recorded as such; rootless is the default we ship.
+
+Either way the **agent** containers stay unprivileged — only the daemon carries
+flags, and agents reach it only through the Docker API, never a shell.
+
+## Operational gaps to close before wiring a second agent
+
+1. **Registry pull limits.** Anonymous Docker Hub pulls are rate-limited per
+   IP; a fleet that rebuilds repeatedly hits the ceiling and the failure looks
+   like a network flake. Two ways out, with different costs: authenticate the
+   pull — which puts a **credential inside the daemon**, a container agents can
+   `exec` into — or run a **pull-through mirror**, which keeps the credential
+   out of the fleet entirely. The mirror is the better default; if you
+   authenticate, treat the daemon as holding a secret.
+2. **No storage cap.** The daemon volumes live on the host's disk: a runaway
+   build can fill it and take the whole fleet down. The portable mitigation is
+   a **monitored threshold plus a hard prune** (`docker system prune -af
+   --filter until=24h`, alerted above a size you pick). `--storage-opt size=`
+   is *not* portable — it needs an xfs backing store with project quotas and is
+   unsupported on Docker Desktop/macOS, so it is an optional hardening on a
+   Linux host, never the plan.
+3. **`docker compose` splits the path in two** — and getting either side wrong
+   fails before the daemon is reached:
+
+   | What | Resolved by | Path |
+   |---|---|---|
+   | the compose **file** | the **client** (the agent) | `/workspace/compose.yml` |
+   | **volume sources** inside it | the **daemon** | `/pi-agents/pi-testing-1:/src` |
+
+   ```bash
+   # the file is read in the agent; the mounts are resolved in the daemon
+   docker compose -f /workspace/compose.yml -p pi-testing-1 up -d
+   ```
+   An earlier revision of this doc pointed `-f` at the daemon path
+   (`/pi-agents/...`), which does not exist in the agent — the command fails
+   with "no such file" before any daemon call.
+4. **`DOCKER_HOST` unset has a confusing failure mode**: the CLI falls back to
+   a socket that does not exist and reports *"Cannot connect to the Docker
+   daemon"*. Agents should read that as "this agent is not wired to a daemon",
+   not as "the daemon is down".
 
 ## Rules that keep a shared daemon healthy
 
@@ -168,7 +342,38 @@ docker ps --format '{{.Names}}' | grep -c . # nothing left behind
 | image build | one CI run, then the documented rebuild cycle |
 | host | nothing (no socket, no daemon port on the host) |
 | CI | `dind-smoke.yml` |
+| `fleet/docker-guard.sh` | the guard + prefix injector (mounted read-only into every agent) |
+| image | `/usr/local/bin/docker` shim → guard → `/usr/bin/docker`; toolchain smoke asserts the shim delegates |
 | docs | this file + a README doc-map line |
+| constraint | `/workspace` is the **agent contract**: `utils/list-agents.sh` selects services by that mount, so infrastructure must never mount it (a daemon would be counted as an agent) and an agent must always mount it (otherwise it silently disappears from the fleet test and the exchange-dir setup) |
+
+## Verifying this design's claims
+
+Each claim in this document that *can* be checked mechanically is checked by a
+command — run them before trusting a revision of it:
+
+```bash
+# 1. the registry really records the wiring (both compose env styles)
+cp compose.yml /tmp/t.yml
+python3 - <<'PY'
+s = open("/tmp/t.yml").read()
+i = s.index("  pi-testing-1:\n"); j = s.index("\n  pi-testing-2:", i)
+b = s[i:j].replace("      - PI_OBS_OTLP_ENDPOINT=",
+                   "      - DOCKER_HOST=tcp://pi-dind-1:2375\n      - PI_OBS_OTLP_ENDPOINT=", 1)
+open("/tmp/t.yml","w").write(s[:i] + b + s[j:])
+PY
+utils/gen-fleet-registry.sh /tmp/t.yml - | grep pi-testing-1   # → the endpoint
+
+# 2. the guard refuses what it claims to refuse (the table above)
+#    paste the guard snippet, then call it with each row's DOCKER_HOST
+
+# 3. infrastructure is not counted as an agent
+utils/list-agents.sh | grep -c dind || echo "0 — correct"
+```
+
+A design whose claims cannot be re-run by the next reader is a claim, not a
+check. (The first draft of this doc got the registry column wrong *because* it
+was asserted without running this.)
 
 ## Implementation order
 
@@ -179,5 +384,9 @@ docker ps --format '{{.Names}}' | grep -c . # nothing left behind
    untouched (daemons are not agents).
 3. Image: CLI + smoke tool.
 4. `dind-smoke.yml`.
-5. Skill text: `run-live-tests` gains "containers run in YOUR daemon — prefix
-   names, `--rm`, prune, and never mount the Pi home".
+5. Three artifacts, in this order: **`fleet/docker-guard.sh`** (guard +
+   prefix injector) → **the `/usr/local/bin/docker` shim** in the image
+   (+ smoke assertion that it delegates) → **`run-live-tests` text** ("containers
+   run in YOUR daemon — names are prefixed for you, `--rm`, prune, never mount
+   the Pi home"). Step 5 is not done until the shim is in the image and the
+   smoke proves it: prose alone changes nothing.

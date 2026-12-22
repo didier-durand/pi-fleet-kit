@@ -29,7 +29,7 @@ table="$(awk -v root="$ROOT" '
   sec != "volumes" && /^  [a-z0-9-]+:$/ {
     if (svc != "") flush()
     svc = $1; sub(/:$/, "", svc)
-    home = ""; ws = ""; exch = ""; skills = ""; exts = ""; trig = ""; pkgs = ""; prof = ""; model = ""; tg = ""
+    home = ""; ws = ""; exch = ""; skills = ""; exts = ""; trig = ""; pkgs = ""; prof = ""; model = ""; tg = ""; docker_host = ""
   }
   svc != "" && /^ *x-profile: / {
     line = $0; sub(/^ *x-profile: */, "", line); gsub(/"/, "", line)
@@ -69,6 +69,14 @@ table="$(awk -v root="$ROOT" '
     line = $0; sub(/^ *x-telegram: */, "", line); gsub(/"/, "", line)
     tg = line
   }
+  svc != "" && /^ *- DOCKER_HOST=/ {
+    dl = $0; sub(/^.*DOCKER_HOST= */, "", dl); gsub(/"/, "", dl)
+    docker_host = dl
+  }
+  svc != "" && /^ *DOCKER_HOST: / {
+    dl = $0; sub(/^ *DOCKER_HOST: */, "", dl); gsub(/"/, "", dl)
+    docker_host = dl
+  }
   svc != "" && /- PI_MAILBOX=1/ { trig = "set" }
   svc != "" && /- PI_PACKAGES=/ {
     line = $0; sub(/^.*PI_PACKAGES=/, "", line); gsub(/"/, "", line)
@@ -81,11 +89,11 @@ table="$(awk -v root="$ROOT" '
     if (exch != "")      pt = sprintf("active — %s/pi-exchange/%s", root, exch)
     else if (trig != "") pt = "active — /exchange (whole-tree mount)"
     order[++n] = svc
-    rows[svc] = sprintf("| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s/pi-agents/%s |", svc, (prof == "" ? "—" : prof), (model == "" ? "—" : model), (tg == "" ? "—" : tg), home, (skills == "" ? "—" : skills), (exts == "" ? "—" : exts), (pkgs == "" ? "—" : pkgs), pt, root, ws)
+    rows[svc] = sprintf("| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s/pi-agents/%s |", svc, (prof == "" ? "—" : prof), (model == "" ? "—" : model), (tg == "" ? "—" : tg), (docker_host == "" ? "—" : docker_host), home, (skills == "" ? "—" : skills), (exts == "" ? "—" : exts), (pkgs == "" ? "—" : pkgs), pt, root, ws)
   }
   END {
-    print "| Agent | Profile | Model | Telegram | Pi home volume | Skills | Extensions | Pi Packages | Prompt trigger | Workspace (host) |"
-    print "|---|---|---|---|---|---|---|---|---|---|"
+    print "| Agent | Profile | Model | Telegram | Docker daemon | Pi home volume | Skills | Extensions | Pi Packages | Prompt trigger | Workspace (host) |"
+    print "|---|---|---|---|---|---|---|---|---|---|---|"
     for (i = 1; i <= n; i++) print rows[order[i]]
   }
 ' "$COMPOSE")"

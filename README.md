@@ -180,10 +180,13 @@ mirroring the host's setup.
 
 `fleet/agent-registry.md` is the fleet's "who does what" table — generated
 from `compose.yml` by `utils/gen-fleet-registry.sh` (compose stays the
-single source of truth; never edit the registry by hand). It lists every
-agent's profile (what it is best at — the `x-profile` extension field in
-`compose.yml`), Pi home volume, skills, extensions, Pi Packages, prompt-trigger
-state and workspace. Every container mounts the whole `fleet/` directory read-only at
+single source of truth; never edit the registry by hand). Its columns are
+defined by the generator (`utils/gen-fleet-registry.sh`) — profile (`x-profile`
+in `compose.yml`), model, telegram, docker daemon, Pi home volume, skills,
+extensions, Pi Packages, prompt-trigger state, workspace — and that list is
+**not** repeated as an enumeration elsewhere: a generated table's columns are
+its generator's business, and a prose copy drifts the moment a column is
+added. Every container mounts the whole `fleet/` directory read-only at
 `/fleet` (room for future fleet-level files), so **agents can discover the
 rest of the fleet** (compose.yml itself is not visible inside containers) —
 e.g. the `pi-fleet-kit` agent reads `/fleet/agent-registry.md` when

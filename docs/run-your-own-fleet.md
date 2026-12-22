@@ -51,7 +51,13 @@ export X_ACCESS_TOKEN=… X_REFRESH_TOKEN=… X_CLIENT_ID=… X_CLIENT_SECRET=�
 
 ### 3.1 The agent recipe
 
-Each agent is one compose service block. The fleet roster comes from `utils/list-agents.sh`, which selects services that mount a `/workspace` — so infrastructure such as a `pi-dind-1` daemon is excluded by definition, not by name. To **add an agent**, copy a block and touch four things:
+Each agent is one compose service block. The fleet roster comes from
+`utils/list-agents.sh`, which selects services that mount a **`/workspace`**
+bind — so infrastructure such as a `pi-dind-1` daemon is excluded by
+definition, not by name. That makes the mount path a **contract**: an agent
+that mounts its workspace elsewhere silently vanishes from the roster (and
+from the exchange-dir setup), and any infrastructure service that mounts
+`/workspace` would be counted as an agent. To **add an agent**, copy a block and touch four things:
 
 | Element | What to change |
 |---|---|
