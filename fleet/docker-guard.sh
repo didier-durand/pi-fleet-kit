@@ -7,16 +7,22 @@
 # read-only into EVERY agent at /fleet: any agent that ever gets a DOCKER_HOST
 # therefore also gets the guard.
 #
-# What it enforces (docs/dind.md):
-#   1. the agent is wired to a daemon, and the endpoint is tcp://pi-dind-<team>:2375
-#   2. the agent's name suffix matches the daemon's team (no cross-team daemons)
-#   3. names are prefixed pi-<agent>- (build tags, run/create names, compose projects)
-#   4. verbs that act on an EXISTING object (rm, exec, logs, …) may only target
-#      pi-<agent>-* — a peer's containers are off limits, even inside one team
-#   5. anything unparseable is refused (fail-closed)
+# THE POLICY — one decision per thing a container can attach to:
 #
-# Read verbs (ps, images, version, info, pull) pass through unchanged: knowing
-# that a container exists is not a power.
+#   path        bind sources must be the agent's OWN workspace, no '..'
+#   namespace   pid/ipc/uts/userns/cgroupns/network: never host, never another
+#               container's (`container:<name>` is a namespace join too)
+#   volume      named volumes are daemon-global → prefixed pi-<agent>-; anonymous
+#               volumes are allowed (daemon-internal, no host path)
+#   device      `--device` refused
+#   capability  `--cap-add`, `--security-opt`, `--privileged` refused
+#   network     host mode refused; `container:<peer>` refused
+#
+# Plus: names/tags/projects are prefixed pi-<agent>- (collision safety), verbs
+# that act on EXISTING objects may only target pi-<agent>-* (a peer's containers
+# are off limits), `compose` is refused (a compose file declares all of the
+# above, and injecting -p is not validation), and anything unparseable fails
+# closed. Read verbs (ps, images, version, info, pull) pass through.
 set -euo pipefail
 
 REAL_DOCKER="${PI_REAL_DOCKER:-/usr/bin/docker}"
@@ -45,47 +51,47 @@ fi
 
 prefix="${agent}-"
 ws="/pi-agents/${agent}"
+verb="${1:-}"
+[[ -n "$verb" ]] || refuse "usage: docker <verb> [args…]"
+shift
+args=("$@")
+out=()
 
-# Flags a fleet container may never carry: each one is a namespace, capability
-# or device override — inside a privileged daemon, `--privileged` alone is the
-# documented host-equivalent path (docs/dind.md).
-deny_dangerous_flags() {
-	local a
-	for a in "${args[@]}"; do
-		case "$a" in
-			--privileged|--privileged=*|--pid=*|--ipc=*|--uts=*|--userns=*|\
-			--net=host|--network=host|--cgroupns=*|--device|--device=*|\
-			--cap-add|--cap-add=*|--security-opt|--security-opt=*|\
-			--volumes-from|--volumes-from=*|--runtime=*|--device-cgroup-rule=*)
-				refuse "$verb: '$a' is not allowed in a fleet container" ;;
-		esac
-	done
-}
+# --- helpers ------------------------------------------------------------------
 
-# A BIND source must be the agent's OWN workspace: the daemon mounts all of
-# pi-agents, so an unrestricted bind is a read path into every peer's files.
-# Named and anonymous volumes are daemon-internal (no host path) and allowed.
-check_volume_spec() {
-	local spec="$1" src=""
+# rewrite_volume_spec <spec> → prints the (possibly prefixed) spec, or refuses.
+#   <dest>                    anonymous volume  → allowed as-is
+#   <name>:<dest>[:opts]      named volume      → prefixed pi-<agent>-<name>
+#   /abs/path:<dest>[:opts]   bind             → own workspace only, no '..'
+rewrite_volume_spec() {
+	local spec="$1" src rest
 	case "$spec" in
-		*:*) src="${spec%%:*}" ;;     # <source>:<dest>[:opts]
-		*) return 0 ;;                # destination only = anonymous volume
+		*:*) src="${spec%%:*}"; rest="${spec#*:}" ;;
+		*) printf '%s' "$spec"; return 0 ;;   # anonymous: unchanged
 	esac
 	case "$src" in
-		/*) ;;                        # absolute = bind: must be ours
-		*) return 0 ;;                # named volume: daemon-side storage
+		"") printf '%s' "$spec"; return 0 ;;  # ':dest' — anonymous
+		/*)                                  # bind
+			case "/${src}/" in
+				*/../*) refuse "mount source '$src' must not contain '..'" ;;
+			esac
+			[[ "$src" == "$ws" || "$src" == "$ws/"* ]] \
+				|| refuse "mount source '$src' is outside your workspace ($ws) — a peer's files are not yours to read"
+			printf '%s' "$spec"
+			return 0 ;;
+		*)
+			# a plain volume name; anything else (relative path, './x') is a
+			# mistake we refuse rather than reclassify
+			[[ "$src" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] \
+				|| refuse "volume source '$src' must be an absolute path or a plain volume name"
+			[[ "$src" == "$prefix"* ]] || printf '%s%s:%s' "$prefix" "$src" "$rest" ;;
 	esac
-	# string-prefix matching alone is not enough: /ws/../peer starts with /ws/
-	case "/${src}/" in
-		*/../*) refuse "mount source '$src' must not contain '..'" ;;
-	esac
-	[[ "$src" == "$ws" || "$src" == "$ws/"* ]] \
-		|| refuse "mount source '$src' is outside your workspace ($ws) — a peer's files are not yours to read"
 }
 
-check_mount_spec() {
-	local spec="$1" part type="" src=""
-	local -a parts=()
+# rewrite_mount_spec <spec> — the --mount form (comma key=value list)
+rewrite_mount_spec() {
+	local spec="$1" part type="" src="" rest="" outspec=""
+	local -a parts=() kept=()
 	IFS=',' read -r -a parts <<< "$spec"
 	for part in "${parts[@]}"; do
 		case "$part" in
@@ -96,42 +102,79 @@ check_mount_spec() {
 	case "$type" in
 		bind)
 			[[ -n "$src" ]] || refuse "--mount type=bind needs source="
-			check_volume_spec "${src}:x" ;;   # reuse the bind rules
-		volume|tmpfs) return 0 ;;             # daemon-internal storage
-		*) refuse "--mount type '${type:-?}' is not allowed" ;;
+			rewrite_volume_spec "${src}:/x" >/dev/null   # reuse the bind rules
+			printf '%s' "$spec"
+			return 0 ;;
+		volume)
+			[[ -n "$src" ]] || return 0                  # anonymous
+			[[ "$src" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] \
+				|| refuse "volume source '$src' must be a plain volume name"
+			if [[ "$src" == "$prefix"* ]]; then printf '%s' "$spec"; return 0; fi
+			for part in "${parts[@]}"; do
+				case "$part" in
+					source=*) kept+=("source=${prefix}${src}") ;;
+					src=*)    kept+=("src=${prefix}${src}") ;;
+					*)        kept+=("$part") ;;
+				esac
+			done
+			outspec="$(IFS=,; printf '%s' "${kept[*]}")"
+			printf '%s' "$outspec"
+			return 0 ;;
+		tmpfs)
+			printf '%s' "$spec"
+			return 0 ;;
+		*)
+			refuse "--mount type '${type:-?}' is not allowed" ;;
 	esac
 }
 
-validate_mounts() {
+# rewrite_mounts — walk args up to `--`, validating and rewriting attachments
+rewrite_mounts() {
 	local i=0 a spec
 	while (( i < ${#args[@]} )); do
 		a="${args[$i]}"
+		[[ "$a" == "--" ]] && return 0        # everything after is the command
 		case "$a" in
 			-v|--volume)
 				spec="${args[$((i + 1))]:-}"
 				[[ -n "$spec" ]] || refuse "$verb: $a needs a value"
-				check_volume_spec "$spec"
+				args[i + 1]="$(rewrite_volume_spec "$spec")"
 				i=$((i + 2)) ;;
 			-v=*)
-				check_volume_spec "${a#-v=}"
+				args[i]="-v=$(rewrite_volume_spec "${a#-v=}")"
 				i=$((i + 1)) ;;
 			--volume=*)
-				check_volume_spec "${a#--volume=}"
+				args[i]="--volume=$(rewrite_volume_spec "${a#--volume=}")"
 				i=$((i + 1)) ;;
 			--mount)
 				spec="${args[$((i + 1))]:-}"
 				[[ -n "$spec" ]] || refuse "$verb: --mount needs a value"
-				check_mount_spec "$spec"
+				args[i + 1]="$(rewrite_mount_spec "$spec")"
 				i=$((i + 2)) ;;
 			--mount=*)
-				check_mount_spec "${a#--mount=}"
+				args[i]="--mount=$(rewrite_mount_spec "${a#--mount=}")"
 				i=$((i + 1)) ;;
 			-v*|--volume*|--mount*)
-				# any other spelling (-vfoo, --volumeX) is not understood, so it
-				# cannot be validated — fail closed rather than pass it through
 				refuse "unrecognised mount option '$a'" ;;
 			*)
 				i=$((i + 1)) ;;
+		esac
+	done
+}
+
+# deny_dangerous_flags — namespace, device and capability attachments
+deny_dangerous_flags() {
+	local a
+	for a in "${args[@]}"; do
+		[[ "$a" == "--" ]] && return 0
+		case "$a" in
+			--privileged|--privileged=*|\
+			--pid=*|--ipc=*|--uts=*|--userns=*|--cgroupns=*|\
+			--net=host|--network=host|--net=container:*|--network=container:*|\
+			--device|--device=*|--device-cgroup-rule=*|\
+			--cap-add|--cap-add=*|--security-opt|--security-opt=*|\
+			--volumes-from|--volumes-from=*|--runtime=*|--link|--link=*)
+				refuse "$verb: '$a' is not allowed in a fleet container" ;;
 		esac
 	done
 }
@@ -142,6 +185,7 @@ validate_targets() {
 	local i=0 a seen=0
 	while (( i < ${#args[@]} )); do
 		a="${args[$i]}"
+		[[ "$a" == "--" ]] && { i=$((i + 1)); continue; }
 		if [[ "$a" == -* ]]; then
 			if [[ " $value_flags " == *" $a "* ]]; then i=$((i + 2)); else i=$((i + 1)); fi
 			continue
@@ -154,17 +198,12 @@ validate_targets() {
 	(( seen > 0 )) || refuse "$verb: a target is required"
 }
 
-verb="${1:-}"
-[[ -n "$verb" ]] || refuse "usage: docker <verb> [args…]"
-shift
-args=("$@")
-out=()
-
-# prefix_tag <tag> — idempotent
 prefix_tag() {
 	local t="$1"
 	[[ "$t" == "$prefix"* ]] && printf '%s' "$t" || printf '%s%s' "$prefix" "$t"
 }
+
+# --- verb dispatch ------------------------------------------------------------
 
 case "$verb" in
 	build)
@@ -174,6 +213,9 @@ case "$verb" in
 			case "$a" in
 				/*) [[ "$a" == /workspace || "$a" == /workspace/* ]] \
 						|| refuse "build context '$a' must live under /workspace" ;;
+				--net=*|--network=*)
+					[[ "${a#*=}" == "none" ]] \
+						|| refuse "build: '${a}' is not allowed (only --network=none)" ;;
 			esac
 		done
 		i=0
@@ -193,7 +235,7 @@ case "$verb" in
 		done ;;
 	run|create)
 		deny_dangerous_flags
-		validate_mounts
+		rewrite_mounts
 		has_name=0
 		for a in "${args[@]}"; do
 			case "$a" in --name|--name=*) has_name=1 ;; esac
@@ -223,8 +265,6 @@ case "$verb" in
 		# so compose is refused until a validator reads the file (docs/dind.md).
 		refuse "docker compose is not available through the guard yet — use run/build (docs/dind.md)" ;;
 	rm|rmi|exec|logs|stop|start|restart|inspect|stats)
-		# value-taking flags differ per verb (-f is "follow" for logs, "--format"
-		# for inspect), so the list is per verb rather than global
 		case "$verb" in
 			logs)    value_flags="--tail --since --until -n" ;;
 			exec)    value_flags="-e --env -u --user -w --workdir" ;;

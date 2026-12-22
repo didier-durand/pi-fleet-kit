@@ -298,6 +298,22 @@ flags, and agents reach it only through the Docker API, never a shell.
    daemon"*. Agents should read that as "this agent is not wired to a daemon",
    not as "the daemon is down".
 
+### The attachment policy (one decision per kind)
+
+Every way a container can reach outside itself is decided once, and the guard's
+test suite has a case for each:
+
+| Attachment | Decision |
+|---|---|
+| **path** (bind) | the agent's **own** workspace only; any `..` refused |
+| **namespace** (`pid`, `ipc`, `uts`, `userns`, `cgroupns`, `network`) | never `host`, never another container's (`container:<name>`) |
+| **volume** (named) | prefixed `pi-<agent>-`, so a peer's volume is unreachable — names are daemon-global |
+| **volume** (anonymous) | allowed: daemon-internal, no host path |
+| **device** | `--device` refused |
+| **capability** | `--privileged`, `--cap-add`, `--security-opt` refused |
+| **network mode** | `host` refused, `container:<peer>` refused; `build` allows `--network=none` only |
+| **compose** | refused: a file declares all of the above, and `-p` is not validation |
+
 ## Limits of the guard (what it does not do)
 
 - **`compose` is refused.** No file-level validation exists yet, so the verb is

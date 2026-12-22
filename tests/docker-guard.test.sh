@@ -78,7 +78,7 @@ run_case "peer workspace via --volume= refused" "outside your workspace" \
 	pi-testing-1 tcp://pi-dind-1:2375 run --rm --volume=/pi-agents/pi-coding-2:/x alpine ls /x
 run_case "peer workspace via --mount refused"   "outside your workspace" \
 	pi-testing-1 tcp://pi-dind-1:2375 run --rm --mount type=bind,source=/pi-agents/pi-coding-2,target=/x alpine ls /x
-run_case "named volume via --mount allowed" "EXEC run --name pi-testing-1-x --rm --mount type=volume,source=mydata,target=/x alpine ls /x" \
+run_case "named volume via --mount prefixed" "EXEC run --name pi-testing-1-x --rm --mount type=volume,source=pi-testing-1-mydata,target=/x alpine ls /x" \
 	pi-testing-1 tcp://pi-dind-1:2375 run --name x --rm --mount type=volume,source=mydata,target=/x alpine ls /x
 run_case "volumes-from refused"             "not allowed" \
 	pi-testing-1 tcp://pi-dind-1:2375 run --rm --volumes-from pi-coding-2-x alpine ls /
@@ -119,7 +119,7 @@ run_case ".. traversal via --mount refused"  "must not contain" \
 	pi-testing-1 tcp://pi-dind-1:2375 run --rm --mount type=bind,source=/pi-agents/pi-testing-1/../pi-coding-2,target=/x alpine ls /x
 run_case "anonymous volume allowed"          "EXEC run --name pi-testing-1-x -v /data alpine ls /data" \
 	pi-testing-1 tcp://pi-dind-1:2375 run --name x -v /data alpine ls /data
-run_case "named volume allowed"              "EXEC run --name pi-testing-1-x -v mydata:/data alpine ls /data" \
+run_case "named volume prefixed"             "EXEC run --name pi-testing-1-x -v pi-testing-1-mydata:/data alpine ls /data" \
 	pi-testing-1 tcp://pi-dind-1:2375 run --name x -v mydata:/data alpine ls /data
 
 echo "docker-guard: compose is refused until a validator exists"
@@ -127,6 +127,44 @@ run_case "compose up refused"                "not available through the guard" \
 	pi-testing-1 tcp://pi-dind-1:2375 compose -f /workspace/compose.yml up -d
 run_case "compose run refused"               "not available through the guard" \
 	pi-testing-1 tcp://pi-dind-1:2375 compose run --rm evil cat /etc/passwd
+
+echo "docker-guard: one case per ATTACHMENT KIND (the review's matrix)"
+# path
+run_case "path: own workspace ok"        "EXEC run --name pi-testing-1-x -v /pi-agents/pi-testing-1:/s alpine ls" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --name x -v /pi-agents/pi-testing-1:/s alpine ls
+run_case "path: peer refused"            "outside your workspace" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --rm -v /pi-agents/pi-coding-2:/s alpine ls
+# namespace
+run_case "namespace: --pid=host refused" "not allowed" pi-testing-1 tcp://pi-dind-1:2375 run --rm --pid=host alpine true
+run_case "namespace: --network=container peer refused" "not allowed" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --rm --network=container:pi-coding-2-theirs alpine true
+run_case "namespace: --net=container peer refused"     "not allowed" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --rm --net=container:pi-coding-2-theirs alpine true
+run_case "namespace: --ipc=container peer refused"     "not allowed" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --rm --ipc=container:pi-coding-2-theirs alpine true
+# volume
+run_case "volume: peer's named volume unreachable (prefixed)" \
+	"EXEC run --name pi-testing-1-x -v pi-testing-1-pi-coding-2-data:/x alpine ls" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --name x -v pi-coding-2-data:/x alpine ls
+run_case "volume: relative source refused" "absolute path or a plain volume name" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --rm -v ../pi-coding-2:/x alpine ls
+run_case "volume: --volumes-from refused"  "not allowed" pi-testing-1 tcp://pi-dind-1:2375 run --rm --volumes-from peer alpine true
+# device
+run_case "device: --device refused"       "not allowed" pi-testing-1 tcp://pi-dind-1:2375 run --rm --device /dev/sda alpine true
+# capability
+run_case "capability: --privileged refused" "not allowed" pi-testing-1 tcp://pi-dind-1:2375 run --rm --privileged alpine true
+run_case "capability: --cap-add refused"    "not allowed" pi-testing-1 tcp://pi-dind-1:2375 run --rm --cap-add=SYS_ADMIN alpine true
+# network
+run_case "network: --net=host refused"      "not allowed" pi-testing-1 tcp://pi-dind-1:2375 run --rm --net=host alpine true
+
+echo "docker-guard: build cannot reach the fleet network"
+run_case "build --network=host refused"     "only --network=none" pi-testing-1 tcp://pi-dind-1:2375 build --network=host -t x .
+run_case "build --network=none allowed"     "EXEC build --network=none -t pi-testing-1-x ." \
+	pi-testing-1 tcp://pi-dind-1:2375 build --network=none -t x .
+
+echo "docker-guard: -- ends docker's flags"
+run_case "command arg after -- is not a mount" "EXEC run --name pi-testing-1-x --rm alpine -- -v /etc:/x" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --name x --rm alpine -- -v /etc:/x
 
 printf '\ndocker-guard: %d passed, %d failed\n' "$pass" "$fail"
 (( fail == 0 ))

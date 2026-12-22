@@ -13,7 +13,7 @@ description: >
 
 # Run live tests
 
-Skill version: 1.1.1 (semver — matches tag skill-run-live-tests-1.1.1)
+Skill version: 1.1.2 (semver — matches tag skill-run-live-tests-1.1.2)
 Author: Didier Durand
 Date: 2026-12-14
 
@@ -104,6 +104,9 @@ that means when you run `docker …`:
 - **Paths are the daemon's.** `-v /pi-agents/<agent>:/src` — the daemon sees
   `/pi-agents`, not your `/workspace`. A bind source must be **your own**
   workspace: a peer's path (or a `..` that walks to it) is refused.
+- **Named volumes are prefixed** `pi-<agent>-` for you, because volume names
+  are daemon-global: `-v data:/x` becomes your own `pi-<agent>-data`. Anonymous
+  volumes (`-v /x`) are fine. Bind sources must be your own workspace.
 - **`docker compose` is not available** through the guard yet — it refuses the
   verb, because a compose file could declare privileges or host mounts the
   guard cannot check. Start multi-container systems with explicit `run`, or ask
