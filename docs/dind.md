@@ -244,12 +244,44 @@ wrong by parsing with `##*-`:
 | `tcp://pi-dind-1:2376` | — | refuse: wrong port (the wiring says 2375) |
 | unset | — | refuse: no route configured (see the failure mode below) |
 
+### The boundary is the network, not the guard
+
+The guard is a **client-side shim**: it constrains what the *wired agent's CLI*
+asks for. It cannot constrain the daemon's **API**, so any container that can
+reach `pi-dind-<team>:2375` can drive it directly with `curl` — and a privileged
+daemon would then hand out host devices.
+
+The real boundary is therefore **network isolation**: `pi-dind-1` lives only on
+`dind-1-net`, where the only other member is `pi-testing-1`. `pi-coding-1`,
+`pi-review-1` and the rest are on `default` and **cannot resolve the daemon at
+all**. The guard then does what it can honestly do — keep the wired agent from
+asking for something it should not — and the daemon is protected by not being
+reachable.
+
+That split also fixes the earlier wording: *"the mitigation is the guard"* was
+true for one client and false for the fleet.
+
+**Finding (2026-12-22, dind-smoke run 51001678065).** `docker:dind-rootless`
+does not start on a GitHub-hosted runner:
+
+```
+[rootlesskit:parent] error: failed to start the child: fork/exec /proc/self/exe: operation not permitted
+```
+
+rootlesskit needs unprivileged user namespaces, which the hosted runner kernel
+does not grant. Since CI is where this design is exercised, the fleet ships the
+**privileged** daemon and records it as the exception the table anticipates —
+the mitigation being the guard, which refuses `--privileged`, `--device`,
+`--cap-add`, `--security-opt` and any bind outside the agent's own workspace.
+If the host later gains unprivileged user namespaces, switch the image back and
+delete this paragraph.
+
 ## Privilege — the honest choice
 
 | Variant | Daemon flags | Blast radius | Notes |
 |---|---|---|---|
-| `docker:dind-rootless` | `--security-opt seccomp=unconfined` (apparmor likewise), cgroup v2 | **the user namespace** | **prerequisite**, not a preference — see below |
-| `docker:dind` | `privileged: true` | **host-equivalent** | only as a recorded exception, with the operator's sign-off |
+| `docker:dind-rootless` | `--security-opt seccomp=unconfined` (apparmor likewise), cgroup v2 | **the user namespace** | preferred — **but it does not start on GitHub-hosted runners** (see the finding below) |
+| `docker:dind` | `privileged: true` | **host-equivalent** | **shipped**, as a recorded exception with the operator's sign-off |
 
 **Why the privileged variant is host-equivalent, not "one kernel exploit
 away".** Inside a privileged daemon, an agent can run:

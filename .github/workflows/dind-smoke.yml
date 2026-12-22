@@ -30,7 +30,7 @@ jobs:
         run: bash tests/docker-guard.test.sh
 
   daemon:
-    name: rootless dind through the guard
+    name: dind through the guard
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -39,15 +39,21 @@ jobs:
       # Production shape, exactly: a daemon reachable as pi-dind-<team>:2375.
       # Here it is a rootless dind on the runner, published on loopback and
       # aliased in /etc/hosts — same URL the guard expects, no shortcuts.
-      - name: Start a rootless daemon as pi-dind-1
+      # PRIVILEGED, not rootless: rootlesskit cannot start on GitHub-hosted
+      # runners (unprivileged user namespaces unavailable) — see the note in
+      # compose.yml and docs/dind.md. This job validates the daemon wiring, not
+      # the privilege model, which the guard owns.
+      - name: Start a daemon as pi-dind-1
         shell: bash
         run: |
           set -euo pipefail
+          mkdir -p /tmp/ws/pi-testing-1 && echo hello > /tmp/ws/pi-testing-1/file.txt
           docker run -d --name pi-dind-1 \
             -p 127.0.0.1:2375:2375 \
-            --security-opt seccomp=unconfined --security-opt apparmor=unconfined \
+            --privileged \
             -e DOCKER_TLS_CERTDIR= \
-            docker:dind-rootless
+            -v /tmp/ws:/pi-agents \
+            docker:dind
           echo "127.0.0.1 pi-dind-1" | sudo tee -a /etc/hosts >/dev/null
           for _ in $(seq 1 45); do
             if curl -fsS --max-time 2 http://pi-dind-1:2375/_ping >/dev/null 2>&1; then
@@ -75,6 +81,12 @@ jobs:
           echo "--- build (tag auto-prefixed):"
           mkdir -p /tmp/ctx && printf 'FROM alpine:latest\nRUN true\n' > /tmp/ctx/Dockerfile
           ( cd /tmp/ctx && bash "$GITHUB_WORKSPACE/fleet/docker-guard.sh" build -t smoke . ) 2>&1 | tail -3
+          echo "--- bind: the agent's own workspace is visible, a peer's is not:"
+          guard run --rm -v /pi-agents/pi-testing-1:/src alpine cat /src/file.txt
+          if guard run --rm -v /pi-agents/pi-coding-2:/x alpine ls /x 2>/dev/null; then
+            echo "::error::the guard allowed a peer workspace bind"; exit 1
+          fi
+          echo "ok: peer bind refused"
           echo "--- images (must be pi-testing-1-*):"
           guard images --format '{{.Repository}}:{{.Tag}}' | grep . | head -5
           echo "--- nothing left behind:"
