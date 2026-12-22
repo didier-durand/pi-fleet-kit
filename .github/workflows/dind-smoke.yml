@@ -1,0 +1,102 @@
+# DinD smoke: proves the per-team daemon story end to end (docs/dind.md).
+#
+# Two jobs, deliberately separate:
+#   guard    — pure unit tests of fleet/docker-guard.sh (no daemon, seconds)
+#   daemon   — a real rootless dind, exercised through the guard: run, build,
+#              exec, rm, and "nothing left behind"
+#
+# Manual + weekly: the fleet test cannot carry a privileged/rootless sidecar,
+# and a failing dind is an infrastructure signal, not a PR signal.
+
+name: DinD smoke
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 4 * * 1" # Mondays, off-peak
+
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    name: guard rules (no daemon)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: Unit-test the guard
+        shell: bash
+        run: bash tests/docker-guard.test.sh
+
+  daemon:
+    name: rootless dind through the guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      # Production shape, exactly: a daemon reachable as pi-dind-<team>:2375.
+      # Here it is a rootless dind on the runner, published on loopback and
+      # aliased in /etc/hosts — same URL the guard expects, no shortcuts.
+      - name: Start a rootless daemon as pi-dind-1
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run -d --name pi-dind-1 \
+            -p 127.0.0.1:2375:2375 \
+            --security-opt seccomp=unconfined --security-opt apparmor=unconfined \
+            -e DOCKER_TLS_CERTDIR= \
+            docker:dind-rootless
+          echo "127.0.0.1 pi-dind-1" | sudo tee -a /etc/hosts >/dev/null
+          for _ in $(seq 1 45); do
+            if curl -fsS --max-time 2 http://pi-dind-1:2375/_ping >/dev/null 2>&1; then
+              echo "ok: daemon answers on pi-dind-1:2375"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::the rootless daemon never answered on 2375"
+          docker logs pi-dind-1 2>&1 | tail -40
+          exit 1
+
+      - name: Exercise the guard against the live daemon
+        shell: bash
+        env:
+          PI_AGENT_ID: pi-testing-1
+          DOCKER_HOST: tcp://pi-dind-1:2375
+        run: |
+          set -euo pipefail
+          guard() { bash fleet/docker-guard.sh "$@"; }
+
+          guard version --format '{{.Server.Version}}'
+          echo "--- run (name auto-prefixed):"
+          guard run --rm --name alpine-ls alpine ls / | head -3
+          echo "--- build (tag auto-prefixed):"
+          mkdir -p /tmp/ctx && printf 'FROM alpine:latest\nRUN true\n' > /tmp/ctx/Dockerfile
+          ( cd /tmp/ctx && bash "$GITHUB_WORKSPACE/fleet/docker-guard.sh" build -t smoke . ) 2>&1 | tail -3
+          echo "--- images (must be pi-testing-1-*):"
+          guard images --format '{{.Repository}}:{{.Tag}}' | grep . | head -5
+          echo "--- nothing left behind:"
+          guard rm -f pi-testing-1-alpine-ls >/dev/null 2>&1 || true
+          guard rmi pi-testing-1-smoke >/dev/null 2>&1 || true
+          left="$(guard ps -aq)"
+          [[ -z "$left" ]] && echo "ok: no containers left" || { echo "::error::leftovers: $left"; exit 1; }
+
+      - name: Refuse a cross-team wiring
+        shell: bash
+        env:
+          PI_AGENT_ID: pi-testing-2
+          DOCKER_HOST: tcp://pi-dind-1:2375
+        run: |
+          set -euo pipefail
+          if bash fleet/docker-guard.sh ps 2>/dev/null; then
+            echo "::error::the guard allowed a team-2 agent onto pi-dind-1"
+            exit 1
+          fi
+          echo "ok: cross-team daemon refused"
+
+      - name: Daemon logs on failure
+        if: failure()
+        shell: bash
+        run: docker logs pi-dind-1 2>&1 | tail -50 || true

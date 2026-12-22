@@ -132,11 +132,20 @@ jobs:
             uv --version
             gpg --version | head -1
             echo "ssh $(ssh -V 2>&1)"
+            echo "docker $(/usr/bin/docker --version)"
           ')
           echo "$TOOLS"
-          [ "$(echo "$TOOLS" | wc -l)" = "7" ] || { echo "toolchain check failed: expected 7 tools" >&2; exit 1; }
+          [ "$(echo "$TOOLS" | wc -l)" = "8" ] || { echo "toolchain check failed: expected 8 tools" >&2; exit 1; }
           # collect the component versions FROM the image itself (its own
           # binaries report them) — they become content tags at promotion
+          # the docker shim must exist AND delegate: a broken shim would look
+          # like a broken Docker otherwise (docs/dind.md)
+          SHIM="$(docker run --rm --platform linux/amd64 --entrypoint bash "$IMG" -c '
+            test -x /usr/local/bin/docker || { echo "shim missing"; exit 1; }
+            a=$(/usr/local/bin/docker --version); b=$(/usr/bin/docker --version)
+            [ "$a" = "$b" ] && echo "shim delegates: $a" || { echo "shim mismatch: [$a] vs [$b]"; exit 1; }
+          ')"
+          echo "$SHIM"
           PI_VERSION="$(printf '%s' "$PI_OUT" | grep -oE '[0-9]+.[0-9]+.[0-9]+([-][0-9A-Za-z-]+)?' | head -1)"
           NODE_VERSION="$(printf '%s\n' "$TOOLS" | sed -n 's/^node v//p')"
           test -n "$PI_VERSION" && test -n "$NODE_VERSION" || { echo "version collection failed" >&2; exit 1; }
@@ -163,6 +172,12 @@ jobs:
           rm -rf "$STUB"
           echo "pi --version (arm64) -> $PI_OUT"
           test -n "$PI_OUT"
+          # same shim assertion on the emulated platform (a wrong-arch binary
+          # would pass "exists" but fail to run)
+          docker run --rm --platform linux/arm64 --entrypoint bash "$IMG" -c '
+            a=$(/usr/local/bin/docker --version); b=$(/usr/bin/docker --version)
+            [ "$a" = "$b" ] && echo "shim delegates (arm64): $a" || { echo "shim mismatch: [$a] vs [$b]"; exit 1; }
+          '
           TOOLS=$(docker run --rm --platform linux/arm64 --entrypoint bash "$IMG" -c '
             git --version
             gh --version | head -1 | cut -d" " -f1-3
@@ -171,9 +186,10 @@ jobs:
             uv --version
             gpg --version | head -1
             echo "ssh $(ssh -V 2>&1)"
+            echo "docker $(/usr/bin/docker --version)"
           ')
           echo "$TOOLS"
-          [ "$(echo "$TOOLS" | wc -l)" = "7" ] || { echo "toolchain check failed: expected 7 tools" >&2; exit 1; }
+          [ "$(echo "$TOOLS" | wc -l)" = "8" ] || { echo "toolchain check failed: expected 8 tools" >&2; exit 1; }
           # integrity: both platforms are one manifest — the versions must agree
           ARM_PI="$(printf '%s' "$PI_OUT" | grep -oE '[0-9]+.[0-9]+.[0-9]+([-][0-9A-Za-z-]+)?' | head -1)"
           ARM_NODE="$(printf '%s\n' "$TOOLS" | sed -n 's/^node v//p')"

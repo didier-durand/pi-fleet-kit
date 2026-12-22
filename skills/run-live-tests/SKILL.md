@@ -13,7 +13,7 @@ description: >
 
 # Run live tests
 
-Skill version: 1.0.0 (semver — matches tag skill-run-live-tests-1.0.0)
+Skill version: 1.1.0 (semver — matches tag skill-run-live-tests-1.1.0)
 Author: Didier Durand
 Date: 2026-12-14
 
@@ -85,6 +85,32 @@ For each uncovered branch, in risk order:
    them. A test that needs a fixed clock gets a fixed clock injected.
 5. **One reason to fail**: a test asserting five things tells you nothing
    when it breaks.
+
+## Containers run in YOUR daemon (DinD)
+
+The testing agents are wired to a **private Docker daemon** for their team
+(`DOCKER_HOST=tcp://pi-dind-<team>:2375`, `PI_DIND=1`), not to the host's. What
+that means when you run `docker …`:
+
+- **You are not on the host daemon.** `docker ps` shows only what your team's
+  daemon runs; the fleet's own containers are invisible — and unreachable.
+- **Names are prefixed for you.** A shim in the image injects `pi-<agent>-` into
+  build tags, container names and compose projects, so two agents on one daemon
+  cannot collide. Type the plain name; the guard prefixes it.
+- **Existing objects are yours only.** `rm`, `exec`, `logs`, `stop`, `restart`
+  and `inspect` accept only `pi-<agent>-*`: a peer's container is refused, even
+  inside your team. That is deliberate — you cannot read another agent's
+  mounted workspace through its container.
+- **Paths are the daemon's.** `-v /pi-agents/<agent>:/src` — the daemon sees
+  `/pi-agents`, not your `/workspace`. For compose, the *file* is read by you
+  (`-f /workspace/compose.yml`) while its mounts resolve in the daemon.
+- **Clean up after a campaign**: `--rm` for one-shot runs, and
+  `docker system prune -af` for images you built — the daemon's disk is the
+  host's disk.
+
+If a `docker` call refuses with `this agent is not wired to a daemon`, that is
+the truth about your container, not a fault: report it, do not look for a
+socket.
 
 ## Phase 4 — Exercise the system live
 
