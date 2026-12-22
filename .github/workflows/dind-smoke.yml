@@ -47,10 +47,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          mkdir -p /tmp/ws/pi-testing-1 && echo hello > /tmp/ws/pi-testing-1/file.txt
           docker run -d --name pi-dind-1 \
             -p 127.0.0.1:2375:2375 \
             --privileged \
             -e DOCKER_TLS_CERTDIR= \
+            -v /tmp/ws:/pi-agents \
             docker:dind
           echo "127.0.0.1 pi-dind-1" | sudo tee -a /etc/hosts >/dev/null
           for _ in $(seq 1 45); do
@@ -79,6 +81,12 @@ jobs:
           echo "--- build (tag auto-prefixed):"
           mkdir -p /tmp/ctx && printf 'FROM alpine:latest\nRUN true\n' > /tmp/ctx/Dockerfile
           ( cd /tmp/ctx && bash "$GITHUB_WORKSPACE/fleet/docker-guard.sh" build -t smoke . ) 2>&1 | tail -3
+          echo "--- bind: the agent's own workspace is visible, a peer's is not:"
+          guard run --rm -v /pi-agents/pi-testing-1:/src alpine cat /src/file.txt
+          if guard run --rm -v /pi-agents/pi-coding-2:/x alpine ls /x 2>/dev/null; then
+            echo "::error::the guard allowed a peer workspace bind"; exit 1
+          fi
+          echo "ok: peer bind refused"
           echo "--- images (must be pi-testing-1-*):"
           guard images --format '{{.Repository}}:{{.Tag}}' | grep . | head -5
           echo "--- nothing left behind:"

@@ -244,6 +244,23 @@ wrong by parsing with `##*-`:
 | `tcp://pi-dind-1:2376` | — | refuse: wrong port (the wiring says 2375) |
 | unset | — | refuse: no route configured (see the failure mode below) |
 
+### The boundary is the network, not the guard
+
+The guard is a **client-side shim**: it constrains what the *wired agent's CLI*
+asks for. It cannot constrain the daemon's **API**, so any container that can
+reach `pi-dind-<team>:2375` can drive it directly with `curl` — and a privileged
+daemon would then hand out host devices.
+
+The real boundary is therefore **network isolation**: `pi-dind-1` lives only on
+`dind-1-net`, where the only other member is `pi-testing-1`. `pi-coding-1`,
+`pi-review-1` and the rest are on `default` and **cannot resolve the daemon at
+all**. The guard then does what it can honestly do — keep the wired agent from
+asking for something it should not — and the daemon is protected by not being
+reachable.
+
+That split also fixes the earlier wording: *"the mitigation is the guard"* was
+true for one client and false for the fleet.
+
 **Finding (2026-12-22, dind-smoke run 51001678065).** `docker:dind-rootless`
 does not start on a GitHub-hosted runner:
 
