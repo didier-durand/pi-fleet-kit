@@ -79,7 +79,7 @@ jobs:
           # auto-creates missing bind-mount sources as root, which would lock
           # send.sh (and the agents) out of the maildirs — the agent list is
           # derived from compose itself so it never goes stale
-          for agent in $(docker compose config --services | grep '^pi-'); do
+          for agent in $(utils/list-agents.sh); do
             mkdir -p "$PI_FLEET_KIT_HOME/pi-exchange/$agent"
           done
 
@@ -107,7 +107,7 @@ jobs:
         run: |
           # derive the agent list from compose itself — never goes stale when
           # an agent is added (all agent services are named pi-*)
-          AGENTS=$(docker compose config --services | grep '^pi-' | sort)
+          AGENTS=$(utils/list-agents.sh)
           echo "agents from compose config: $AGENTS" | tr '\n' ' ' ; echo
           for agent in $AGENTS; do
             echo "=== $agent"
@@ -131,7 +131,7 @@ jobs:
           FILE=/tmp/fleet-rows-01.md
           docker compose ps -a > /tmp/compose-ps.txt 2>&1 || true
           # per-agent rows: the container was created AND ran to completion
-          for agent in $(docker compose config --services | grep '^pi-' | sort); do
+          for agent in $(utils/list-agents.sh); do
             if grep -q "$agent" /tmp/compose-ps.txt && grep "$agent" /tmp/compose-ps.txt | grep -q "Exited (0)"; then
               echo "| ✅ | docker: \`$agent\` | container created and ran to completion (Exited (0)) |" >> "$FILE"
             else
@@ -465,7 +465,7 @@ jobs:
           # every telemetry-active agent must have spans AND metrics in the capture;
           # logs = 0 is HEALTHY (pi-obs emits log records only for faults —
           # exporter failures, drops — so a clean run carries none)
-          for agent in $(docker compose config --services | grep '^pi-' | sort); do
+          for agent in $(utils/list-agents.sh); do
             read -r SP MN LG <<< "$(node -e "const s=JSON.parse(require('fs').readFileSync('/tmp/otel-stats.json','utf8'))['pi-agent-$agent']??{};console.log(s.spans??0, s.metrics??0, s.logs??0)")"
             S="$SP spans · $MN metrics · $LG logs"
             if [ "${SP:-0}" -gt 0 ] && [ "${MN:-0}" -gt 0 ]; then

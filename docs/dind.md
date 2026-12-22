@@ -24,8 +24,8 @@ structural rather than conventional.
 ## Topology
 
 ```text
-team 1:  pi-testing-1 ──DOCKER_HOST──► dind-1  (its own daemon, storage, cache)
-team 2:  pi-testing-2 ──DOCKER_HOST──► dind-2
+team 1:  pi-testing-1 ──DOCKER_HOST──► pi-dind-1  (its own daemon, storage, cache)
+team 2:  pi-testing-2 ──DOCKER_HOST──► pi-dind-2
 others:  no DOCKER_HOST — no route to any daemon
 ```
 
@@ -37,41 +37,42 @@ because everything in the daemon becomes reachable to it.
 ## Compose wiring
 
 ```yaml
-  # one daemon per team. Named WITHOUT the pi- prefix on purpose: the fleet
-  # test and the registry treat every ^pi-* service as an agent, and a daemon
-  # is infrastructure (no workspace, no mailbox, no telemetry identity).
-  dind-1:
-    container_name: dind-1
+  # one daemon per team, named like everything else in the fleet. It is
+  # infrastructure, not an agent: it mounts no /workspace, so utils/list-agents.sh
+  # (used by the fleet test) does not select it — agents are detected by what
+  # they mount, never by a name prefix.
+  pi-dind-1:
+    container_name: pi-dind-1
     image: docker:dind-rootless        # see "privilege" below
     volumes:
-      - dind-1-data:/var/lib/docker
+      - pi-dind-1-data:/var/lib/docker
       # every agent workspace, at the SAME path the agents see: Docker
       # resolves -v on the DAEMON's filesystem, not the client's
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents:/pi-agents
     restart: unless-stopped
 
-  dind-2:
-    container_name: dind-2
+  pi-dind-2:
+    container_name: pi-dind-2
     image: docker:dind-rootless
     volumes:
-      - dind-2-data:/var/lib/docker
+      - pi-dind-2-data:/var/lib/docker
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents:/pi-agents
     restart: unless-stopped
 
   pi-testing-1:
     environment:
-      - DOCKER_HOST=tcp://dind-1:2375    # ← the only change to the agent
+      - DOCKER_HOST=tcp://pi-dind-1:2375    # ← the only change to the agent
     depends_on:
-      - dind-1
+      - pi-dind-1
 
   pi-testing-2:
     environment:
-      - DOCKER_HOST=tcp://dind-2:2375
+      - DOCKER_HOST=tcp://pi-dind-2:2375
     depends_on:
-      - dind-2
+      - pi-dind-2
 ```
 
-Top-level volumes: `dind-1-data`, `dind-2-data`.
+Top-level volumes: `pi-dind-1-data`, `pi-dind-2-data`.
 
 ## The one image change
 
@@ -162,7 +163,7 @@ docker ps --format '{{.Names}}' | grep -c . # nothing left behind
 
 | Layer | Change |
 |---|---|
-| `compose.yml` | `dind-1`, `dind-2` services + two volumes; `DOCKER_HOST` on `pi-testing-1/2` only |
+| `compose.yml` | `pi-dind-1`, `pi-dind-2` services + two volumes; `DOCKER_HOST` on `pi-testing-1/2` only |
 | `Dockerfile.pi` | `docker-ce-cli` + compose plugin; toolchain smoke 7 → 8 tools |
 | image build | one CI run, then the documented rebuild cycle |
 | host | nothing (no socket, no daemon port on the host) |

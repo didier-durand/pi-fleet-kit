@@ -32,7 +32,7 @@ $PI_FLEET_KIT_HOME/
 **Same class of silent failure, different victim:** every bind-mount source must **exist as a file/dir on the host** before the container starts — Docker auto-creates missing ones (as empty dirs). A signing key mounted from a nonexistent host file surfaces as an empty *directory* inside the agent, and the entrypoint now refuses to boot with exactly that diagnosis. Check `ls -la ~/.ssh/pi-agent-signing` if signing fails.
 
 ```bash
-for a in $(docker compose config --services | grep '^pi-'); do
+for a in $(utils/list-agents.sh); do
   mkdir -p "$PI_FLEET_KIT_HOME/pi-exchange/$a"
 done
 ```
@@ -51,7 +51,7 @@ export X_ACCESS_TOKEN=… X_REFRESH_TOKEN=… X_CLIENT_ID=… X_CLIENT_SECRET=�
 
 ### 3.1 The agent recipe
 
-Each agent is one compose service block (all named `pi-*` — CI derives the fleet roster with `docker compose config --services | grep '^pi-'`). To **add an agent**, copy a block and touch four things:
+Each agent is one compose service block (CI derives the fleet roster with `utils/list-agents.sh`, which selects services that mount a `/workspace` — infrastructure such as `pi-dind-1` is excluded by definition, not by name; `docker compose config --services | grep '^pi-'`). To **add an agent**, copy a block and touch four things:
 
 | Element | What to change |
 |---|---|
