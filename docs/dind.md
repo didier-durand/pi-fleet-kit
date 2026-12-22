@@ -1,5 +1,9 @@
 # Per-team DinD: build/run containers from inside the fleet
 
+> **Status: design — nothing is wired yet.** No agent carries a `DOCKER_HOST`
+> in `compose.yml`; the registry's "Docker daemon" column reads "—" for every
+> agent. The diagram below is the target state, not the current one.
+>
 > The testing agents need the **real** Docker CLI — `run`, `create`, `exec`,
 > `rm`, `build` — not an allowlist. The answer is one **private daemon per
 > team**, reachable only by that team's testing agent. No host socket, no
@@ -215,15 +219,33 @@ flags, and agents reach it only through the Docker API, never a shell.
 
 1. **Registry pull limits.** Anonymous Docker Hub pulls are rate-limited per
    IP; a fleet that rebuilds repeatedly hits the ceiling and the failure looks
-   like a network flake. Authenticate the pull (or run a mirror) before the
-   second agent joins a daemon.
+   like a network flake. Two ways out, with different costs: authenticate the
+   pull — which puts a **credential inside the daemon**, a container agents can
+   `exec` into — or run a **pull-through mirror**, which keeps the credential
+   out of the fleet entirely. The mirror is the better default; if you
+   authenticate, treat the daemon as holding a secret.
 2. **No storage cap.** The daemon volumes live on the host's disk: a runaway
-   build can fill it and take the whole fleet down. Use a size limit
-   (`--storage-opt size=`) or a monitored threshold with a hard prune.
-3. **`docker compose` has the same path gotcha as `-v`.** Compose reads the
-   file client-side but the **daemon** resolves the mounts, so the file must
-   live at a path the daemon can see:
-   `docker compose -f /pi-agents/pi-testing-1/compose.yml -p pi-testing-1 up -d`.
+   build can fill it and take the whole fleet down. The portable mitigation is
+   a **monitored threshold plus a hard prune** (`docker system prune -af
+   --filter until=24h`, alerted above a size you pick). `--storage-opt size=`
+   is *not* portable — it needs an xfs backing store with project quotas and is
+   unsupported on Docker Desktop/macOS, so it is an optional hardening on a
+   Linux host, never the plan.
+3. **`docker compose` splits the path in two** — and getting either side wrong
+   fails before the daemon is reached:
+
+   | What | Resolved by | Path |
+   |---|---|---|
+   | the compose **file** | the **client** (the agent) | `/workspace/compose.yml` |
+   | **volume sources** inside it | the **daemon** | `/pi-agents/pi-testing-1:/src` |
+
+   ```bash
+   # the file is read in the agent; the mounts are resolved in the daemon
+   docker compose -f /workspace/compose.yml -p pi-testing-1 up -d
+   ```
+   An earlier revision of this doc pointed `-f` at the daemon path
+   (`/pi-agents/...`), which does not exist in the agent — the command fails
+   with "no such file" before any daemon call.
 4. **`DOCKER_HOST` unset has a confusing failure mode**: the CLI falls back to
    a socket that does not exist and reports *"Cannot connect to the Docker
    daemon"*. Agents should read that as "this agent is not wired to a daemon",
@@ -275,6 +297,34 @@ docker ps --format '{{.Names}}' | grep -c . # nothing left behind
 | skill/wrapper | the `docker` prefix wrapper with the team-suffix guard |
 | docs | this file + a README doc-map line |
 | constraint | infrastructure services must **never** mount `/workspace` — `utils/list-agents.sh` counts services by that mount, so a daemon with one would be treated as an agent |
+
+## Verifying this design's claims
+
+Each claim in this document that *can* be checked mechanically is checked by a
+command — run them before trusting a revision of it:
+
+```bash
+# 1. the registry really records the wiring (both compose env styles)
+cp compose.yml /tmp/t.yml
+python3 - <<'PY'
+s = open("/tmp/t.yml").read()
+i = s.index("  pi-testing-1:\n"); j = s.index("\n  pi-testing-2:", i)
+b = s[i:j].replace("      - PI_OBS_OTLP_ENDPOINT=",
+                   "      - DOCKER_HOST=tcp://pi-dind-1:2375\n      - PI_OBS_OTLP_ENDPOINT=", 1)
+open("/tmp/t.yml","w").write(s[:i] + b + s[j:])
+PY
+utils/gen-fleet-registry.sh /tmp/t.yml - | grep pi-testing-1   # → the endpoint
+
+# 2. the guard refuses what it claims to refuse (the table above)
+#    paste the guard snippet, then call it with each row's DOCKER_HOST
+
+# 3. infrastructure is not counted as an agent
+utils/list-agents.sh | grep -c dind || echo "0 — correct"
+```
+
+A design whose claims cannot be re-run by the next reader is a claim, not a
+check. (The first draft of this doc got the registry column wrong *because* it
+was asserted without running this.)
 
 ## Implementation order
 

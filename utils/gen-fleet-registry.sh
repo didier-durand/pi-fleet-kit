@@ -69,8 +69,12 @@ table="$(awk -v root="$ROOT" '
     line = $0; sub(/^ *x-telegram: */, "", line); gsub(/"/, "", line)
     tg = line
   }
-  svc != "" && /- DOCKER_HOST=/ {
-    dl = $0; sub(/^.*DOCKER_HOST=/, "", dl); gsub(/"/, "", dl)
+  svc != "" && /^ *- DOCKER_HOST=/ {
+    dl = $0; sub(/^.*DOCKER_HOST= */, "", dl); gsub(/"/, "", dl)
+    docker_host = dl
+  }
+  svc != "" && /^ *DOCKER_HOST: / {
+    dl = $0; sub(/^ *DOCKER_HOST: */, "", dl); gsub(/"/, "", dl)
     docker_host = dl
   }
   svc != "" && /- PI_MAILBOX=1/ { trig = "set" }
