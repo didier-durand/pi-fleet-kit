@@ -112,8 +112,12 @@ Naming convention (needed because a daemon is shared inside a team):
 ```bash
 docker build -t pi-testing-1-app-tests .          # tags are per-daemon, so prefix
 docker run --rm --name pi-testing-1-alpine-ls alpine ls /
-docker compose -p pi-testing-1 up -d              # compose projects too
 ```
+
+**`docker compose` is refused** by the guard for now (see Limits): a compose
+file declares mounts, privileges and namespaces — exactly what the guard
+constrains — and injecting `-p` is not validation. Multi-container work is done
+with explicit `run`/`build` until a compose validator exists.
 
 A tiny wrapper injects the prefix automatically, so the agent cannot forget
 it; the convention is what keeps two agents of the same team from colliding
@@ -279,25 +283,33 @@ flags, and agents reach it only through the Docker API, never a shell.
    is *not* portable — it needs an xfs backing store with project quotas and is
    unsupported on Docker Desktop/macOS, so it is an optional hardening on a
    Linux host, never the plan.
-3. **`docker compose` splits the path in two** — and getting either side wrong
-   fails before the daemon is reached:
+3. **`docker compose` is not available yet.** The guard refuses it: a compose
+   file can declare `privileged: true`, `cap_add`, host namespaces or a bind of
+   `/etc`, and none of that passes through the guard's checks. When compose
+   support returns it will need a validator that reads the file — and the path
+   rule will be the one below, because compose splits paths in two:
 
    | What | Resolved by | Path |
    |---|---|---|
    | the compose **file** | the **client** (the agent) | `/workspace/compose.yml` |
    | **volume sources** inside it | the **daemon** | `/pi-agents/pi-testing-1:/src` |
-
-   ```bash
-   # the file is read in the agent; the mounts are resolved in the daemon
-   docker compose -f /workspace/compose.yml -p pi-testing-1 up -d
-   ```
-   An earlier revision of this doc pointed `-f` at the daemon path
-   (`/pi-agents/...`), which does not exist in the agent — the command fails
-   with "no such file" before any daemon call.
 4. **`DOCKER_HOST` unset has a confusing failure mode**: the CLI falls back to
    a socket that does not exist and reports *"Cannot connect to the Docker
    daemon"*. Agents should read that as "this agent is not wired to a daemon",
    not as "the daemon is down".
+
+## Limits of the guard (what it does not do)
+
+- **`compose` is refused.** No file-level validation exists yet, so the verb is
+  unavailable rather than half-guarded.
+- **`pull` is allowed** (images must come from somewhere): an agent can fill the
+  daemon's disk with images. That is the storage gap below, not a guard rule.
+- **The guard constrains the *container spec*, not the *workload*.** A container
+  built from the agent's own Dockerfile runs whatever that Dockerfile says —
+  including network access. It cannot mount a peer's files or the host's, which
+  is the boundary that matters.
+- **It is a shell script in a read-only mount.** An agent with write access to
+  its own image could bypass it; agents do not have that, by design.
 
 ## Rules that keep a shared daemon healthy
 

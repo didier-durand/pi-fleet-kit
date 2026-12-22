@@ -62,10 +62,23 @@ deny_dangerous_flags() {
 	done
 }
 
-# A bind source must be the agent's OWN workspace: the daemon mounts all of
-# pi-agents, so an unrestricted -v is a read path into every peer's files.
-check_source() {
-	local src="$1"
+# A BIND source must be the agent's OWN workspace: the daemon mounts all of
+# pi-agents, so an unrestricted bind is a read path into every peer's files.
+# Named and anonymous volumes are daemon-internal (no host path) and allowed.
+check_volume_spec() {
+	local spec="$1" src=""
+	case "$spec" in
+		*:*) src="${spec%%:*}" ;;     # <source>:<dest>[:opts]
+		*) return 0 ;;                # destination only = anonymous volume
+	esac
+	case "$src" in
+		/*) ;;                        # absolute = bind: must be ours
+		*) return 0 ;;                # named volume: daemon-side storage
+	esac
+	# string-prefix matching alone is not enough: /ws/../peer starts with /ws/
+	case "/${src}/" in
+		*/../*) refuse "mount source '$src' must not contain '..'" ;;
+	esac
 	[[ "$src" == "$ws" || "$src" == "$ws/"* ]] \
 		|| refuse "mount source '$src' is outside your workspace ($ws) — a peer's files are not yours to read"
 }
@@ -80,33 +93,43 @@ check_mount_spec() {
 			source=*|src=*) src="${part#*=}" ;;
 		esac
 	done
-	[[ "$type" == "bind" ]] || refuse "--mount type '${type:-?}' is not allowed (bind to $ws only)"
-	[[ -n "$src" ]] || refuse "--mount needs source="
-	check_source "$src"
+	case "$type" in
+		bind)
+			[[ -n "$src" ]] || refuse "--mount type=bind needs source="
+			check_volume_spec "${src}:x" ;;   # reuse the bind rules
+		volume|tmpfs) return 0 ;;             # daemon-internal storage
+		*) refuse "--mount type '${type:-?}' is not allowed" ;;
+	esac
 }
 
 validate_mounts() {
-	local i=0 a src
+	local i=0 a spec
 	while (( i < ${#args[@]} )); do
 		a="${args[$i]}"
 		case "$a" in
 			-v|--volume)
-				src="${args[$((i + 1))]:-}"
-				[[ -n "$src" ]] || refuse "$verb: $a needs a value"
-				check_source "${src%%:*}"
+				spec="${args[$((i + 1))]:-}"
+				[[ -n "$spec" ]] || refuse "$verb: $a needs a value"
+				check_volume_spec "$spec"
 				i=$((i + 2)) ;;
+			-v=*)
+				check_volume_spec "${a#-v=}"
+				i=$((i + 1)) ;;
 			--volume=*)
-				src="${a#--volume=}"
-				check_source "${src%%:*}"
+				check_volume_spec "${a#--volume=}"
 				i=$((i + 1)) ;;
 			--mount)
-				src="${args[$((i + 1))]:-}"
-				[[ -n "$src" ]] || refuse "$verb: --mount needs a value"
-				check_mount_spec "$src"
+				spec="${args[$((i + 1))]:-}"
+				[[ -n "$spec" ]] || refuse "$verb: --mount needs a value"
+				check_mount_spec "$spec"
 				i=$((i + 2)) ;;
 			--mount=*)
 				check_mount_spec "${a#--mount=}"
 				i=$((i + 1)) ;;
+			-v*|--volume*|--mount*)
+				# any other spelling (-vfoo, --volumeX) is not understood, so it
+				# cannot be validated — fail closed rather than pass it through
+				refuse "unrecognised mount option '$a'" ;;
 			*)
 				i=$((i + 1)) ;;
 		esac
@@ -141,23 +164,6 @@ out=()
 prefix_tag() {
 	local t="$1"
 	[[ "$t" == "$prefix"* ]] && printf '%s' "$t" || printf '%s%s' "$prefix" "$t"
-}
-
-# target_of <value-taking flags> — first positional argument of $args, skipping
-# flags and the values they consume. Reads the global `args` array.
-target_of() {
-	local vf=" $1 " i=0 a
-	while (( i < ${#args[@]} )); do
-		a="${args[$i]}"
-		if [[ "$a" == --*=* ]]; then i=$((i + 1)); continue; fi
-		if [[ "$a" == -* ]]; then
-			if [[ "$vf" == *" $a "* ]]; then i=$((i + 2)); else i=$((i + 1)); fi
-			continue
-		fi
-		printf '%s' "$a"
-		return 0
-	done
-	return 1
 }
 
 case "$verb" in
@@ -212,11 +218,10 @@ case "$verb" in
 			out=("--name" "${prefix}$(date +%s)-$$" "${args[@]}")
 		fi ;;
 	compose)
-		has_project=0
-		for a in "${args[@]}"; do
-			case "$a" in -p|--project-name|--project-name=*) has_project=1 ;; esac
-		done
-		if (( has_project )); then out=("${args[@]}"); else out=(-p "${prefix%?}" "${args[@]}"); fi ;;
+		# A compose file declares mounts, privileges and namespaces — the exact
+		# things this guard exists to constrain. Injecting -p is not validation,
+		# so compose is refused until a validator reads the file (docs/dind.md).
+		refuse "docker compose is not available through the guard yet — use run/build (docs/dind.md)" ;;
 	rm|rmi|exec|logs|stop|start|restart|inspect|stats)
 		# value-taking flags differ per verb (-f is "follow" for logs, "--format"
 		# for inspect), so the list is per verb rather than global

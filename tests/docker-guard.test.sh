@@ -58,7 +58,6 @@ echo "docker-guard: prefix injection"
 run_case "build tag prefixed"               "EXEC build -t pi-testing-1-app ." pi-testing-1 tcp://pi-dind-1:2375 build -t app .
 run_case "build tag idempotent"             "EXEC build -t pi-testing-1-app ." pi-testing-1 tcp://pi-dind-1:2375 build -t pi-testing-1-app .
 run_case "run --name prefixed"              "EXEC run --name pi-testing-1-rig alpine true" pi-testing-1 tcp://pi-dind-1:2375 run --name rig alpine true
-run_case "compose project injected"         "EXEC compose -p pi-testing-1 up -d" pi-testing-1 tcp://pi-dind-1:2375 compose up -d
 
 echo "docker-guard: existing objects are agent-scoped"
 run_case "rm own container"                 "EXEC rm pi-testing-1-rig" pi-testing-1 tcp://pi-dind-1:2375 rm pi-testing-1-rig
@@ -79,8 +78,8 @@ run_case "peer workspace via --volume= refused" "outside your workspace" \
 	pi-testing-1 tcp://pi-dind-1:2375 run --rm --volume=/pi-agents/pi-coding-2:/x alpine ls /x
 run_case "peer workspace via --mount refused"   "outside your workspace" \
 	pi-testing-1 tcp://pi-dind-1:2375 run --rm --mount type=bind,source=/pi-agents/pi-coding-2,target=/x alpine ls /x
-run_case "volume mount type refused"        "not allowed" \
-	pi-testing-1 tcp://pi-dind-1:2375 run --rm --mount type=volume,source=mydata,target=/x alpine ls /x
+run_case "named volume via --mount allowed" "EXEC run --name pi-testing-1-x --rm --mount type=volume,source=mydata,target=/x alpine ls /x" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --name x --rm --mount type=volume,source=mydata,target=/x alpine ls /x
 run_case "volumes-from refused"             "not allowed" \
 	pi-testing-1 tcp://pi-dind-1:2375 run --rm --volumes-from pi-coding-2-x alpine ls /
 run_case "host path refused"                "outside your workspace" \
@@ -104,6 +103,30 @@ echo "docker-guard: build contexts stay in the agent's filesystem"
 run_case "relative context allowed"         "EXEC build -t pi-testing-1-x ." pi-testing-1 tcp://pi-dind-1:2375 build -t x .
 run_case "/workspace context allowed"       "EXEC build -t pi-testing-1-x /workspace" pi-testing-1 tcp://pi-dind-1:2375 build -t x /workspace
 run_case "daemon-side context refused"      "must live under /workspace" pi-testing-1 tcp://pi-dind-1:2375 build -t x /pi-agents/pi-coding-2
+
+echo "docker-guard: traversal and alternate mount spellings (round-3 blockers)"
+run_case ".. traversal to a peer refused"    "must not contain" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --rm -v /pi-agents/pi-testing-1/../pi-coding-2:/x alpine ls /x
+run_case ".. traversal to the host refused"  "must not contain" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --rm -v /pi-agents/pi-testing-1/../../../etc:/x alpine ls /x
+run_case "-v= short form checked"            "outside your workspace" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --rm -v=/pi-agents/pi-coding-2:/x alpine ls /x
+run_case "-v= own workspace allowed"         "EXEC run --name pi-testing-1-x -v=/pi-agents/pi-testing-1:/src alpine ls" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --name x -v=/pi-agents/pi-testing-1:/src alpine ls
+run_case "unknown -v spelling refused"       "unrecognised mount option" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --rm -vfoo alpine ls /
+run_case ".. traversal via --mount refused"  "must not contain" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --rm --mount type=bind,source=/pi-agents/pi-testing-1/../pi-coding-2,target=/x alpine ls /x
+run_case "anonymous volume allowed"          "EXEC run --name pi-testing-1-x -v /data alpine ls /data" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --name x -v /data alpine ls /data
+run_case "named volume allowed"              "EXEC run --name pi-testing-1-x -v mydata:/data alpine ls /data" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --name x -v mydata:/data alpine ls /data
+
+echo "docker-guard: compose is refused until a validator exists"
+run_case "compose up refused"                "not available through the guard" \
+	pi-testing-1 tcp://pi-dind-1:2375 compose -f /workspace/compose.yml up -d
+run_case "compose run refused"               "not available through the guard" \
+	pi-testing-1 tcp://pi-dind-1:2375 compose run --rm evil cat /etc/passwd
 
 printf '\ndocker-guard: %d passed, %d failed\n' "$pass" "$fail"
 (( fail == 0 ))
