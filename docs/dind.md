@@ -114,6 +114,58 @@ A tiny wrapper injects the prefix automatically, so the agent cannot forget
 it; the convention is what keeps two agents of the same team from colliding
 on tags, names and compose projects.
 
+## Wiring another agent (the procedure)
+
+The wiring is one environment line; the *decision* is the suffix rule.
+
+```yaml
+  pi-coding-1:                       # ← team 1 agent
+    environment:
+      - DOCKER_HOST=tcp://pi-dind-1:2375
+    depends_on:
+      - pi-dind-1
+```
+
+Three conditions, in this order:
+
+1. **Same team.** The agent's name suffix must match the daemon's suffix
+   (`pi-*-2` → `pi-dind-2`). Wiring a team-2 agent to `pi-dind-1` hands it
+   `exec` and `rm` over team-1's containers and read access to their mounted
+   workspaces — the team boundary is then enforced by nothing.
+2. **The prefix wrapper is in place.** With more than one agent per daemon,
+   `docker build -t app-tests .` from two agents is one tag and one silent
+   overwrite. The wrapper that injects `pi-<agent>-` into image tags,
+   container names and compose projects must exist *before* the second agent
+   is wired.
+3. **The table below gains a row.** The daemon's reach is a security fact:
+   it is written down, not remembered.
+
+### Wired agents
+
+| Daemon | Wired agents |
+|---|---|
+| `pi-dind-1` | `pi-testing-1` |
+| `pi-dind-2` | `pi-testing-2` |
+
+### The guard (10 lines, no compose keys)
+
+A wrapper can refuse a daemon that belongs to another team, turning a silent
+boundary breach into a one-line error the moment someone edits compose:
+
+```bash
+case "${PI_AGENT_ID:-}" in *-[0-9]) my_team="${PI_AGENT_ID##*-}" ;; *) my_team="" ;; esac
+daemon_team="${DOCKER_HOST##*-}"; daemon_team="${daemon_team%%:*}"
+[[ -z "$my_team" || "$my_team" == "$daemon_team" ]] || {
+  echo "refusing: $PI_AGENT_ID is wired to a daemon of another team ($DOCKER_HOST)" >&2
+  exit 1
+}
+```
+
+An agent without a suffix (a cross-cutting role) is allowed: it belongs to no
+team, so no daemon is "another team's". This is the same policy as
+`message-agent` §Team boundaries, expressed once in code instead of in an
+`x-team` key.
+
 ## Privilege — the honest choice
 
 | Variant | Container flags | Blast radius | Notes |
@@ -168,6 +220,7 @@ docker ps --format '{{.Names}}' | grep -c . # nothing left behind
 | image build | one CI run, then the documented rebuild cycle |
 | host | nothing (no socket, no daemon port on the host) |
 | CI | `dind-smoke.yml` |
+| skill/wrapper | the `docker` prefix wrapper with the team-suffix guard |
 | docs | this file + a README doc-map line |
 
 ## Implementation order
