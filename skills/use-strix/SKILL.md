@@ -5,23 +5,22 @@ description: >
   without ever blocking on it: launch a scan detached in its own Docker
   sandbox with output going to a log, poll its run directory for progress, and
   export the finished run's results into the agent's own workspace. Use when
-  asked to run a security scan, a pentest or a vulnerability assessment with
-  Strix, to check on or collect a Strix run that is already in flight, or when
-  the user says "scan this with strix", "pentest this app", "is the strix run
-  done", "export the strix findings".
+  asked to run a security scan, pentest, vulnerability assessment or DAST pass
+  with Strix, to scan a URL/API/repo/app with strix, to check on a run ("is the
+  strix run done", "how is the scan going"), or to export its findings.
 ---
 
 # Using Strix
 
-Skill version: 1.0.0 (semver — matches tag skill-use-strix-1.0.0)
+Skill version: 1.0.1 (semver — matches tag skill-use-strix-1.0.1)
 Author: Didier Durand
-Date: 2026-12-21
+Date: 2026-12-22
 Reference: <https://docs.strix.ai/usage/cli> · <https://github.com/usestrix/strix>
+Verified against `usestrix/strix` @ `cd443ce` (2026-12-22).
 
-Strix runs an LLM-driven pentest inside a **Docker sandbox container**. It is
-long-running (minutes to hours), it streams a progress panel or TUI, and it
-writes every result to disk *as it runs*. Those three facts dictate the shape of
-this skill:
+Strix runs an LLM-driven pentest inside a **Docker sandbox container**: it is
+long-running, streams a panel or TUI, and writes results to disk *as it runs*.
+Those three facts dictate this skill's shape:
 
 > **launch detached → poll the run directory → export at the end.**
 > Never run Strix in the foreground. Never `tail -f` its output.
@@ -30,56 +29,72 @@ this skill:
 
 | Check | Command | If it fails |
 |---|---|---|
-| Strix installed | `command -v strix` | `curl -sSL https://strix.ai/install \| bash`, or `uv tool install strix-agent`, or `pipx install strix-agent` — stop until `strix --version` works |
+| Strix installed | `command -v strix` | `curl -sSL https://strix.ai/install \| bash`, `uv tool install strix-agent` or `pipx install strix-agent` — stop until `strix --version` works |
+| `python3` present | `command -v python3` | every reader here is `python3` |
 | Docker reachable | `docker info >/dev/null` | start the daemon and stop: there is no scan without a sandbox |
 | LLM configured | `[ -n "$STRIX_LLM" ] && [ -n "$LLM_API_KEY" ]` | set both (`STRIX_LLM` is required even when sub-agents are routed elsewhere); `LLM_API_BASE` for a gateway |
-| Sandbox image pullable | `docker image inspect "$STRIX_IMAGE"` (when set) | pull it once. The default tag moves per release (`ghcr.io/usestrix/strix-sandbox:<version>`): read it from `STRIX_IMAGE` or the release notes, never hard-code it |
-| Target reachable **from a container** | `docker run --rm curlimages/curl -sS -o /dev/null -w '%{http_code}' <target>` | the sandbox is a container, not your shell — `localhost` inside it is the sandbox. Use `host.docker.internal` (Docker Desktop) or `STRIX_DOCKER_SANDBOX_NETWORK=<net>` |
-| Budget cap chosen | `--max-budget <USD>` | always pass one: a capped scan stops cleanly with status `stopped`, which is a completed run, not a failure |
+| Sandbox image pullable | `docker image inspect "${STRIX_IMAGE:?unset}"` (or trust the default) | pull it once. The default is pinned in the package (`ghcr.io/usestrix/strix-sandbox:1.4.2` on the verified build) and moves per release: read it from `STRIX_IMAGE` or the release notes |
+| Target reachable **from a container** | `docker run --rm curlimages/curl -sS -o /dev/null -w '%{http_code}' <target>` | the sandbox is a container: `localhost` there is the sandbox. Use `host.docker.internal` or `STRIX_DOCKER_SANDBOX_NETWORK=<net>` |
+| Budget cap chosen | `--max-budget <USD>` | always pass one: a capped scan ends `stopped` — a finished run, not a failure |
 
-Never put credentials in argv — use `--instruction-file` (mode 0600) or the
-environment; argv is world-readable in `ps`.
+Never put credentials in argv — `--instruction-file` (0600) or the environment;
+argv is world-readable in `ps`.
 
 ## The run directory is the source of truth
 
 Every run writes into `./strix_runs/<run-name>/`, **relative to the working
-directory Strix was started in**:
+directory Strix was started in** (`core/paths.py`: `cwd / "strix_runs" / name`):
 
 ```
 strix_runs/<run-name>/
-  run.json               status, start_time, end_time, targets_info   ← poll this
-  vulnerabilities.json   findings, written as they are confirmed       ← count this
-  vulnerabilities.csv
-  findings.sarif         SARIF 2.1.0
-  events.jsonl           telemetry, appended continuously              ← tail this (not -f)
+  run.json               status, start_time, end_time, scan_results, targets_info  ← poll this
+  vulnerabilities.json   findings (a JSON list), written as confirmed               ← count this
+  vulnerabilities.csv · findings.sarif (SARIF 2.1.0)
+  events.jsonl           telemetry, only on builds that write it                    ← optional
   <finding>/…            one Markdown file per finding, as it lands
-  .state/                agent topology; its presence marks the run resumable
+  .state/                agent topology; presence marks the run resumable
 ```
 
-**Run names are generated on current `main`** — there is no `--run-name` flag
+`events.jsonl` is documented but **not written by every build** (the verified
+HEAD has no local writer): optional, never the only progress signal.
+
+**Run names are generated** — no `--run-name` flag on the verified build
 (`run_name = args.resume or generate_run_name(...)`; `--resume [RUN_NAME]` only
-*continues* a run). Check the build before relying on that:
+*continues*). Older/newer builds may differ, so check:
 
 ```bash
-strix --help | grep -q -- --run-name && echo "this build can pin the name"
+strix --help 2>&1 | grep -q -- --run-name && echo "this build can pin the name"
 ```
 
-Either way, do not guess: discover the run by the newest `run.json` mtime,
-exactly as Strix's own `list_run_summaries()` does.
+Find the run by newest `run.json` mtime, with `list_run_summaries()`' own
+tie-break — one `python3` call, so a path with a space cannot split it:
 
 ```bash
-newest_run() {                      # newest run dir under a chosen run root
-  for d in $(ls -1dt "$1"/strix_runs/*/ 2>/dev/null); do
-    [ -f "$d/run.json" ] && { printf '%s\n' "${d%/}"; return 0; }
-  done
-  return 1
+newest_run() {                      # newest run dir under a run root; exit 1 if none
+  python3 - "$1" <<'PY'
+import pathlib, sys
+base = pathlib.Path(sys.argv[1]) / "strix_runs"
+rows = []
+if base.is_dir():
+    for child in base.iterdir():
+        record = child / "run.json"
+        try:
+            if record.is_file():
+                rows.append((record.stat().st_mtime, child.name, child))
+        except OSError:
+            continue
+rows.sort(key=lambda row: (row[0], row[1]), reverse=True)
+if not rows:
+    sys.exit(1)
+print(rows[0][2])
+PY
 }
 ```
 
 ## Phase 1 — launch detached (fresh container per run)
 
-One directory per scan, so concurrent runs cannot collide and the run root can
-be exported as a unit:
+One directory per scan: concurrent runs cannot collide and the run root exports
+as a unit:
 
 ```bash
 WS=${WS:-$PWD}                                     # the agent's own workspace
@@ -101,56 +116,94 @@ nohup strix -n \
   --instruction-file ./instruction.md \
   > strix.log 2>&1 &
 echo $! > strix.pid
+
+sleep 3                                            # a bad flag dies in <1 s, silently otherwise
+if [ ! -d strix_runs ] || grep -qE '^(Traceback|Usage:|Error)' strix.log; then
+  echo "launch failed — log tail:"; tail -n 20 strix.log; exit 1
+fi
 ```
 
 Why each piece:
 
-- **`nohup … &` + `strix.pid`** — the agent gets its prompt back immediately;
-  the pid is the only reliable way to tell "running" from "gone".
-- **`> strix.log 2>&1`** — the headless progress panel and tracebacks go to a
-  file, not into your context. Read it in *slices* when something looks wrong.
-- **`-n`** — headless: no TUI, exits on completion. Without a terminal Strix
-  switches to headless anyway, but pass `-n` so `--fail-on` is legal and the
-  intent is explicit.
+- **`nohup … &` + `strix.pid`** — the prompt returns immediately; the pid is how
+  you tell "running" from "gone".
+- **the 3-second check** — `&` succeeds even when Strix dies at once on a bad
+  flag; without it the next poll says "not created yet" forever.
+- **`> strix.log 2>&1`** — the progress panel and tracebacks go to a file, not
+  into your context; read it in *slices*.
+- **`-n`** — headless: exits on completion and is the only mode that exits
+  non-zero on findings (no terminal switches to headless anyway; be explicit).
 - **`--scan-mode quick|standard|deep`** — `quick` for a loop, `standard` for a
-  routine sweep, `deep` (the default) for a release gate: 1–4 hours.
-- **a fresh container per run is the default** — Strix creates its own sandbox
-  from `${STRIX_IMAGE:-…/strix-sandbox:<tag>}`, labels it
-  `strix-run-id=<run_id>`, and kills it during cleanup. Do not start Strix in a
-  container of your own: the CLI owns that lifecycle.
+  sweep, `deep` (default) as a release gate: 1–4 hours.
+- **`--max-turns` defaults to 500** per agent; pin it when cost matters.
+- **fresh container per run is the default** — Strix creates the sandbox, labels
+  it `strix-run-id=<run_id>` (and `strix-run-type`), kills it at cleanup. Never
+  start Strix inside your own container: the CLI owns that lifecycle.
 
-Confirm the sandbox exists, and that it is *this* run's:
+Confirm the sandbox exists, and is this run's:
 
 ```bash
 docker ps --format '{{.ID}}  {{.Image}}  {{.Label "strix-run-id"}}' \
-  | grep "${STRIX_IMAGE:-strix-sandbox}" || echo "no sandbox yet (still starting)"
+  | grep -i strix || echo "no sandbox yet (still starting)"
 ```
 
-Reap only when no Strix process is alive anywhere: a crashed CLI leaves its
-sandbox behind (the library itself warns "container may need manual reaping"),
-but a live scan owns its container.
+Reap only when none of **your** runs is alive. `pgrep -x strix` does not work
+here — the command line is the launcher's, so it reports "nothing running"
+during a live scan. Read the pid files you wrote, and verify the pid is still
+Strix:
 
 ```bash
-if ! pgrep -x strix >/dev/null 2>&1; then
+pid_is_strix() {                    # <pid>: live AND still Strix (kill -0 trusts a reused pid)
+  [ -n "${1:-}" ] || return 1
+  kill -0 "$1" 2>/dev/null || return 1
+  command -v ps >/dev/null 2>&1 || return 0   # no ps: trust the pid, never reap a live scan
+  ps -o args= -p "$1" 2>/dev/null | grep -q strix
+}
+
+run_alive() {                       # any of this workspace's run roots is still scanning
+  for f in "$WS"/strix-runs/*/strix.pid; do
+    [ -f "$f" ] || continue
+    p=$(cat "$f" 2>/dev/null || true)
+    if [ -n "$p" ] && kill -0 "$p" 2>/dev/null && pid_is_strix "$p"; then return 0; fi
+  done
+  return 1
+}
+
+if ! run_alive; then
   for id in $(docker ps -aq --filter "label=strix-run-id"); do docker rm -f "$id"; done
 fi
 ```
 
+A crashed CLI leaves its sandbox behind ("container may need manual reaping");
+a live scan owns its container.
+
 ## Phase 2 — poll, do not wait
 
-Poll on a bounded schedule and do other work between polls. One poll is cheap
-and must never sleep on a stream:
+Poll every 30–60 s and do other work between polls. One poll is one cheap
+`python3` call; it must never sleep on a stream:
 
 ```bash
 poll() {                            # poll <run-root>; prints one status line
   run=$(newest_run "$1") || { echo "run: not created yet"; return 0; }
-  status=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("status") or "unknown")' "$run/run.json" 2>/dev/null || echo unreadable)
-  end=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("end_time") or "")' "$run/run.json" 2>/dev/null || echo "")
-  findings=$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print(len(d) if isinstance(d,list) else 0)' "$run/vulnerabilities.json" 2>/dev/null || echo 0)
-  alive=no; pid=$(cat "$1/strix.pid" 2>/dev/null || true)
-  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && alive=yes
-  printf 'run=%s status=%s end=%s findings=%s pid=%s alive=%s\n' \
-    "$(basename "$run")" "$status" "${end:-–}" "$findings" "${pid:-–}" "$alive"
+  pid=$(cat "$1/strix.pid" 2>/dev/null || true)
+  alive=no
+  if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && pid_is_strix "$pid"; then alive=yes; fi
+  python3 - "$run" "$pid" "$alive" <<'PY'
+import json, pathlib, sys
+run, pid, alive = pathlib.Path(sys.argv[1]), sys.argv[2] or "-", sys.argv[3]
+
+def load(name, default):
+    try:
+        return json.loads((run / name).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return default        # a torn read mid-write is normal: the next poll sees it whole
+
+record = load("run.json", {})
+vulns = load("vulnerabilities.json", [])
+findings = len(vulns) if isinstance(vulns, list) else 0
+print(f"run={run.name} status={record.get('status') or 'unreadable'} "
+      f"end={record.get('end_time') or '-'} findings={findings} pid={pid} alive={alive}")
+PY
 }
 ```
 
@@ -158,67 +211,86 @@ Read progress **without** loading the log into context:
 
 ```bash
 tail -n 20 "$RUN_ROOT/strix.log"                 # last lines only
-wc -l < "$RUN_ROOT"/strix_runs/*/events.jsonl    # growth = progress
-ls -1  "$RUN_ROOT"/strix_runs/*/ | wc -l         # finding files appearing
+ls -1 "$RUN_ROOT"/strix_runs/*/ | wc -l           # finding files appearing
+r=$(newest_run "$RUN_ROOT") && [ -f "$r/events.jsonl" ] && wc -l "$r/events.jsonl"
 ```
 
-`strix view <run-name>` (run from the run root) serves a local dashboard over
-the same files — for a human, not for the agent's context.
+`strix view [RUN]` serves a browser dashboard over the same files — for a human:
+it **blocks**, its tokenised link authorises steering a live scan, and with no
+built frontend it exits 1. Never call it; suggest it.
 
 ## Phase 3 — decide it is finished
 
-A run is finished when **the pid is gone**. `run.json` gains `end_time` and a
-terminal status at the same moment; trust the pid first, then read the code:
+The process exit is the primary signal; `run.json` is the record.
 
 ```bash
-pid=$(cat "$RUN_ROOT/strix.pid")
-if kill -0 "$pid" 2>/dev/null; then echo running
-else wait "$pid" 2>/dev/null; echo "exit=$?"      # same shell as the launch only
+pid=$(cat "$RUN_ROOT/strix.pid" 2>/dev/null || true)
+if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && pid_is_strix "$pid"; then
+  echo running
+else
+  echo exited; poll "$RUN_ROOT"
 fi
 ```
 
-If the launching shell is gone, infer from the record and the log tail:
+`wait "$pid"` gives the real exit code only in the shell that launched the run;
+otherwise infer from the record:
 
-| Evidence | Meaning |
+| `status` | Meaning |
 |---|---|
-| `run.json` `status: stopped`, `end_time` set | budget or turn cap reached — a **completed, valid run**, not a failure |
-| log ends normally, no `Traceback` | completed |
-| pid gone, `end_time` empty, log has `Traceback` | fatal (exit 1): Docker lost, LLM unreachable, bad config |
+| `running` | still going (or the process was killed hard: see below) |
+| `completed` | the agent finished and wrote `scan_results` — the report is complete |
+| `stopped` | the process ended **without** the agent's own finish: budget cap, turn cap, or a self-stop. Ended, but incomplete — say so when reporting |
+| `failed` | a fatal error inside the run (unhandled exception, LLM/Docker failure) |
+| `interrupted` | SIGINT/SIGTERM |
 
-Exit codes (headless `-n`): `0` = no findings, or none at/above `--fail-on`;
-`1` = fatal error before or during the scan; `2` = at least one finding (with
-`--fail-on high`, only high/critical — lower ones are still in the reports).
-**Interactive mode always exits 0**, one more reason to always pass `-n`.
+Two traps this table exists to stop:
 
-Guard: if the pid is gone and `run.json` has neither `end_time` nor a
-`Traceback`, wait one poll cycle (30 s) and re-read — `run.json` is rewritten at
-the end and can lag the process exit by a moment.
+- **A fatal error still writes `end_time`** (the exit path saves `status:
+  failed` with a timestamp), so "pid gone, `end_time` empty" means a hard kill
+  (`SIGKILL`, OOM) and a `run.json` frozen mid-run — a crash, not a failure.
+- **`stopped` is not "capped and complete"**: it means "ended without
+  finishing". Check `scan_results` before calling a run finished.
+
+Exit codes (headless `-n`): `0` = no findings at/above `--fail-on`; `1` = fatal
+error; `2` = a finding at/above `--fail-on` — **and also** a `--resume`
+selection/load error, so read the log before calling exit 2 "findings".
+`--fail-on` is rejected only when a terminal is attached without `-n`.
+**Interactive mode always exits 0.**
+
+Guard: pid gone and `run.json` still `running` → wait one poll cycle and re-read
+(the record lags the exit); still `running` after that means a hard kill.
 
 ## Phase 4 — export the results into your workspace
 
-The run root is scratch; the workspace artefact is the deliverable.
+The run root is scratch; the workspace artefact is the deliverable:
 
 ```bash
-RUN=$(newest_run "$RUN_ROOT")
+RUN=$(newest_run "$RUN_ROOT") || { echo "no run to export" >&2; exit 1; }
 DEST="$WS/strix-artifacts/$(basename "$RUN")"
 mkdir -p "$DEST"
 
 # the whole run, minus runtime state (agent topology is not a result)
 cp -R "$RUN"/. "$DEST"/ && rm -rf "$DEST/.state"
+# the instruction is NOT in the run dir: copy it, and scrub the secrets first
+grep -v '^Credentials:' "$RUN_ROOT/instruction.md" > "$DEST/instruction.md"
 
-# a compact index for your own later reading
+# a compact index to read later
 python3 - "$DEST" <<'PY'
 import json, pathlib, sys
 dest = pathlib.Path(sys.argv[1])
 v = dest / "vulnerabilities.json"
-data = json.loads(v.read_text()) if v.is_file() else []
+try:
+    data = json.loads(v.read_text(encoding="utf-8")) if v.is_file() else []
+except ValueError:
+    data = []
+data = data if isinstance(data, list) else []
 rank = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
 rows = sorted(data, key=lambda f: rank.get(str(f.get("severity", "")).lower(), 9))
 out = [f"# Strix findings — {dest.name}", "", f"total: {len(rows)}", "",
        "| sev | title | where |", "|---|---|---|"]
 for f in rows:
-    where = f.get("endpoint") or f.get("host") or f.get("file") or ""
-    out.append(f"| {f.get('severity','?')} | {f.get('title','(untitled)')} | {where} |")
+    where = f.get("endpoint") or f.get("target") or f.get("host") or f.get("file") or ""
+    out.append(f"| {f.get('severity', '?')} | {f.get('title', '(untitled)')} | {where} |")
 (dest / "SUMMARY.md").write_text("\n".join(out) + "\n")
 print(f"exported {len(rows)} findings to {dest}")
 PY
@@ -234,66 +306,67 @@ PY
 } > "$DEST/EVIDENCE.txt"
 ```
 
-Then confirm and clean up:
+Then confirm:
 
 ```bash
 du -sh "$DEST"; ls -1 "$DEST"
-pgrep -x strix >/dev/null 2>&1 && echo "a strix process is still alive — do not delete $RUN_ROOT"
+run_alive && echo "a strix run is still alive — do not delete $RUN_ROOT"
 docker ps -aq --filter "label=strix-run-id" | wc -l     # expect 0
 ```
 
-Only after the export and a zero-container check may the run root be deleted
+Only after the export and a zero-container check delete the run root
 (`rm -rf "$RUN_ROOT"`), and only if it is outside version control.
 
 ## Hard rules
 
-1. **Never run `strix` in the foreground, and never `tail -f` its output.** The
-   agent stays responsive; the log is evidence you read in slices.
-2. **Always pass `--max-budget`** (usually `--max-turns` too). An uncapped run
-   is unbounded spend; a capped one ends cleanly with `status: stopped`.
-3. **One run root per scan**, with its own `strix.log` and `strix.pid`. Two
-   concurrent scans in one directory produce two run dirs nobody can attribute.
-4. **Do not point `--target` at a working tree you care about**: a local
-   directory is mounted **writable** into the sandbox and the agent edits real
-   files. Hand it a copy (or a clean `git status`) and say so.
-5. **Credentials go in `--instruction-file`, never argv** — the file is 0600
-   and part of the export, so scrub secrets before keeping the artefact.
-6. **The sandbox is a container**: `localhost` there is the sandbox, not your
-   host. `host.docker.internal` (Docker Desktop) or
-   `STRIX_DOCKER_SANDBOX_NETWORK=<net>` is how it reaches a service on this
-   machine. Check reachability from a container *before* the scan.
-7. **Export before you report, and report the export path.** A run whose
-   results stayed in `strix_runs/` is a run the next agent cannot use.
+1. **Never run `strix` in the foreground, never `tail -f` its output**: the log
+   is evidence you read in slices.
+2. **Always pass `--max-budget`** (usually `--max-turns` too): an uncapped run
+   is unbounded spend.
+3. **Verify the launch** (the 3-second check): a command that died on a bad flag
+   must not look like "still starting".
+4. **One run root per scan**, with its own `strix.log` and `strix.pid`: two
+   concurrent scans in one directory produce run dirs nobody can attribute.
+5. **Do not point `--target` at a working tree you care about**: a local
+   directory mounts **writable** and the agent edits real files. Hand it a copy.
+6. **Credentials go in `--instruction-file`, never argv** — the file is 0600 and
+   lives in the run root, *outside* the run directory: copy and scrub it
+   yourself if the artefact is to keep it.
+7. **The sandbox is a container**: `host.docker.internal` (Docker Desktop) or
+   `STRIX_DOCKER_SANDBOX_NETWORK=<net>` is how it reaches a service here. Check
+   reachability from a container *before* the scan.
+8. **Export before you report, and report the export path**: results left in
+   `strix_runs/` are results the next agent cannot use.
+9. **Say which ending you got** (`completed` / `stopped` / `failed` / hard
+   kill): "the scan finished" is a claim about `scan_results`, not an exit code.
 
 ## Failure modes and what they mean
 
 | Symptom | Cause | Action |
 |---|---|---|
-| exit 1, `LLM CONNECTION FAILED` | wrong `STRIX_LLM`/`LLM_API_KEY`, or unreachable gateway | fix env; the scan never started |
+| exit 1, `LLM CONNECTION FAILED` | wrong `STRIX_LLM`/`LLM_API_KEY`, unreachable gateway | fix env; the scan never started |
 | exit 1, Docker error | daemon down or socket permission | start Docker or fix `DOCKER_HOST` |
-| exit 1, all target requests failing | the sandbox cannot route to the target (hard rule 6) | fix networking, re-run |
-| `status: stopped` | budget or turn cap reached | valid partial run: export it and say the budget bound it |
-| pid gone, no `run.json` update, no traceback | CLI killed (OOM, `kill`) | treat as failure, reap the container, keep the log |
-| container still listed after the run | cleanup could not delete it | `docker rm -f` it and note it in the report |
+| exit 1, all target requests failing | sandbox cannot route to the target (rule 7) | fix networking, re-run |
+| `status: stopped`, `end_time` set | ended without the finish tool: budget/turn cap or self-stop | incomplete: export it and say what bound it |
+| `status: failed` | fatal error inside the run | read the log tail; export whatever landed |
+| pid gone, `status: running`, no `end_time` | hard kill (SIGKILL/OOM): no exit path ran | crash: keep the log, reap the container |
+| `no run created yet` after 3 s | launch died on a flag/config | log names it |
+| container still listed after the run | cleanup could not delete it | `docker rm -f` it, note it |
 
 ## Our context (this fleet)
 
-When the target is a service on this machine (for example the local ARTEX
-instance at `http://host.docker.internal:8787`):
-
 ```bash
-TARGET="http://host.docker.internal:8787"
-SCAN_MODE=quick MAX_BUDGET_USD=5      # a cheap contract-level sweep first
+TARGET="http://host.docker.internal:8787"     # e.g. the local ARTEX instance
+SCAN_MODE=quick MAX_BUDGET_USD=5              # a cheap contract-level sweep first
 ```
 
-- a **quick** scan against an API surface is the cheap first pass; `deep` is a
-  release gate and costs hours;
-- keep the scan **read-only in spirit**: the instruction file says "report only,
-  do not modify host configuration or data" — the sandbox is privileged enough
-  to try otherwise;
-- the target's own credentials are secrets: write them into `instruction.md`
-  (0600), never the command line, and scrub that file from the exported
-  artefact before it is committed anywhere.
+- **quick** against an API surface is the cheap first pass; `deep` costs hours
+  and is a release gate;
+- keep it **read-only in spirit** — the instruction says "report only, do not
+  modify host configuration or data", and the sandbox is privileged enough to
+  try otherwise;
+- the target's credentials go in `instruction.md` (0600), never argv, and get
+  scrubbed before the artefact leaves the workspace.
 
 ## Quick reference
 
@@ -310,8 +383,8 @@ cp -R "$RUN"/. "$DEST"/                 rm -rf "$RUN_ROOT"
 
 ## Depends on
 
-- `(none)`
+- *(none)*
 
 ## Used by
 
-- `(none)`
+- *(none)*
