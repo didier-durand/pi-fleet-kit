@@ -69,7 +69,52 @@ RUN D_ARCH=$(case "${TARGETARCH:-$(uname -m)}" in arm64|aarch64) echo aarch64 ;;
  && /usr/bin/docker --version \
  && /usr/bin/docker compose version
 
-# The PATH shim: /usr/local/bin precedes /usr/bin, so an agent typing `docker`
+# Google Cloud CLI (pinned, versioned archive — the interactive installer cannot
+# be used in a BuildKit layer). Arch note from Google's own docs: the
+# linux-x86_64 archive bundles a Python interpreter, the linux-arm one does NOT
+# and needs the system `python3` (this image pins 3.12; the CLI requires
+# 3.11–3.15). Both arches therefore run on the image's interpreter via
+# CLOUDSDK_PYTHON — one behaviour to reason about instead of two.
+#
+# Auth is NOT baked in: an agent authenticates with a service-account key
+# mounted read-only (GOOGLE_APPLICATION_CREDENTIALS) or with
+# `gcloud auth activate-service-account --key-file=…`. Usage reporting and
+# prompts are off at install time; CI asserts the pinned version on both arches.
+ARG GCLOUD_VERSION=596.0.1
+# Digests of the two versioned archives — computed from the downloaded bytes and
+# cross-checked against Homebrew's `gcloud-cli` cask for the same release. A
+# pinned VERSION without a digest still trusts the network: the fleet pinned
+# `docker:dind` by tag once and the engine silently went 27 → 29.
+ARG GCLOUD_SHA256_X86_64=75a98e5fd27078170a9ad33ff87a630d1248595cacf91b464a9c341b2213de61
+ARG GCLOUD_SHA256_ARM=e0fff126166fb79a68c069db7603c8614a934160ca2077330f822359b8323b00
+RUN G_ARCH=$(case "${TARGETARCH:-$(uname -m)}" in arm64|aarch64) echo arm ;; *) echo x86_64 ;; esac) \
+ && case "$G_ARCH" in arm) G_SHA="$GCLOUD_SHA256_ARM" ;; *) G_SHA="$GCLOUD_SHA256_X86_64" ;; esac \
+ && curl -fsSL "https://dl.google.com/dl/cloudsdk/channels/rapid/downloads/google-cloud-cli-${GCLOUD_VERSION}-linux-${G_ARCH}.tar.gz" \
+      -o /tmp/gcloud.tar.gz \
+ && echo "${G_SHA}  /tmp/gcloud.tar.gz" | sha256sum -c - \
+ && tar -C /usr/local/lib -xzf /tmp/gcloud.tar.gz \
+ && rm -f /tmp/gcloud.tar.gz \
+ && /usr/local/lib/google-cloud-sdk/install.sh --quiet \
+      --usage-reporting false --path-update false --command-completion false
+
+ENV PATH="/usr/local/lib/google-cloud-sdk/bin:${PATH}"
+ENV CLOUDSDK_PYTHON=/usr/local/bin/python3
+ENV CLOUDSDK_CORE_DISABLE_PROMPTS=1
+# The agent's ONLY persistent path is /home/pi/.pi/agent (compose mounts that
+# volume, nothing else under /home/pi), so gcloud's default ~/.config/gcloud
+# would lose every credential on the next container recreation. Keep the config
+# inside the volume: per agent, and it survives a recreate.
+ENV CLOUDSDK_CONFIG=/home/pi/.pi/agent/gcloud
+
+# Fail the BUILD if the pinned version is not the one that landed (a silent
+# version bump is exactly the class of drift the fleet pins against), and print
+# the first lines so the CI log shows what went in.
+RUN CLOUDSDK_CONFIG=/tmp/gcloud-verify gcloud version >/tmp/gcloud-verify.txt 2>&1 \
+ && grep -q "Google Cloud SDK ${GCLOUD_VERSION}" /tmp/gcloud-verify.txt \
+ && sed -n '1,3p' /tmp/gcloud-verify.txt \
+ && rm -rf /tmp/gcloud-verify /tmp/gcloud-verify.txt
+
+# The PATH shim: /usr/local/bin precedes /usr/bin# The PATH shim: /usr/local/bin precedes /usr/bin, so an agent typing `docker`# The PATH shim: /usr/local/bin precedes /usr/bin, so an agent typing `docker`
 # goes through the guard in fleet/ (mounted at /fleet). The real CLI stays at
 # /usr/bin/docker; the shim delegates to it when no fleet is mounted.
 COPY utils/docker-shim.sh /usr/local/bin/docker

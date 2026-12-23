@@ -445,7 +445,7 @@ docker ps --format '{{.Names}}' | grep -c . # nothing left behind
 | Layer | Change |
 |---|---|
 | `compose.yml` | `pi-dind-1`, `pi-dind-2` services + two volumes; `DOCKER_HOST` on `pi-testing-1/2` only |
-| `Dockerfile.pi` | `docker-ce-cli` + compose plugin; toolchain smoke 7 → 8 tools |
+| `Dockerfile.pi` | `docker-ce-cli` + compose plugin; toolchain smoke 7 → 8 → 9 tools (9 = 8 + `gcloud`) |
 | image build | one CI run, then the documented rebuild cycle |
 | host | nothing (no socket, no daemon port on the host) |
 | CI | `dind-smoke.yml` |

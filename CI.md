@@ -107,7 +107,7 @@ flowchart LR
 
 3. **Image change** (or the daily 04:00 UTC cron) → **build-sandbox-image**:
    builds amd64+arm64, pushes the immutable `sha-` tag, pulls it back
-   from GHCR, smoke-runs both platforms (entrypoint, pi, git/gh/node),
+   from GHCR, smoke-runs both platforms (entrypoint, the signing mandate, pi, and the **nine-tool toolchain** — git, gh, node, python3, uv, gpg, ssh, docker, gcloud),
    then — and only then — promotes the verified digest to `latest`/`main`
    (+ `daily` on the cron, semver on version tags). A failed verification
    leaves `latest` pointing at the last good image.
