@@ -23,6 +23,7 @@ flowchart TD
         WPR["write-pull-request"]
         WTK["write-ticket"]
         RLT["run-live-tests"]
+        RT["run-task"]
         RPR["review-pull-request"]
         APR["apply-pull-request-review"]
         RSP["review-specifications"]
@@ -69,6 +70,7 @@ flowchart TD
     WPR --> MSG
     RLT --> BPY
     RLT --> WTK
+    RT --> WTK
     RPR --> WPR
     RPR --> BGH
     RPR --> PA
@@ -103,6 +105,11 @@ Reading the graph:
 - **Verification** — `run-live-tests` is the testing agent's
   campaign: it builds on `best-practices-python` (runner, coverage,
   determinism) and ends every finding as a `write-ticket` ticket.
+- **Execution** — `run-task` is the receiving side of an order: it executes
+  the mandated steps faithfully, records the run (commands, raw output,
+  end-state check) and files a `write-ticket` ticket when a step fails. It is
+  the deliberate counterpart of `run-live-tests`: same evidence discipline,
+  opposite posture — one executes the mandate, the other attacks it.
 - **Tickets** — `write-ticket` files and updates GitHub issues; it is a
   standalone leaf (the identity line is stated in the skill itself), so any
   agent that may file a defect can carry it without pulling the authoring

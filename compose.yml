@@ -172,6 +172,8 @@ services:
       # Spec and plan review (dev-1 aligns with dev-2):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/review-dialog:/repo-skills/review-dialog:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/review-specifications:/repo-skills/review-specifications:ro
+      # Execution discipline for the orders this pool receives:
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/run-task:/repo-skills/run-task:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/review-implementation-plan:/repo-skills/review-implementation-plan:ro
       # Inter-agent work orders (the prompt-agent skill — the WHAT of delegation):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/prompt-agent:/repo-skills/prompt-agent:ro
@@ -221,6 +223,7 @@ services:
        "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
        "--skill", "/repo-skills/best-practices-github",
        "--skill", "/repo-skills/write-specifications",
+       "--skill", "/repo-skills/run-task",
        "--skill", "/repo-skills/write-implementation-plan",
        "--skill", "/repo-skills/research-web",
        "--skill", "/repo-skills/review-dialog",
@@ -256,6 +259,8 @@ services:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-python:/repo-skills/best-practices-python:ro
       # Spec and plan review (review-specifications + review-implementation-plan):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/review-specifications:/repo-skills/review-specifications:ro
+      # Execution discipline for the orders this pool receives:
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/run-task:/repo-skills/run-task:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/review-implementation-plan:/repo-skills/review-implementation-plan:ro
       # Their shared review protocol:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/review-dialog:/repo-skills/review-dialog:ro
@@ -305,6 +310,7 @@ services:
        "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
        "--skill", "/repo-skills/best-practices-github",
        "--skill", "/repo-skills/write-specifications",
+       "--skill", "/repo-skills/run-task",
        "--skill", "/repo-skills/write-implementation-plan",
        "--skill", "/repo-skills/review-specifications",
        "--skill", "/repo-skills/review-implementation-plan",
