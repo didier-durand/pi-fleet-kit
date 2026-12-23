@@ -1114,7 +1114,7 @@ services:
     depends_on: *otlp-depends
 
     command:
-      ["--model", "${PI_FLEET_MODEL_1}", "--continue",
+      ["--model", "${PI_FLEET_MODEL_3}", "--continue",
        "--extension", "/repo-extensions/pi-obs/index.ts",
        "--extension", "/repo-extensions/git-status/git-status.ts",
        "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
@@ -1168,7 +1168,7 @@ services:
     depends_on: *otlp-depends
 
     command:
-      ["--model", "${PI_FLEET_MODEL_2}", "--continue",
+      ["--model", "${PI_FLEET_MODEL_3}", "--continue",
        "--extension", "/repo-extensions/pi-obs/index.ts",
        "--extension", "/repo-extensions/git-status/git-status.ts",
        "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
@@ -1222,7 +1222,7 @@ services:
     depends_on: *otlp-depends
 
     command:
-      ["--model", "${PI_FLEET_MODEL_1}", "--continue",
+      ["--model", "${PI_FLEET_MODEL_3}", "--continue",
        "--extension", "/repo-extensions/pi-obs/index.ts",
        "--extension", "/repo-extensions/git-status/git-status.ts",
        "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
@@ -1276,7 +1276,7 @@ services:
     depends_on: *otlp-depends
 
     command:
-      ["--model", "${PI_FLEET_MODEL_2}", "--continue",
+      ["--model", "${PI_FLEET_MODEL_3}", "--continue",
        "--extension", "/repo-extensions/pi-obs/index.ts",
        "--extension", "/repo-extensions/git-status/git-status.ts",
        "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
