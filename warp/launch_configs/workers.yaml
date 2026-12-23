@@ -18,34 +18,34 @@
 name: Pi workers
 windows:
   - tabs:
-      - title: pi-worker-1
+      - title: pi-worker-a
         color: blue
         group: 0
         layout:
           cwd: ""
           commands:
-            - exec: ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/warp/agent_run.sh pi-worker-1
-      - title: pi-worker-2
+            - exec: ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/warp/agent_run.sh pi-worker-a
+      - title: pi-worker-b
         color: green
         group: 0
         layout:
           cwd: ""
           commands:
-            - exec: ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/warp/agent_run.sh pi-worker-2
-      - title: pi-worker-3
+            - exec: ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/warp/agent_run.sh pi-worker-b
+      - title: pi-worker-c
         color: yellow
         group: 0
         layout:
           cwd: ""
           commands:
-            - exec: ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/warp/agent_run.sh pi-worker-3
-      - title: pi-worker-4
+            - exec: ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/warp/agent_run.sh pi-worker-c
+      - title: pi-worker-d
         color: red
         group: 0
         layout:
           cwd: ""
           commands:
-            - exec: ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/warp/agent_run.sh pi-worker-4
+            - exec: ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/warp/agent_run.sh pi-worker-d
     tab_groups:
       - name: Workers
         color: cyan
