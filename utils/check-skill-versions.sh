@@ -11,7 +11,16 @@
 # Rules:
 #   1. FAIL — a skill's CURRENT header version has no tag skill-<name>-<x.y.z>.
 #   2. FAIL — a tag pointing at HEAD disagrees with HEAD's header version.
-#   3. WARN — a historical tag disagrees with its commit's header (a tag that
+#   3. FAIL — a `skill-*` tag names no current skill and is not a documented
+#      rename (utils/skill-tag-renames.txt). Caught for real on 2026-12-23: PR
+#      #12 was closed unmerged and its branch deleted, but tag
+#      skill-use-strix-1.0.0 survived, pointing at a commit on no branch. Rule 1
+#      never looks at it (there is no skills/use-strix to walk from), so an
+#      abandoned PR was invisible to every check.
+#   4. FAIL — a `skill-*` tag points at a commit that is not reachable from
+#      HEAD: the work it names was never merged. This is what distinguishes an
+#      abandoned branch from a rename.
+#   5. WARN — a historical tag disagrees with its commit's header (a tag that
 #      names a version no header ever carried). Tags are never MOVED, so this
 #      is reported rather than repaired — but it can be *removed*: on
 #      2026-12-13 four such phantom tags (write-pull-request 1.4.2 / 1.5.0,
@@ -66,12 +75,42 @@ for dir in skills/*/; do
   done
 done
 
+# --- rules 3 and 4: tags that name nothing, or name unmerged work ------------
+RENAMES="$REPO_DIR/utils/skill-tag-renames.txt"
+renamed_to() {  # historical name -> current skill dir, or empty
+  [[ -f "$RENAMES" ]] || return 0
+  awk -v k="$1" '$1 == k { print $3; exit }' "$RENAMES"
+}
+head_commit="$(git rev-parse HEAD)"
+tags_checked=0
+for tag in $(git tag -l 'skill-*'); do
+  tags_checked=$((tags_checked + 1))
+  # skill-<name>-<x.y.z>  -> <name>  (names may contain hyphens)
+  base="${tag#skill-}"
+  name="${base%-*}"
+  [[ "$name" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && name="${base}"   # defensive
+  if [[ ! -d "skills/$name" ]]; then
+    mapped="$(renamed_to "$name")"
+    if [[ -z "$mapped" ]]; then
+      echo "  FAIL: tag $tag — no skills/$name and no rename recorded in utils/skill-tag-renames.txt" >&2
+      fail=$((fail + 1))
+      continue
+    fi
+    name="$mapped"
+  fi
+  # reachability: the tag must name work that is ON HEAD's history
+  if ! git merge-base --is-ancestor "$(git rev-list -1 "$tag")" "$head_commit" 2>/dev/null; then
+    echo "  FAIL: tag $tag — points at a commit that is not reachable from HEAD (abandoned branch?)" >&2
+    fail=$((fail + 1))
+  fi
+done
+
 if (( fail > 0 )) || { (( STRICT )) && (( warn > 0 )); }; then
-  echo "skill-versions: FAILED ($checked skills, $fail error(s), $warn legacy warning(s))" >&2
+  echo "skill-versions: FAILED ($checked skills, $tags_checked tag(s), $fail error(s), $warn legacy warning(s))" >&2
   exit 1
 fi
 if (( warn > 0 )); then
-  echo "skill-versions: OK ($checked skills; $warn legacy warning(s) — run --strict for a clean baseline)"
+  echo "skill-versions: OK ($checked skills, $tags_checked tag(s); $warn legacy warning(s) — run --strict for a clean baseline)"
 else
-  echo "skill-versions: OK ($checked skills, no version/tag drift)"
+  echo "skill-versions: OK ($checked skills, $tags_checked tag(s), no version/tag drift)"
 fi
