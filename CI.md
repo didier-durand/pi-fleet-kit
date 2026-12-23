@@ -1,6 +1,6 @@
 # CI — workflows, triggers, dependencies
 
-Fourteen GitHub workflows gate every artifact of this repo. This document
+Eighteen GitHub workflows gate every artifact of this repo. This document
 visualizes how they are triggered and how they chain into each other;
 the workflows themselves live in [`.github/workflows/`](.github/workflows/).
 
@@ -27,9 +27,17 @@ flowchart LR
     OBS_COMPLIANCE["pi-obs-otel-compliance<br/>external OTLP dataset — parser vs ground truth"]
   end
 
-  subgraph SKILL["📝 Skill CI — the skill ↔ code drift guard"]
+  subgraph SKILL["📝 Skill and fleet CI — the drift guards"]
     direction TB
-    MSG_SKILL["message-agent-skill-check<br/>skill commands re-run against a temp exchange fleet"]
+    MSG_SKILL["message-agent-skill-check<br/>skill ↔ code parity, skill graph, versions/tags,<br/>guard + run-task helper suites"]
+    DIND["dind-smoke<br/>per-team Docker: the guard's 76 cases<br/>+ a live daemon, weekly"]
+  end
+
+  subgraph TG["📱 Telegram door — operator to a CI-launched agent"]
+    direction TB
+    TG_HELLO["telegram-hello<br/>dispatch: one message, proves the bot"]
+    TG_AGENT["telegram-agent<br/>dispatch: conversational agent, pairing allowlist"]
+    TG_NOTIFY["telegram-issue-notify<br/>issues · issue_comment · pull_request opened"]
   end
 
   subgraph IMG["📦 Sandbox image CI"]
@@ -45,6 +53,9 @@ flowchart LR
   PUSH --> GS_SANITY & GS_UNIT & PT_SANITY & PT_UNIT & OBS_SANITY & OBS_UNIT & MSG_SKILL & BUILD
   PR --> GS_SANITY & GS_UNIT & PT_SANITY & PT_UNIT & OBS_SANITY & OBS_UNIT & MSG_SKILL
   CRON --> BUILD
+  CRON2["⏰ schedule<br/>Mondays 04:17 UTC"] --> DIND
+  ISSUE["🐞 issues · issue_comment · pull_request opened"] --> TG_NOTIFY
+  DISPATCH -.-> TG
   DISPATCH -.-> EXT
   DISPATCH -.-> SKILL
   DISPATCH -.-> IMG
@@ -64,16 +75,19 @@ flowchart LR
   class PUSH,PR,CRON,DISPATCH trig
   class GS_SANITY,PT_SANITY,OBS_SANITY sanity
   class GS_UNIT,PT_UNIT,OBS_UNIT unit
-  class MSG_SKILL skill
+  class MSG_SKILL,DIND skill
+  class TG_HELLO,TG_AGENT,TG_NOTIFY trig
   class OBS_COMPLIANCE,OBS_LIVE compliance
   class BUILD,TESTIMG,GS_DOCKER,OBS_DOCKER image
 ```
 
 ## Reading the graph
 
-- **Solid edges** — direct triggers: a push (path-filtered) or pull request
-  runs the seven path-filtered workflows (six extension + the skill-check
-  guard); the daily cron runs the image build.
+- **Solid edges** — direct triggers: a push or pull request runs the
+  path-filtered workflows (six extension gates + the skill/fleet guard); the
+  daily cron runs the image build, and a weekly one runs the DinD smoke. The
+  Telegram trio is dispatch- or event-driven (an issue, an issue comment, a
+  newly opened PR) and never runs on push — it needs the bot token.
 - **Dotted edges** — `workflow_dispatch`: every workflow can also be run
   manually from the Actions tab.
 - **Thick edges** — `workflow_run` success-gates: the downstream workflow
@@ -102,8 +116,9 @@ flowchart LR
    `test-sandbox-image` (live LLM: minimal prompt + knowledge prompt,
    both platforms), `git-status-docker-tests` and `pi-obs-docker-tests`
    (each extension's unit suite inside the sandbox), and
-   **prompt-trigger-fleet-test** (the whole 9-agent fleet brought up on a
-   bare runner from the stored compose.yml unmodified — the mailbox bridge is
+   **prompt-trigger-fleet-test** (the whole 15-agent fleet brought up on a
+   bare runner from the stored compose.yml unmodified — the agent list is read
+   from `utils/list-agents.sh`, so a new agent is covered the moment it exists — the mailbox bridge is
    active on every agent (PI_MAILBOX=1); exchange dirs derived from compose itself;
    three real
    exchanges are proven — simple (mailbox files + OTLP), attachment (files
@@ -113,13 +128,37 @@ flowchart LR
    prompt with the answer on one traceId, displayed as a span tree in
    the job summary).
 
-5. **Skill change** (`skills/message-agent/**`, `send.sh`, the envelope
-   schema, `compose.yml`) → **message-agent-skill-check**: the checker
-   (`utils/check-message-agent-skill.sh`) re-runs the skill's exact commands
-   against a temp exchange fleet and guards SKILL.md ↔ code drift — flag
-   parity, protocol-identity parity, roster parity, SKILL.md conformance.
-   Docs drift surfaces here, before an agent ever follows a stale
-   instruction.
+5. **Skill or fleet change** (`skills/**`, `send.sh`, the envelope schema,
+   `compose.yml`) → **message-agent-skill-check**, which is now the general
+   skill/fleet guard and runs, in order:
+
+   | Check | Guards |
+   |---|---|
+   | `utils/check-message-agent-skill.sh` | the skill's exact commands re-run against a temp exchange fleet — flag, protocol and roster parity, SKILL.md conformance |
+   | `utils/check-skill-graph.sh` | every skill's `Depends on` is the exact inverse of its dependants' `Used by`, and `skills/skill-graph.md` carries one arrow per edge |
+   | `utils/check-skill-versions.sh --strict` (main only) | each skill's header version has its `skill-<name>-<x.y.z>` tag **on the introducing commit**, and every tag names a skill that still exists or a documented rename |
+   | `utils/check-extension-versions.sh` | `<ext>-<version>` tags match `package.json` |
+   | `utils/check-compose-consistency.sh` | 15 agents: identity, workspace bind, telemetry id, skills (mount ⇔ `--skill` flag), mailbox wiring |
+   | `tests/docker-guard.test.sh` | the DinD guard's refusals — 76 cases, no daemon needed |
+   | `tests/run-step.test.sh` · `tests/run-bundle.test.sh` | the `run-task` helpers: the record survives interruption, parallel steps never clobber, bundles withhold secrets and require the report |
+
+   The pre-commit hook runs the same family locally (compose consistency,
+   skill graph, version/tag drift as a warning, `.env` literals, secret
+   patterns, the no-PII guard) — CI is where the cheap layers become
+   blocking on main.
+
+6. **Weekly, or on dispatch** → **dind-smoke**: the guard's 76 cases plus a
+   real `docker:dind` daemon, proving the allowed path reaches its own daemon
+   byte-identically, a peer workspace bind is refused, a cross-team daemon is
+   refused, and the worker pool drives its home daemon while a team-2 worker
+   is turned away from team 1's.
+
+7. **An issue, an issue comment or a new PR** → **telegram-issue-notify**:
+   the operator is told, from a CI runner, without any agent being up. The
+   other two Telegram workflows are dispatch-only: **telegram-hello** proves
+   the bot end to end, **telegram-agent** runs a conversational agent inside CI
+   with a pairing allowlist and a `SELF-TEST` mode that spends one throwaway
+   prompt to prove model + key before touching Telegram.
 
 ## Shared machinery
 
@@ -127,6 +166,10 @@ flowchart LR
 |---|---|
 | `utils/check-extension.sh <name>` | the three `*-check-sanity` workflows |
 | `utils/check-message-agent-skill.sh` | the `message-agent-skill-check` workflow |
+| `utils/check-skill-graph.sh` · `utils/check-skill-versions.sh` · `utils/check-extension-versions.sh` | the skill/fleet guard (and the pre-commit hook) |
+| `utils/check-compose-consistency.sh` | every agent's wiring, on every PR |
+| `utils/list-agents.sh` | the fleet test and the launchers: one definition of "which agents exist", read from compose |
+| `tests/docker-guard.test.sh` · `tests/run-step.test.sh` · `tests/run-bundle.test.sh` | the guard and the `run-task` helpers |
 | `utils/run-tests.sh <name> [paths…]` | the three `*-unit-tests` workflows |
 | `config/otelcol-jaeger.yaml` | the `jaeger` compose service (second-level: receives from the collector in production, not CI) |
 | `config/otelcol-capture.yaml` | the `otlp-collector` compose service, CI config (`OTELCOL_CONFIG=otelcol-capture.yaml`) — file-only capture backend |
