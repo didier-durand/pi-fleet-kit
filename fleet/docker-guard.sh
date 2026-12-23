@@ -33,7 +33,7 @@ refuse() {
 }
 
 agent="${PI_AGENT_ID:-}"
-[[ -n "$agent" ]] || refuse "PI_AGENT_ID is unset — cannot tell which agent is calling"
+[[ -n "$agent" ]] || refuse "PI_AGENT_ID is unset — cannot tell which agent is calling. It is exported by the entrypoint for the agent's own shell; from a host \`docker exec\`, pass it: docker exec -e PI_AGENT_ID=<agent> <container> docker …"
 [[ -n "${DOCKER_HOST:-}" ]] || refuse "this agent is not wired to a daemon (DOCKER_HOST is unset)"
 
 [[ "$DOCKER_HOST" =~ ^tcp://pi-dind-([0-9]+):2375$ ]] \
