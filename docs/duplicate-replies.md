@@ -183,6 +183,26 @@ can keep. The honest contract, in `SPECS.md` and `skills/message-agent`:
 At-least-once plus windowed dedupe is what the observed evidence supports and
 what the dialog needs.
 
+### Tests that must exist afterwards
+
+Each row is a *property*, not a scenario. The three marked **liveness** are the
+ones that fail if someone later "hardens" dedupe by tightening it — which is the
+regression this whole section exists to prevent.
+
+| Case | Expected |
+|---|---|
+| two `writeReply` calls for one correlation, 2 s apart | one envelope + one `duplicate reply suppressed` line |
+| the same two calls 5 minutes apart | **two** envelopes — the window expired (**liveness**) |
+| send fails, marker not written, caller retries | the retry **sends** — no memory of a write that never happened (**liveness**) |
+| `correlation_id` empty or absent | **two** envelopes — dedupe disabled (**liveness**) |
+| duplicate reply arrives at the receiver | not injected twice, still moved to `processed/`, still ledgered, one log line |
+| **re-sent `request`** (sender lost its reply) | **delivered and worked** — never deduped (**liveness**) |
+| a second genuine request reusing a correlation id | its reply **is delivered** — keyed on `in_reply_to` (**liveness**) |
+| an `error` reply follows a `reply` | both delivered |
+| markers pruned while a duplicate is in flight | pruning skips markers younger than the window |
+| window boundary, exactly `REPLY_DEDUPE_WINDOW` | decided by the injected clock (`now`), never by a real `sleep` in the test |
+| two instances writing in the same instant | both may send — accepted, and the reason step 2 exists |
+
 ## Edge cases, and the decision for each
 
 | Case | Decision |
