@@ -63,6 +63,48 @@ version_at_least() {
   }'
 }
 
+if [[ "${1:-}" == "--compare" ]]; then
+  # Compare the configuration Warp WROTE itself against the one we ship.
+  # Warp's own output is the ground truth for the build in front of you: if the
+  # key sets differ, the documented schema is not what this version emits.
+  theirs="${2:-}"
+  ours="$(dirname "${BASH_SOURCE[0]}")/launch_configs/workers.yaml"
+  if [[ -z "$theirs" || ! -f "$theirs" ]]; then
+    echo "usage: $0 --compare <file-saved-by-warp.yaml>" >&2
+    echo "  (Command Palette -> Save New Launch Configuration, with a group open)" >&2
+    exit 1
+  fi
+  keys() {  # "depth<space>key" for every mapping key, values stripped
+    awk '
+      { line = $0
+        # "- key: value" list entries become a key at the indent of the dash,
+        # then ALL leading space goes: a plain "  key:" line must match too
+        sub(/^[ \t]*-[ \t]*/, "", line)
+        sub(/^[ \t]+/, "", line)
+        if (line ~ /^[A-Za-z_][A-Za-z0-9_]*:[ \t]*/) {
+          depth = match($0, /[^ ]/) - 1
+          split(line, kv, ":")
+          print depth " " kv[1]
+        }
+      }' "$1"
+  }
+  echo "-- key sets (distinct depth+key pairs)"
+  if diff -u <(keys "$theirs" | sort -u) <(keys "$ours" | sort -u) > /tmp/lc-diff.$$ 2>&1; then
+    echo "  identical key structure — the file shapes match"
+  else
+    echo "  DIFFERENCES (\"-\" = Warp wrote it, \"+\" = we write it):"
+    grep -E '^[-+][^-+]' /tmp/lc-diff.$$ | sed 's/^/    /'
+  fi
+  rm -f /tmp/lc-diff.$$
+  echo
+  echo "-- the first tab block Warp wrote:"
+  awk '/^[ \t]*-[ \t]*title:/{n++} n==1{print "    " $0} n==2{exit}' "$theirs"
+  echo
+  echo "-- the tab block we ship:"
+  awk '/^[ \t]*-[ \t]*title:/{n++} n==1{print "    " $0} n==2{exit}' "$ours"
+  exit 0
+fi
+
 if [[ "${1:-}" == "--self-test" ]]; then
   fail=0
   check() {  # check <version> <expected: 0|1>
