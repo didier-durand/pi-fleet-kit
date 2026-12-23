@@ -13,7 +13,7 @@ description: >
 
 # Prompting Another Agent
 
-Skill version: 1.7.0 (semver — matches tag skill-prompt-agent-1.7.0)
+Skill version: 1.8.0 (semver — matches tag skill-prompt-agent-1.8.0)
 Author: Didier Durand
 Date: 2026-11-30
 
@@ -56,7 +56,8 @@ Context:
 
 Deliverable:
 <what must exist when done: code, PR, review, file, answer —
- and how the requester will check it>
+ how the requester will check it, and WHERE it is handed over
+ (one archive path, a PR URL, an answer in the reply)>
 
 Constraints:
 <hard rules: skills to apply, test bar, forbidden actions
@@ -108,7 +109,11 @@ Agents that type the fields from memory reliably drop two of them.
   unrelated work is not.
 - **Deliverable** — the definition of done, in the requester's terms: what
   artifact, where it must land, how it will be checked (e.g. "tests green
-  on the branch", "PR open with a house-standard body").
+  on the branch", "PR open with a house-standard body"). **Name the shape and
+  the hand-over**: "one `tar.gz` of the three PDFs plus a manifest, at
+  `/exchange/<me>/`" or "the PR URL, nothing else". Left vague, the runner
+  either asks you back — a wasted round trip — or invents a shape you then
+  have to accept, and `run-task` bundles what the order names.
 - **Constraints** — what the worker must not have to guess: skills to apply
   (coding, review, research standards as applicable), off-limits actions,
   how far it may go (open a PR? push a branch? read-only only?).

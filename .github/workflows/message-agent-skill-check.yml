@@ -76,6 +76,9 @@ jobs:
       - name: run-task helper tests
         run: bash tests/run-step.test.sh
 
+      - name: run-task bundle tests
+        run: bash tests/run-bundle.test.sh
+
       # Final-state invariant, enforced only where it is checkable: on a push to
       # main every skill's header version must have its tag, and a tag pointing
       # at HEAD must agree with HEAD's header. PR branches are exempt (their
