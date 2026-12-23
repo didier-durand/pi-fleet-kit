@@ -384,6 +384,36 @@ are LISTED in the header:
 - telemetry: no new OTLP fields — the manifest line rides in the
   delivered text, captured by the existing prompt machinery.
 
+### R16 — At most one reply per request (fail-open dedupe)
+
+A request receives **at least one** reply, and duplicate replies for the same
+correlation are suppressed inside a short window. The guarantee is deliberately
+not "exactly one": a suppressed reply breaks a dialog, a duplicate only wastes a
+turn, so every doubtful case sends. (Defect and rationale:
+`docs/duplicate-replies.md`.)
+
+- **Suppression rule (sender).** Before writing a `reply`, the extension looks for
+  a previous reply for the same request — its own marker
+  (`<self>/.replied/<request-id>`) or the envelope itself in the sender's
+  `inbox/` or `processed/`. Suppress **iff** one exists **and** it is younger than
+  `PI_REPLY_DEDUPE_WINDOW` (default 120 s, `0` disables). A suppression logs
+  `duplicate reply suppressed (request <id>)` to the session and returns success —
+  never a send failure, which would invite a retry loop.
+- **Marker ordering.** The marker is written **after** the envelope lands (atomic
+  rename). A failed send therefore leaves no memory, and the retry goes through.
+- **Never suppressed.** `error` replies (an error is information), replies with an
+  empty request id (fail-open), and anything the check cannot read (fail-open).
+- **Requests are never deduped.** A re-sent order is legitimate — a sender whose
+  reply was lost re-asks. The schema already forbids a request carrying a
+  `correlation_id` (R9), so a correlation cannot be reused to smuggle a second
+  request past the reply check.
+- **Receiver side.** A duplicate `reply` is not injected into the turn a second
+  time, but it is still moved to `processed/` and still recorded in the ledger
+  (`duplicate reply skipped …`): bookkeeping that lies makes the sender retry.
+- **Pruning.** Markers are pruned above a retention floor, but never while
+  younger than the window — pruning a young marker opens the gap between the
+  check and the write that the window exists to close.
+
 ## Explicit non-goals
 
 - **Watching (inotify/FSEvents)** — the extension polls on a timer, not
@@ -441,3 +471,4 @@ are LISTED in the header:
 | 1.4.0 | 2026-11-30 | Didier Durand | R15 status surfaces: footer widget (shipped v0.4.2) and /pi-trigger list mail log (shipped v0.4.3) specified |
 | 1.4.1 | 2026-11-30 | Didier Durand | the dialog end to end: normative walkthrough of the round trip (send → catch → settle → re-catch) with the writer/asymmetry table; level-1 summary corrected — reply/error envelopes are built by the extension (R12), not `send.sh` |
 | 1.5.0 | 2026-12-01 | Didier Durand | self-identifying deliveries: the delivered prompt carries a mailbox header line (id, sender, correlated-reply recipe); multi-turn tasks specified — first-turn auto-reply is a status, the final report is a --type=reply correlated envelope (shipped v0.4.5) |
+| 1.6.0 | 2026-12-23 | Didier Durand | R16 specified and shipped in v0.7.0: fail-open duplicate-reply suppression (marker written after the send, bounded `PI_REPLY_DEDUPE_WINDOW`, errors and requests never deduped, receiver skips the *injection* but keeps the bookkeeping) — fixes the defect in `docs/duplicate-replies.md` |

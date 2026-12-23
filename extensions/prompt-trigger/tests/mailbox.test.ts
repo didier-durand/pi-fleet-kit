@@ -1062,3 +1062,70 @@ test("a text marker on the first line marks priority and is stripped from the pr
 		fs.rmSync(root, { recursive: true, force: true });
 	}
 });
+
+// --- duplicate replies (docs/duplicate-replies.md) -------------------------
+
+test("a duplicate reply is delivered once: skipped, not injected twice", { timeout: 10000 }, async (t) => {
+	t.mock.timers.enable({ apis: ["setInterval"] });
+	const { root, dirA, dirB } = makeFleet();
+	process.env.PI_TRIGGER_DIR = dirA; // A receives the two replies
+	const h = activate();
+	try {
+		await h.handlers.session_start(null, h.ctx);
+		fs.mkdirSync(path.join(dirB, "inbox"), { recursive: true });
+		// two replies for the SAME request correlation, distinct ids — the
+		// observed shape: same body, 2 s apart, different envelope ids
+		const correlation = "msg-1798033817729-2899991";
+		const r1 = { ...envelope("pi-a", "SKILLS: x"), type: "reply", correlation_id: correlation };
+		const r2 = { ...envelope("pi-a", "SKILLS: x"), type: "reply", correlation_id: correlation };
+		fs.writeFileSync(path.join(dirA, "inbox", `${String(r1.id)}.json`), JSON.stringify(r1));
+		fs.writeFileSync(path.join(dirA, "inbox", `${String(r2.id)}.json`), JSON.stringify(r2));
+
+		const promptsBefore = h.sent.length;
+		await runTicks(t, 2);
+
+		assert.equal(h.sent.length - promptsBefore, 1, "the second reply is not injected as a prompt");
+		const processed = fs.readdirSync(path.join(dirA, "processed")).filter((f) => f.endsWith(".json"));
+		assert.equal(processed.length, 2, "both envelopes are still moved to processed/ (bookkeeping stays truthful)");
+		const ledger = fs.readFileSync(path.join(dirA, "ledger.ndjson"), "utf-8");
+		assert.match(ledger, /duplicate reply skipped/, "the skip is recorded in the ledger");
+		assert.match(ledger, /delivered: reply/, "the first one is recorded as delivered");
+	} finally {
+		await h.handlers.session_shutdown();
+		delete process.env.PI_TRIGGER_DIR;
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test("a re-sent REQUEST is never deduped, and a request may not carry a correlation", { timeout: 10000 }, async (t) => {
+	t.mock.timers.enable({ apis: ["setInterval"] });
+	const { root, dirA, dirB } = makeFleet();
+	process.env.PI_TRIGGER_DIR = dirB; // B receives two requests
+	const h = activate();
+	try {
+		await h.handlers.session_start(null, h.ctx);
+		fs.mkdirSync(path.join(dirA, "inbox"), { recursive: true });
+		// two genuine, identical-looking requests: a sender whose reply was lost
+		// re-asks. Both must be worked — requests are never deduped.
+		const q1 = envelope("pi-b", "run task");
+		const q2 = envelope("pi-b", "run task");
+		fs.writeFileSync(path.join(dirB, "inbox", `${String(q1.id)}.json`), JSON.stringify(q1));
+		fs.writeFileSync(path.join(dirB, "inbox", `${String(q2.id)}.json`), JSON.stringify(q2));
+
+		const promptsBefore = h.sent.length;
+		await runTicks(t, 2);
+		assert.equal(h.sent.length - promptsBefore, 2, "both requests are injected — work is never swallowed");
+
+		// and the invariant that makes reply-dedupe safe is enforced by the
+		// schema itself: a request carrying a correlation is malformed (R9), so
+		// a correlation cannot be reused to smuggle a second request past it.
+		const bad = envelope("pi-b", "sneaky", { correlation_id: "msg-reused" });
+		fs.writeFileSync(path.join(dirB, "inbox", `${String(bad.id)}.json`), JSON.stringify(bad));
+		await runTicks(t, 1);
+		assert.ok(fs.existsSync(path.join(dirB, "failed", `${String(bad.id)}.json`)), "a request with a correlation goes to failed/");
+	} finally {
+		await h.handlers.session_shutdown();
+		delete process.env.PI_TRIGGER_DIR;
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+});

@@ -43,6 +43,7 @@ import {
 	type Envelope,
 	type EnvelopeType,
 } from "./src/envelope.ts";
+import { dedupeWindowMs, markReplySent, shouldSuppressReply } from "./src/reply-dedupe.ts";
 
 const POLL_MS = 1500;          // poll interval (token-free idle)
 const STABILITY_MS = 500;      // file must be this old + unchanged to be consumed
@@ -81,7 +82,7 @@ export default function (pi: ExtensionAPI) {
 	//             the bash tool results — send.sh is external to this extension)
 	// received  = envelopes delivered as prompts (requests AND replies)
 	// failed    = envelopes THIS receiver moved to failed/ (malformed, max attempts)
-	const mail = { sent: 0, received: 0, failed: 0 };
+	const mail = { sent: 0, received: 0, failed: 0, duplicates: 0 };
 	// per-send details for /pi-trigger list (session-scoped: send.sh prints the
 	// envelope path + ids; the envelope itself lives in the RECIPIENT's dir)
 	const sentLog: Array<{ id: string; to: string; at: string }> = [];
@@ -217,15 +218,72 @@ export default function (pi: ExtensionAPI) {
 		return `[mailbox attachments: ${paths.join(", ")}]`;
 	}
 
-	/** R12: write a reply/error envelope to the sender's inbox (atomic). */
+	/**
+	 * Receiver-side duplicate detection, scoped to REPLIES only (R12b):
+	 * a reply is a duplicate when `processed/` already holds a reply from the
+	 * same sender for the same correlation. Requests are never deduped here — a
+	 * re-sent order is a legitimate act by a sender whose reply was lost, and
+	 * swallowing it would stop work.
+	 */
+	function isDuplicateReply(d: string, env: Envelope): boolean {
+		if (env.type !== "reply" || !env.correlation_id) return false;
+		try {
+			const dir = path.join(d, "processed");
+			for (const name of fs.readdirSync(dir)) {
+				if (!name.endsWith(".json")) continue;
+				try {
+					const prev = JSON.parse(fs.readFileSync(path.join(dir, name), "utf8")) as {
+						type?: string; from?: string; correlation_id?: string;
+					};
+					if (prev.type === "reply" && prev.from === env.from && prev.correlation_id === env.correlation_id) {
+						return true;
+					}
+				} catch { /* unreadable neighbour: ignore, fail open */ }
+			}
+		} catch { /* no processed dir: not a duplicate */ }
+		return false;
+	}
+
+	/**
+	 * Dedupe notices go to the session log (stderr) and nowhere else: the
+	 * exchange dir may be the very thing that is failing, so a notice written
+	 * there could be lost exactly when it matters. Never throws — logging must
+	 * not affect delivery.
+	 */
+	function logLine(msg: string): void {
+		try { console.error(`[prompt-trigger] ${msg}`); } catch { /* never block a delivery */ }
+	}
+
+	/**
+	 * R12: write a reply/error envelope to the sender's inbox (atomic).
+	 *
+	 * One request, one reply — but FAIL-OPEN (docs/duplicate-replies.md): a
+	 * duplicate wastes a turn, while a suppressed reply breaks the dialog, so
+	 * every doubtful case sends. Suppression needs evidence (`shouldSuppressReply`
+	 * finds a previous reply in this window) and the marker is written only after
+	 * the envelope has landed, so a failed send leaves no memory and the retry
+	 * goes through.
+	 */
 	function writeReply(d: string, self: string, request: Envelope, body: string, type: EnvelopeType = "reply"): boolean {
-		const reply = buildReply(request, self || request.to, body, type, Date.now(), process.pid, sessionId);
-		const senderInbox = path.join(d, "..", request.from, "inbox");
+		const nowMs = Date.now();
+		const senderDir = path.join(d, "..", request.from);
+		if (type === "reply" && shouldSuppressReply(d, senderDir, request, type, nowMs, dedupeWindowMs())) {
+			// suppress, but never surface as a send failure: a caller that sees
+			// false would retry, and the retry loop is the disease
+			logLine(`duplicate reply suppressed (request ${request.id})`);
+			return true;
+		}
+		const reply = buildReply(request, self || request.to, body, type, nowMs, process.pid, sessionId);
+		const senderInbox = path.join(senderDir, "inbox");
 		if (!fs.existsSync(senderInbox)) return false;
 		const tmp = path.join(senderInbox, `.tmp-${reply.id}`);
 		try {
 			fs.writeFileSync(tmp, serializeEnvelope(reply));
 			fs.renameSync(tmp, path.join(senderInbox, `${reply.id}.json`));
+			// the reply has landed: only now does it become evidence
+			if (type === "reply" && !markReplySent(d, request, reply.id, nowMs)) {
+				logLine(`dedupe marker not written for ${request.id} — dedupe degraded, reply sent`);
+			}
 			return true;
 		} catch {
 			try { fs.unlinkSync(tmp); } catch { /* already gone */ }
@@ -299,6 +357,17 @@ export default function (pi: ExtensionAPI) {
 	/** Process one claimed envelope: deliver + schedule the reply. */
 	function processEnvelope(pi: ExtensionAPI, ctx: ExtensionContext, d: string, claimed: string, env: Envelope): void {
 		const deliver = (textIn: string): void => {
+			// R12b: a duplicate reply is not injected a second time — that is the
+			// wasted work this fixes. It is still moved to processed/ and still
+			// ledgered, because bookkeeping that lies makes the sender retry.
+			if (isDuplicateReply(d, env)) {
+				logLine(`duplicate reply skipped (${env.id} from ${env.from} · correlation ${env.correlation_id})`);
+				ledgerAppend(d, env.id, "duplicate reply skipped: an earlier reply for this correlation was already delivered");
+				moveTo(claimed, path.join(d, "processed", path.basename(claimed)));
+				mail.duplicates++;
+				renderMailStatus();
+				return;
+			}
 			const marked = textPriority(textIn);
 			const text = marked.body;
 			const priority = env.priority ?? marked.priority;

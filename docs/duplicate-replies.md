@@ -1,6 +1,7 @@
 # Duplicate replies: one request, two answers
 
-**Status:** issue documented, solution proposed — no code change yet.
+**Status:** **implemented** in `prompt-trigger` 0.7.0 (SPECS R16), tests in
+`extensions/prompt-trigger/tests/reply-dedupe.test.ts` and `mailbox.test.ts`.
 **Found:** 2026-12-23, while verifying that the worker pool had picked up the
 `run-task` skill (fleet PR #15).
 **Severity:** medium for questions (a wasted turn), **high for work orders** —
@@ -70,9 +71,21 @@ So the duplicate does not come from the loop above. It comes from something
 | 2 | The settle hook runs twice for a multi-turn answer (tool turn + answer turn) | would hit all four, so it does not explain a/c | correlate duplicates with turn count in the session files |
 | 3 | The request is claimed twice, under two different working files | ruled out: one delivery, one ledger entry | already checked |
 
-Hypothesis 1 is the one worth spending on first, because if it holds the reply is
-a **symptom**: duplicate extension instances would also double telemetry, double
-mailbox polling and double token accounting — all silently.
+Hypothesis 1 was the one worth spending on first, because if it held the reply
+would be a **symptom** (duplicate instances would also double telemetry, polling
+and token accounting). **It was falsified on 2026-12-23** by the diagnostic below:
+the two agents' Pi homes are byte-for-byte the same shape —
+
+```text
+pi-worker-a and pi-worker-b: auth.json bin models-store.json npm pi-web-access
+                             sessions settings.json     (no extensions dir, no
+                             prompt-trigger copy anywhere)
+```
+
+— so the duplication is not a second loaded instance, and the mitigation is
+specified at the send point, where it holds whatever the mechanism is. (b
+duplicated *again* during that very diagnostic exchange, which is why the shape of
+the fix matters more than the identity of the trigger.)
 
 ## Principle: liveness beats dedupe
 
@@ -160,15 +173,13 @@ Two mitigations, the second preferred:
 
 1. **State the invariant** in `message-agent` and `SPECS`: a new request gets a new
    `correlation_id`. Cheap, but relies on every caller, and callers copy ids.
-2. **Key on the request, not the correlation.** Add an optional
-   `in_reply_to: <request envelope id>` to the reply (the request id is already
-   unique and is what the receiver answered). Dedupe on
-   `(from, in_reply_to, type)` when present, falling back to the correlation pair
-   only for older envelopes. A reused correlation then cannot suppress anything,
-   because the request ids differ.
-
-`in_reply_to` does **not** exist today (`envelope.ts` has no such field) — it is a
-schema addition, which is why this stays a proposal rather than a patch.
+2. **Key on the request, not the correlation** — *not needed after all*:
+   `buildReply` already sets `correlation_id: request.id`, and the schema forbids
+   a `request` from carrying a `correlation_id` at all (R9, enforced: such an
+   envelope goes to `failed/`). So the correlation **is** the request id, and a
+   reused correlation cannot smuggle a second request past the check. No schema
+   addition was required — `in_reply_to` was dropped from this design, and the
+   fix implements the simpler thing the code already supports.
 
 ### 4. State the guarantee honestly
 
