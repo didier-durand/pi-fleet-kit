@@ -60,6 +60,7 @@ does the boring part identically every time:
 
 ```bash
 PI_RUN_DIR=$RUN scripts/run-step.sh migrate-users -- uv run migrate --users
+PI_RUN_DIR=$RUN scripts/run-step.sh --step 07 verify-rows -- psql -c 'select count(*)…'
 # → 02-output/01-migrate-users.out|.err, one line in 01-commands.log
 #   (time, exit, duration, bytes, cwd, verbatim command), the command's own
 #   exit code returned
@@ -185,8 +186,9 @@ a lost session is an observation, not a non-event.
 a step boundary, record where you are, handle the new order, report both — never
 blend two mandates into one narrative.
 
-**Parallel steps** only when independent, one output file per step; the shared log
-stays ordered by start time and you note the overlap.
+**Parallel steps** only when independent, one output file per step, and you number
+them yourself (`run-step.sh --step NN`): a cross-process allocator cannot be
+trusted to hand out numbers, and the caller is the only one that knows its order.
 
 **Ordering traps**: without a TTY, `docker run` multiplexes stdout/stderr and the
 client demultiplexes them, so a client-side `2>&1` is not chronological — use

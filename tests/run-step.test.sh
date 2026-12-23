@@ -69,30 +69,35 @@ else
 	bad "interrupted step recorded" "log: $(cat "$d/01-commands.log" 2>/dev/null || echo EMPTY)"
 fi
 
-# The allocator failed once in CI with 6 parallel steps (files=6 unique=5): a
-# count-then-create under a mkdir lock. It is now a single atomic mkdir claim, so
-# this stresses it harder than the run that broke it — 10 rounds of 8.
-alloc_ok=1
-for round in 1 2 3; do
-	d="$(newdir "parallel$round")"
-	for i in 1 2 3 4 5 6 7 8; do
-		PI_RUN_DIR="$d" bash "$STEP" "par$i" -- echo "s$i" >/dev/null 2>&1 &
-	done
-	wait
-	n_files="$(ls "$d"/02-output/*.out 2>/dev/null | wc -l | tr -d ' ')"
-	n_uniq="$(ls "$d"/02-output/*.out 2>/dev/null | sed 's|.*/\(..\)-.*|\1|' | sort -u | wc -l | tr -d ' ')"
-	if [[ "$n_files" != "8" || "$n_uniq" != "8" ]]; then
-		alloc_ok=0
-		{
-			echo "       round $round: files=$n_files unique=$n_uniq"
-			echo "       files:  $(ls "$d"/02-output/ | tr '\n' ' ')"
-			echo "       slots:  $(ls "$d"/02-output/.slots 2>/dev/null | tr '\n' ' ')"
-			echo "       log:    $(cat "$d"/01-commands.log 2>/dev/null | wc -l | tr -d ' ') line(s)"
-		} >&2
-	fi
+# NUMBERING: the invariant that must hold is "one step never overwrites another".
+# A cross-process allocator was tried twice and failed on CI, so the guarantee is
+# now: --step NN is an order (refused if taken), and without it the slot is
+# reserved by creating the file itself under noclobber. Both are asserted here.
+d="$(newdir explicit)"
+for i in 1 2 3 4 5 6 7 8; do
+	PI_RUN_DIR="$d" bash "$STEP" --step "$i" "e$i" -- echo "s$i" >/dev/null 2>&1 &
 done
-(( alloc_ok )) && ok "parallel steps get unique slots (3 × 8 parallel)" \
-  || bad "parallel slots" "see rounds above"
+wait
+n_files="$(ls "$d"/02-output/*.out 2>/dev/null | wc -l | tr -d ' ')"
+n_uniq="$(ls "$d"/02-output/*.out 2>/dev/null | sed 's|.*/\(..\)-.*|\1|' | sort -u | wc -l | tr -d ' ')"
+[[ "$n_files" == "8" && "$n_uniq" == "8" ]] && ok "--step honoured exactly in parallel (8/8)" \
+  || bad "--step numbers honoured" "files=$n_files unique=$n_uniq"
+
+d="$(newdir clobber)"
+for i in 1 2 3 4 5; do
+	PI_RUN_DIR="$d" bash "$STEP" same-slug -- echo "s$i" >/dev/null 2>&1 &
+done
+wait
+n_files="$(ls "$d"/02-output/*.out 2>/dev/null | wc -l | tr -d ' ')"
+n_content="$(cat "$d"/02-output/*.out 2>/dev/null | sort -u | wc -l | tr -d ' ')"
+[[ "$n_files" == "5" && "$n_content" == "5" ]] && ok "same slug in parallel never clobbers (5 files, 5 outputs)" \
+  || bad "same slug in parallel" "files=$n_files distinct outputs=$n_content"
+
+d="$(newdir takenstep)"
+PI_RUN_DIR="$d" bash "$STEP" first -- echo one >/dev/null 2>&1
+PI_RUN_DIR="$d" bash "$STEP" --step 1 second -- echo two >/dev/null 2>&1
+[[ $? -eq 2 ]] && ok "--step refuses a number already recorded" \
+  || bad "--step refuses a taken number" "did not exit 2"
 
 echo "run-step: refusals"
 grep_rc() {  # grep_rc <args...> → runs the helper, echoes its exit code
