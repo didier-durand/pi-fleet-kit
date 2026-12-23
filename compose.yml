@@ -1072,54 +1072,6 @@ services:
       - otlp-collector
 
 
-  # --- per-team DinD daemons (docs/dind.md) ----------------------------------
-  # Infrastructure, NOT agents: they mount no /workspace, so utils/list-agents.sh
-  # does not select them and the registry does not list them.
-  #
-  # PRIVILEGED, and this is a recorded exception: rootless dind cannot start on
-  # GitHub-hosted runners ("rootlesskit:parent error: failed to start the child:
-  # fork/exec /proc/self/exe: operation not permitted" — unprivileged user
-  # namespaces unavailable), so the rootless default of docs/dind.md is not
-  # usable there. A privileged daemon is host-equivalent trust; the mitigation
-  # is the guard, which refuses --privileged/--device/--cap-add/--security-opt
-  # and any bind outside the agent's own workspace. Revisit if the host gains
-  # unprivileged user namespaces.
-  pi-dind-1:
-    container_name: pi-dind-1
-    image: docker:dind
-    privileged: true                   # see the note above: recorded exception
-    environment:
-      - DOCKER_TLS_CERTDIR=            # plain TCP 2375 on the fleet network
-    volumes:
-      - pi-dind-1-data:/var/lib/docker
-      # every workspace at the SAME path the agents see: Docker resolves -v on
-      # the daemon's filesystem, not the client's
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents:/pi-agents
-    networks:
-      - dind-1-net        # reachable only from pi-testing-1
-    restart: unless-stopped
-
-  pi-dind-2:
-    container_name: pi-dind-2
-    image: docker:dind
-    privileged: true                   # see the note above: recorded exception
-    environment:
-      - DOCKER_TLS_CERTDIR=
-    volumes:
-      - pi-dind-2-data:/var/lib/docker
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents:/pi-agents
-    networks:
-      - dind-2-net        # reachable only from pi-testing-2
-    restart: unless-stopped
-
-
-# One network per team: a daemon is reachable ONLY from its team's testing
-# agent. The guard is a client-side shim — it constrains the wired agent's CLI,
-# not the daemon's API — so the boundary that actually holds is this one.
-networks:
-  dind-1-net:
-  dind-2-net:
-
   # worker-a: worker pool member — takes orders, produces artifacts (model GLM)
   worker-a:
     # container_name: the launcher names containers exactly this (no -1 suffix)
@@ -1355,6 +1307,54 @@ networks:
     # extra_hosts:
     #   - "host.docker.internal:host-gateway"
 
+
+  # --- per-team DinD daemons (docs/dind.md) ----------------------------------
+  # Infrastructure, NOT agents: they mount no /workspace, so utils/list-agents.sh
+  # does not select them and the registry does not list them.
+  #
+  # PRIVILEGED, and this is a recorded exception: rootless dind cannot start on
+  # GitHub-hosted runners ("rootlesskit:parent error: failed to start the child:
+  # fork/exec /proc/self/exe: operation not permitted" — unprivileged user
+  # namespaces unavailable), so the rootless default of docs/dind.md is not
+  # usable there. A privileged daemon is host-equivalent trust; the mitigation
+  # is the guard, which refuses --privileged/--device/--cap-add/--security-opt
+  # and any bind outside the agent's own workspace. Revisit if the host gains
+  # unprivileged user namespaces.
+  pi-dind-1:
+    container_name: pi-dind-1
+    image: docker:dind
+    privileged: true                   # see the note above: recorded exception
+    environment:
+      - DOCKER_TLS_CERTDIR=            # plain TCP 2375 on the fleet network
+    volumes:
+      - pi-dind-1-data:/var/lib/docker
+      # every workspace at the SAME path the agents see: Docker resolves -v on
+      # the daemon's filesystem, not the client's
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents:/pi-agents
+    networks:
+      - dind-1-net        # reachable only from pi-testing-1
+    restart: unless-stopped
+
+  pi-dind-2:
+    container_name: pi-dind-2
+    image: docker:dind
+    privileged: true                   # see the note above: recorded exception
+    environment:
+      - DOCKER_TLS_CERTDIR=
+    volumes:
+      - pi-dind-2-data:/var/lib/docker
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents:/pi-agents
+    networks:
+      - dind-2-net        # reachable only from pi-testing-2
+    restart: unless-stopped
+
+
+# One network per team: a daemon is reachable ONLY from its team's testing
+# agent. The guard is a client-side shim — it constrains the wired agent's CLI,
+# not the daemon's API — so the boundary that actually holds is this one.
+networks:
+  dind-1-net:
+  dind-2-net:
 
 volumes:
   # shared /data for the telemetry backend: CI capture file + host archive
