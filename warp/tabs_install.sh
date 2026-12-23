@@ -192,12 +192,11 @@ if (( lcopied + lskipped > 0 )); then
     echo "  ^ the configuration is stored but Warp will open those tabs flat." >&2
   else
     echo "  Warp $(warp_version) detected."
-    echo "  If the tabs still open FLAT, it is not this file. Two known causes:"
-    echo "    1. launched into the ACTIVE window (⌘+Enter) instead of a new one —"
-    echo "       open it with Enter / File > Launch Configurations instead;"
-    echo "    2. a Warp build older than 2026.09.16 (the release that added tab"
-    echo "       group persistence to launch configs) — update Warp."
-    echo "  Full report: bash warp/diagnose-tab-groups.sh"
+    echo "  LAUNCH WITH: Enter / File > Launch Configurations (a NEW window)."
+    echo "  Do NOT use ⌘+Enter: that opens the config into the ACTIVE window, and"
+    echo "  that path does not restore tab groups — the tabs land flat, silently."
+    echo "  (Confirmed on Warp 0.2026.12.16.08.18; other causes:"
+    echo "   bash warp/diagnose-tab-groups.sh — it also reports your Warp version.)"
   fi
 fi
 

@@ -256,34 +256,56 @@ Newly added files appear in the `+` menu automatically — no restart needed.
 
 ## When the tabs open but the GROUP does not
 
-Symptom: the four `pi-worker-*` tabs open and run correctly, but they sit as
-individual tabs in the main tab bar instead of inside a **Workers** group.
-The configuration is fine — grouping in launch configurations is a *runtime*
-feature with two hard requirements, and Warp fails it **silently**.
+**Symptom:** the four `pi-worker-*` tabs open and run correctly, but sit as
+individual tabs in the tab bar instead of inside a **Workers** group.
 
-| # | Cause | Distinguishing test |
-|---|---|---|
-| 1 | a Warp build **older than 2026.09.16** — the release that added *"tab group persistence to (legacy) launch configurations"*. Before it, `group:` / `tab_groups:` are parsed and **ignored** (the GroupedTabs flag is not the variable: it has been stable since 2026-06-30, `warpdotdev/warp#13230`) | `bash warp/diagnose-tab-groups.sh` — reads your bundle version and says so |
-| 2 | launched **into the active window** (`⌘+Enter` / `Ctrl+Enter`) instead of a new window — a different code path from the one that restores groups | open the same config with `Enter`, or **File → Launch Configurations**. If the group appears, this was it |
-| 3 | a **stale or duplicate** launch configuration with the same `name:` in the directory — the palette lists both and you may launch the old one | `bash warp/diagnose-tab-groups.sh` flags duplicate names |
-| 4 | the file itself drifted (index out of range, group split by another tab, empty group) | `./warp/tabs_install.sh` validates the **installed** files and names the defect |
+**Cause, confirmed on Warp `0.2026.12.16.08.18`:** it is the **launch path**.
+Launching the configuration with `⌘+Enter` on the palette — Warp's *"launch a
+single-window config into the active window"* shortcut — appends the tabs to the
+current window through a path that does **not** restore tab groups. The same file
+opened as a **new window** groups all four tabs correctly.
 
-Run `bash warp/diagnose-tab-groups.sh` for all four in one report; it exits 1
-when everything looks right, so a flat launch on a supported build is a Warp
-bug worth reporting (the script prints exactly what to attach). Its version
-comparison has a self-test: `bash warp/diagnose-tab-groups.sh --self-test`.
+```text
+⌘+Enter  (into the active window)  → 4 flat tabs, no group   ← the trap
+Enter    / File → Launch Configurations  → group "Workers", 4 tabs
+```
 
-Warp's two documented rules, both enforced by that check:
+This is why the config looked wrong for so long: the file was right the whole
+time, and Warp fails the shortcut path **silently**. Everything below ranks the
+remaining causes, which were ruled out here in this order.
 
-- **`group: <n>` is a zero-based index into the window's `tab_groups` list.**
-  An index that does not exist makes the tab open ungrouped.
-- **Member tabs must be adjacent.** "Warp opens a tab outside a group when ...
-  the same group appears again after a different group or ungrouped tab" — so
-  inserting one tab between two workers silently drops the later ones.
-- A group no tab joins is never created, so a wrong index shows up as *no group
-  at all*, never as an empty one.
+| # | Cause | Status on this fleet | Distinguishing test |
+|---|---|---|---|
+| 1 | **launch path** — `⌘+Enter` into the active window | **CONFIRMED** (Warp 0.2026.12.16): group appears only via a new window | open with `Enter` / **File → Launch Configurations** |
+| 2 | Warp build older than **2026.09.16**, the release that added *"tab group persistence to (legacy) launch configurations"* — before it `group:` / `tab_groups:` are parsed and **ignored** (the GroupedTabs flag is not the variable: stable since 2026-06-30, `warpdotdev/warp#13230`) | ruled out — build is 2026.12.16 | `bash warp/diagnose-tab-groups.sh` reads your bundle version |
+| 3 | a **stale or duplicate** config with the same `name:` — the palette lists both and the old one is chosen | ruled out — one file | the script flags duplicate names |
+| 4 | the file drifted (index out of range, group split by another tab, empty group) | ruled out — validator passes | `./warp/tabs_install.sh` names the defect |
+| 5 | an attribute beyond the documented minimum (`pinned: true`) | not needed — grouping works | not reached |
 
-Fallback that needs no Warp version support: group the tabs by hand once
-(right-click a tab → *New group with tab*, drag the rest in). Warp's **session
-restore** persists group membership across restarts, so the shape survives even
-though a launch of the config would not recreate it.
+Run `bash warp/diagnose-tab-groups.sh` for 2–4 in one report, and
+`bash warp/diagnose-tab-groups.sh --compare <file-saved-by-warp.yaml>` to diff
+this build's own schema against ours (Command Palette → *Save New Launch
+Configuration* with a group open). The version comparison has a self-test:
+`--self-test`.
+
+### Reporting it upstream
+
+Warp's `⌘+Enter` path and the new-window path disagree about tab groups, and
+`#14624` was about the same area (saved configs opening flat). A minimal report:
+
+```text
+Warp 0.2026.12.16.08.18.00 (macOS, stable channel)
+
+Launch configurations do not restore tab groups when launched INTO the active
+window with ⌘+Enter from the palette. The identical file opened as a new window
+(File → Launch Configurations, or Enter on the palette) groups its tabs
+correctly.
+
+Repro: a single-window config with
+  windows[0].tabs[i].group: 0 and windows[0].tab_groups: [{name: X}]
+1. open it with ⌘+Enter → tabs are flat, no group
+2. open it as a new window → group X contains all tabs
+
+Expected: both paths restore the group, or the shortcut is documented as
+group-dropping. Related: #13898, #14624.
+```

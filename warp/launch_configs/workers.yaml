@@ -11,6 +11,12 @@
 # Launch: Command Palette -> "Launch Configuration" -> "Pi workers", or
 #   File > Launch Configurations, or right-click the tab bar "+" button.
 #
+# ⚠ Open it as a NEW WINDOW: Enter on the palette, or File > Launch
+#   Configurations. Do NOT use cmd+Enter ("launch into the active window"):
+#   that path appends the tabs to the current window WITHOUT restoring the tab
+#   group — the tabs land flat and Warp says nothing. Confirmed on Warp
+#   0.2026.12.16.08.18; warp/README.md has the table and the upstream report.
+#
 # `cwd` must be an ABSOLUTE path or "": Warp expands only ~ and {{param}}, and
 # a "~" here makes the configuration invisible in the picker. agent_run.sh
 # self-locates the repo, so the agent's own home is a safe cwd for all four.
