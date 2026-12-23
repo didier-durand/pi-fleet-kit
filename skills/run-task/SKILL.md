@@ -3,18 +3,17 @@ name: run-task
 description: >
   How an agent carries out an assigned task end to end — a work order, a
   migration, a deploy step, a backfill, a data job, a scripted procedure —
-  while recording enough evidence to prove what happened and to file a
-  ticket if it did not work. Faithful execution plus maximum observation,
-  not adversarial testing. Use when asked to run or execute a task, to
-  carry out or apply a work order, to run a job, migration or command
-  sequence "as specified", to run something end to end and report back, to
-  re-run a task after a failure, or when an order arrives over the mailbox
-  with a Deliverable to produce.
+  recording enough evidence to prove what happened and to file a ticket if it
+  did not work. Faithful execution plus maximum observation, not adversarial
+  testing. Use when asked to run or execute a task, to carry out or apply a
+  work order, to run a job, migration or command sequence "as specified", to
+  run something end to end and report back, to re-run after a failure, or when
+  an order arrives over the mailbox with a Deliverable to produce.
 ---
 
 # Run a task
 
-Skill version: 1.3.0 (semver — matches tag skill-run-task-1.3.0)
+Skill version: 1.4.0 (semver — matches tag skill-run-task-1.4.0)
 Author: Didier Durand
 Date: 2026-12-23
 
@@ -38,8 +37,7 @@ everything, report.
 | **Reporting path** | who asked, and where the report goes (reply over the mailbox, a PR comment, a ticket) | the order's sender is the default recipient |
 
 Restate the mandate in one paragraph **before** running it, in
-`00-mandate.md`: what you were asked, done-criteria, constraints, your
-inferences. If your restatement contradicts the order, you have found the
+`00-mandate.md`. If your restatement contradicts the order you have found the
 cheapest possible failure — one message, zero damage.
 
 ## The run directory — capture first, interpret later
@@ -77,7 +75,7 @@ line carries the **cwd** it ran in.
 
 Rules that make the record usable by someone else:
 
-- **Copy commands, never retype them.** Retyping loses the flag that mattered.
+- **Copy commands, never retype them** — retyping loses the flag that mattered.
 - **Keep the streams apart.** `cmd >out 2>err` preserves order per stream;
   `cmd 2>&1` merges and destroys chronology. Save both raw, filter a copy.
 - **Never let a pipe eat the evidence.** `cmd | head` truncates silently and
@@ -91,8 +89,8 @@ Rules that make the record usable by someone else:
     env | cut -d= -f1 | sort; } >02-output/00-env.txt
   ```
 
-  `pi --version` is read **now**, not remembered: a container can be recreated
-  on a newer image mid-session.
+  `pi --version` is read **now**, not remembered — the container may be on a
+  newer image mid-session.
 - **Redact secrets at capture time, not later.** Pass a credentials allowlist to
   the child (`env -i PATH="$PATH" TOKEN="$TOKEN" cmd`), never `set -x` in a shell
   whose trace you keep, and mask any leaked value in the copy you keep
@@ -104,6 +102,22 @@ Rules that make the record usable by someone else:
   `sha256sum` of the original, and say what was cut. Never truncate silently —
   the first divergence is usually near the top.
 
+### Capture in full — by redirect, never by `tee`
+
+Capture **every step's complete streams**: the decisive line (the first
+divergence) is usually mid-log, and a failed destructive task cannot be re-run to
+get it. But `cmd | tee log` is the wrong instrument — it hands you **tee's** exit
+code instead of the command's, merges the streams, and keeps writing past
+`ENOSPC` into a silently partial file. Redirect to files (`run-step.sh` does) and
+*watch* with `tail -f 02-output/03-step.out`.
+
+Two limits protect the run rather than the record: volume is bounded while
+evidence is not (keep the whole file, *add* head/tail extracts, record
+`wc -c`+`sha256sum`, say what was cut), and the record is for the filesystem and
+the ticket — never `cat` a large log into the context you need to diagnose it.
+Why `tee` fails, the extract commands and the telemetry net
+(`PI_OBS_CAPTURE_TOOL_IO=1`) are in `references/capture.md`.
+
 `01-commands.log` is append-only, and each line carries its **working
 directory** — a relative path without it is not reproducible. Test the record
 the cheap way before you close the run: *could another agent re-run these lines
@@ -112,9 +126,8 @@ path that is not recorded, the record is incomplete.
 
 ## Execute — one step at a time, no unbounded step
 
-Run the mandated steps **in order**, one at a time, each recorded before the
-next starts. A step is not finished until its output is saved and its exit code
-logged.
+Run the mandated steps **in order**, one at a time, each recorded before the next
+starts: a step is finished only when its output is saved and its exit logged.
 
 **Every step gets a timeout.** A hang is otherwise silent — the worst failure
 mode for an agent: nothing to report, no ticket, just an idle session. Use
@@ -145,10 +158,10 @@ you do next:
 | **Observation** | slower than expected, a warning, an odd-but-harmless value | **Continue**, and log it in `04-observations.md` with a timestamp |
 
 **Irreversible steps need a recorded approval.** A migration, a delete, a force
-push, a production flip: the order must contain the go-ahead, and the line goes
-in `00-mandate.md` with who gave it and when. Absent that, it is a deviation —
-ask, do not infer consent from urgency. Reversibility was the pre-flight check;
-this is what happens when the answer was "no".
+push, a production flip: the order must carry the go-ahead, and the line goes in
+`00-mandate.md` with who gave it and when. Absent that, it is a deviation — ask;
+urgency is not consent. Reversibility was the pre-flight question, this is the
+answer when it was *no*.
 
 Do not route quietly around a failure: "it worked after I changed the flag" is a
 different task, and the requester must know which one ran. If a workaround is
@@ -159,33 +172,30 @@ apply it and list it as a deviation.
 (`02-output/03-step.run1`, `.run2`) and report the difference — a result that
 appears only on the second run is a finding, not a success.
 
-**Long tasks** (minutes to hours): start them detached with output going into
-the run directory, then poll — do not hold a session hostage to a `sleep`:
+**Long tasks** (minutes to hours): start them detached, output into the run
+directory, then poll — never hold a session hostage to a `sleep`:
 
 ```bash
 nohup <cmd> >02-output/05-longrun.out 2>02-output/05-longrun.err &
 echo "$!" >02-output/05-longrun.pid
 ```
 
-Poll at a stated cadence, log each poll (`kill -0 $(cat …pid)` for liveness,
-`tail -c 2K` for progress), and let the run directory be the state: on
-interruption or a fresh session, `01-commands.log` says exactly which step ran
-last. **Record the interruption itself** (a lost session is an observation, not
-a non-event).
+Poll at a stated cadence (`kill -0 $(cat …pid)` for liveness, `tail -c 2K` for
+progress) and let the run directory be the state: after an interruption,
+`01-commands.log` says which step ran last. **Record the interruption itself** —
+a lost session is an observation, not a non-event.
 
-**A new order arriving mid-run** (a priority message, a changed mandate): stop
-at the current step boundary, record where you are, then handle the new order
-and report both — never blend two mandates into one narrative.
+**A new order arriving mid-run** (a priority message, a changed mandate): stop at
+a step boundary, record where you are, handle the new order, report both — never
+blend two mandates into one narrative.
 
-**Parallel steps** are allowed only when independent, and only with one output
-file per step; the shared log then stays ordered by start time and you note
-which steps overlapped.
+**Parallel steps** only when independent, one output file per step; the shared log
+stays ordered by start time and you note the overlap.
 
-**Ordering traps** that cost hours: without a TTY, `docker run` multiplexes
-stdout/stderr and the client demultiplexes them, so a client-side `2>&1` is not
-chronological — use `-t`, or merge inside the container (`sh -c '<cmd> 2>&1'`).
-Same for any buffered tool: if order matters to your conclusions, do not infer
-it from a merged stream.
+**Ordering traps**: without a TTY, `docker run` multiplexes stdout/stderr and the
+client demultiplexes them, so a client-side `2>&1` is not chronological — use
+`-t`, or merge inside the container (`sh -c '<cmd> 2>&1'`). If order matters to
+your conclusion, never infer it from a merged stream.
 
 ## Verify the end state — exit code zero is not "done"
 
@@ -198,9 +208,8 @@ Check the done-criteria against the world:
 - nothing that should have stayed untouched was touched (`git status`,
   checksums, row counts).
 
-**Run the verification as a step, not as prose.** The check that proves the done
-state goes through the same wrapper (`scripts/run-step.sh verify-<what> -- …`),
-so the evidence is in `01-commands.log` and anyone can re-run it. A done-check
+**Run the verification as a step, not as prose** (`scripts/run-step.sh
+verify-<what> -- …`): the evidence lands in `01-commands.log`, and a done-check
 the reviewer cannot re-execute is an opinion.
 
 Quote the **evidence line** for each criterion — `file:line`, or the log step
@@ -236,12 +245,12 @@ Not attempted / not verified: <and why>
 Follow-ups: <ticket ids | none>
 ```
 
-`PARTIAL` and `BLOCKED` are respectable outcomes; a fake `DONE` is not. Point
-at the run directory; inline only what changes the decision.
+`PARTIAL` and `BLOCKED` are respectable; a fake `DONE` is not. Point at the run
+directory; inline only what changes the decision.
 
 ## When it failed — turn the record into a ticket
 
-A failure (or an unmet done-criterion) is already most of a ticket. File it
+A failure or unmet done-criterion is already most of a ticket — file it
 (`write-ticket`) with:
 
 - the **exact command** and the **exact output around the first divergence** —
@@ -265,21 +274,20 @@ re-run and confirm.
 | `write-ticket` | the shape a failure leaves in; `run-task` decides *when* one is warranted |
 | `review-dialog` | the reviewer's round report to a PR author. `run-task` reports to a *requester*, so the shape stays here — one audience, one format |
 
-Something suspicious outside the mandate: **record it as an observation, file a
-ticket if it matters** — never pivot into a test campaign; offer that as a new
-order.
+Suspicious but outside the mandate: **record it, file a ticket if it matters** —
+never pivot into a test campaign; offer one as a new order.
 
 ## Non-negotiables
 
-- **Never invent or reorder the mandated steps.** Deviate loudly, not quietly.
+- **Never invent or reorder the mandated steps**; deviate loudly, not quietly.
 - **Never run a destructive step without a recorded backup.**
 - **Never run a step without a timeout.**
 - **Never put the run directory inside the target repository.**
 - **Never lose raw output** — no truncating pipes, no merged streams where order
   matters, no `rm` of the run directory before the report is sent.
 - **Never write a secret into the run directory.**
-- **Never report DONE without the end-state check** — and never report an
-  unverified criterion as verified.
+- **Never report DONE without the end-state check**, nor an unverified
+  criterion as verified.
 - **Never fix and call it done** — record, report, escalate; the author owns the
   fix.
 - **Never re-run to make a red result green.**
@@ -301,8 +309,8 @@ Long task → detached + poll. Irreversible step → approval in 00-mandate.md, 
 - `write-ticket`
 
 `write-ticket` supplies the shape a failure leaves in (skeleton, identity line,
-reproduction as Evidence) — without it a failed run has an observation record
-but nowhere to put it, and the requester gets prose instead of a ticket.
+reproduction as Evidence) — without it a failed run has a record but nowhere to
+put it, and the requester gets prose instead of a ticket.
 
 ## Used by
 

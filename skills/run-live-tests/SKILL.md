@@ -13,7 +13,7 @@ description: >
 
 # Run live tests
 
-Skill version: 1.2.0 (semver — matches tag skill-run-live-tests-1.2.0)
+Skill version: 1.3.0 (semver — matches tag skill-run-live-tests-1.3.0)
 Author: Didier Durand
 Date: 2026-12-14
 
@@ -137,6 +137,24 @@ operations** — where most unfixed issues actually live:
 - **Observability is evidence**: capture the OTLP/Jaeger trace, the
   logs, the exit codes. A finding with a trace is actionable; a finding
   with a feeling is not.
+
+## Capturing evidence: complete, bounded, never through `tee`
+
+Every test run's output is evidence for a defect report, so capture the **whole**
+stream of every command to a file — and capture it by **redirect**, not with
+`tee`. `cmd | tee log` hands you *tee's* exit code instead of the command's,
+merges the streams, and keeps writing past `ENOSPC` into a silently partial file;
+for a campaign whose whole purpose is to prove something, that is a forged
+record. Redirect (`cmd >log 2>err`, or a helper that does), and *watch* with
+`tail -f`.
+
+Bound the volume, never the evidence: keep the file, add head/tail extracts, and
+record `wc -c` + `sha256sum` when it is large. And read the log like an
+investigator — `grep -n -m5`, `tail -n 100`, `sed -n 'a,bp'` — not with `cat`: a
+2 GB dump into the context costs you the window you need to analyse it. This
+skill must stand alone: never point at another skill's reference file, because
+the agent carrying you may not mount that skill (the testers do not carry
+`run-task`).
 
 ## Capturing a container's log: chronology is not free
 
