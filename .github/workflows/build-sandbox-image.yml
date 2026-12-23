@@ -11,6 +11,16 @@ on:
       - "Dockerfile.pi"
       - "utils/entrypoint.sh"
       - ".github/workflows/build-sandbox-image.yml"
+  # A Dockerfile change used to be verified only AFTER merging: this workflow
+  # triggers on push/tags/cron/dispatch and never on a pull request, so a broken
+  # image layer reached main and the fleet kept the previous image while the
+  # change silently never landed. On a PR the same build + smoke runs, and the
+  # push/promote steps are skipped (they need GHCR write and a main-tag context).
+  pull_request:
+    paths:
+      - "Dockerfile.pi"
+      - "utils/entrypoint.sh"
+      - ".github/workflows/build-sandbox-image.yml"
 
 # Publish to GHCR (github packages) as ghcr.io/<owner>/pi-sandbox.
 permissions:
@@ -59,7 +69,9 @@ jobs:
           context: .
           file: Dockerfile.pi
           platforms: linux/amd64,linux/arm64
-          push: true
+          # a PR builds and smoke-tests exactly what would be published, but
+          # publishes nothing: no GHCR write, no tag, no digest to promote
+          push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
@@ -133,7 +145,7 @@ jobs:
             gpg --version | head -1
             echo "ssh $(ssh -V 2>&1)"
             echo "docker $(/usr/bin/docker --version)"
-            echo "gcloud $(gcloud version 2>/dev/null | head -1 | cut -d' ' -f3-)"
+            echo "gcloud $(gcloud version 2>/dev/null | head -1)"
             gcloud version >/dev/null
           ')
           echo "$TOOLS"
@@ -189,7 +201,7 @@ jobs:
             gpg --version | head -1
             echo "ssh $(ssh -V 2>&1)"
             echo "docker $(/usr/bin/docker --version)"
-            echo "gcloud $(gcloud version 2>/dev/null | head -1 | cut -d' ' -f3-)"
+            echo "gcloud $(gcloud version 2>/dev/null | head -1)"
             gcloud version >/dev/null
           ')
           echo "$TOOLS"
@@ -214,6 +226,7 @@ jobs:
       # On any earlier failure the job stops here — the tags keep pointing
       # at the previous verified image.
       - name: Promote the verified image (latest + trigger tags)
+        if: github.event_name != 'pull_request'
         run: |
           SOURCE="ghcr.io/${{ github.repository_owner }}/pi-sandbox@${{ steps.build.outputs.digest }}"
           REPO="ghcr.io/${{ github.repository_owner }}/pi-sandbox"
