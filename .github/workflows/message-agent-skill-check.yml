@@ -18,7 +18,7 @@ on:
   push:
     branches: [main]
     paths:
-      - "skills/message-agent/**"
+      - "skills/**"            # the version/tag + graph checks cover every skill
       - "extensions/prompt-trigger/send.sh"
       - "extensions/prompt-trigger/src/envelope.ts"
       - "compose.yml"
@@ -26,7 +26,7 @@ on:
       - ".github/workflows/message-agent-skill-check.yml"
   pull_request:
     paths:
-      - "skills/message-agent/**"
+      - "skills/**"            # the version/tag + graph checks cover every skill
       - "extensions/prompt-trigger/send.sh"
       - "extensions/prompt-trigger/src/envelope.ts"
       - "compose.yml"
