@@ -81,7 +81,15 @@ for round in 1 2 3; do
 	wait
 	n_files="$(ls "$d"/02-output/*.out 2>/dev/null | wc -l | tr -d ' ')"
 	n_uniq="$(ls "$d"/02-output/*.out 2>/dev/null | sed 's|.*/\(..\)-.*|\1|' | sort -u | wc -l | tr -d ' ')"
-	[[ "$n_files" == "8" && "$n_uniq" == "8" ]] || { alloc_ok=0; echo "       round $round: files=$n_files unique=$n_uniq" >&2; }
+	if [[ "$n_files" != "8" || "$n_uniq" != "8" ]]; then
+		alloc_ok=0
+		{
+			echo "       round $round: files=$n_files unique=$n_uniq"
+			echo "       files:  $(ls "$d"/02-output/ | tr '\n' ' ')"
+			echo "       slots:  $(ls "$d"/02-output/.slots 2>/dev/null | tr '\n' ' ')"
+			echo "       log:    $(cat "$d"/01-commands.log 2>/dev/null | wc -l | tr -d ' ') line(s)"
+		} >&2
+	fi
 done
 (( alloc_ok )) && ok "parallel steps get unique slots (3 × 8 parallel)" \
   || bad "parallel slots" "see rounds above"
