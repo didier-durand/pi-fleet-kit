@@ -1,4 +1,4 @@
-## 0.7.0 — one request, one reply (fail-open)
+## [0.7.0] - 2026-12-23 — one request, one reply (fail-open)
 
 Fixes the defect documented in `docs/duplicate-replies.md`: the mailbox delivered
 **two replies for one request** (identical body, same correlation, same session,
