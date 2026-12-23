@@ -41,6 +41,7 @@ jobs:
       - uses: docker/setup-buildx-action@v4
 
       - name: Log in to GitHub Container Registry
+        if: github.event_name != 'pull_request'
         uses: docker/login-action@v4
         with:
           registry: ghcr.io
@@ -68,10 +69,12 @@ jobs:
         with:
           context: .
           file: Dockerfile.pi
-          platforms: linux/amd64,linux/arm64
-          # a PR builds and smoke-tests exactly what would be published, but
-          # publishes nothing: no GHCR write, no tag, no digest to promote
+          # PR: native platform only, loaded into the runner — there is no
+          # pushed digest to pull back, and a multi-platform manifest cannot be
+          # loaded. main/tags/schedule keep the full both-arch + GHCR round-trip.
+          platforms: ${{ github.event_name == 'pull_request' && 'linux/amd64' || 'linux/amd64,linux/arm64' }}
           push: ${{ github.event_name != 'pull_request' }}
+          load: ${{ github.event_name == 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
@@ -104,11 +107,13 @@ jobs:
           TAGS: ${{ steps.meta.outputs.tags }}
 
       - name: Pull the pushed image from GHCR (amd64)
+        if: github.event_name != 'pull_request'
         run: |
           docker pull ghcr.io/${{ github.repository_owner }}/pi-sandbox@${{ steps.build.outputs.digest }}
           echo "| ✅ | Downloaded from GHCR | linux/amd64 | digest pull |" >> /tmp/job-summary.md
 
       - name: Pull the pushed image from GHCR (arm64)
+        if: github.event_name != 'pull_request'
         run: |
           docker pull --platform linux/arm64 ghcr.io/${{ github.repository_owner }}/pi-sandbox@${{ steps.build.outputs.digest }}
           echo "| ✅ | Downloaded from GHCR | linux/arm64 | digest pull (--platform) |" >> /tmp/job-summary.md
@@ -117,6 +122,7 @@ jobs:
       # the toolchain agents depend on (git / gh / node / python3) — one
       # summary row per tool.
       - name: Smoke-run the pulled image (amd64)
+        if: github.event_name != 'pull_request'
         run: |
           IMG=ghcr.io/${{ github.repository_owner }}/pi-sandbox@${{ steps.build.outputs.digest }}
           # the signing mandate is verified LIVE: without a mounted key the
@@ -173,6 +179,7 @@ jobs:
           done
 
       - name: Smoke-run the pulled image (arm64, emulated)
+        if: github.event_name != 'pull_request'
         run: |
           IMG=ghcr.io/${{ github.repository_owner }}/pi-sandbox@${{ steps.build.outputs.digest }}
           if docker run --rm --platform linux/arm64 "$IMG" --version >/dev/null 2>&1; then
@@ -225,6 +232,30 @@ jobs:
       #   - v* tag push:           latest + <version>
       # On any earlier failure the job stops here — the tags keep pointing
       # at the previous verified image.
+      # PR path: no digest exists, so verify the image the build just loaded.
+      # Same assertion as the main path (9 tools, including gcloud), on the
+      # native platform; the both-arch proof stays on main/tags/schedule.
+      - name: Smoke-run the locally built image (pull request, amd64)
+        if: github.event_name == 'pull_request'
+        run: |
+          IMG="${{ steps.meta.outputs.tags }}"
+          echo "verifying local image $IMG"
+          TOOLS=$(docker run --rm --entrypoint bash "$IMG" -c '
+            git --version
+            gh --version | head -1 | cut -d" " -f1-3
+            echo "node $(node --version)"
+            python3 --version
+            uv --version
+            gpg --version | head -1
+            echo "ssh $(ssh -V 2>&1)"
+            echo "docker $(/usr/bin/docker --version)"
+            echo "gcloud $(gcloud version 2>/dev/null | head -1)"
+            gcloud version >/dev/null
+          ')
+          echo "$TOOLS"
+          [ "$(echo "$TOOLS" | wc -l)" = "9" ] || { echo "toolchain check failed: expected 9 tools" >&2; exit 1; }
+          echo "| ✅ | Tool: gcloud | linux/amd64 (PR build) | $(echo "$TOOLS" | tail -1) |" >> /tmp/job-summary.md
+
       # Promotion moves `latest`/`main` — it is only legitimate for a ref that IS
       # main or a release tag. Without this guard a workflow_dispatch from a
       # feature branch promotes that branch's build to `latest`, which is exactly
