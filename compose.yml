@@ -1086,7 +1086,6 @@ services:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents/pi-worker-1:/workspace
       # Skills for THIS agent only:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-github:/repo-skills/best-practices-github:ro
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-python:/repo-skills/best-practices-python:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/message-agent:/repo-skills/message-agent:ro
       # Defect reporting (write-ticket — self-contained since 1.1.0):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-ticket:/repo-skills/write-ticket:ro
@@ -1120,7 +1119,6 @@ services:
        "--extension", "/repo-extensions/git-status/git-status.ts",
        "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
        "--skill", "/repo-skills/best-practices-github",
-       "--skill", "/repo-skills/best-practices-python",
        "--skill", "/repo-skills/write-ticket",
        "--skill", "/repo-skills/message-agent"]
     # Uncomment to reach services running on the host:
@@ -1142,7 +1140,6 @@ services:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents/pi-worker-2:/workspace
       # Skills for THIS agent only:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-github:/repo-skills/best-practices-github:ro
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-python:/repo-skills/best-practices-python:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/message-agent:/repo-skills/message-agent:ro
       # Defect reporting (write-ticket — self-contained since 1.1.0):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-ticket:/repo-skills/write-ticket:ro
@@ -1176,7 +1173,6 @@ services:
        "--extension", "/repo-extensions/git-status/git-status.ts",
        "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
        "--skill", "/repo-skills/best-practices-github",
-       "--skill", "/repo-skills/best-practices-python",
        "--skill", "/repo-skills/write-ticket",
        "--skill", "/repo-skills/message-agent"]
     # Uncomment to reach services running on the host:
@@ -1198,7 +1194,6 @@ services:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents/pi-worker-3:/workspace
       # Skills for THIS agent only:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-github:/repo-skills/best-practices-github:ro
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-python:/repo-skills/best-practices-python:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/message-agent:/repo-skills/message-agent:ro
       # Defect reporting (write-ticket — self-contained since 1.1.0):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-ticket:/repo-skills/write-ticket:ro
@@ -1232,7 +1227,6 @@ services:
        "--extension", "/repo-extensions/git-status/git-status.ts",
        "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
        "--skill", "/repo-skills/best-practices-github",
-       "--skill", "/repo-skills/best-practices-python",
        "--skill", "/repo-skills/write-ticket",
        "--skill", "/repo-skills/message-agent"]
     # Uncomment to reach services running on the host:
@@ -1254,7 +1248,6 @@ services:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents/pi-worker-4:/workspace
       # Skills for THIS agent only:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-github:/repo-skills/best-practices-github:ro
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-python:/repo-skills/best-practices-python:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/message-agent:/repo-skills/message-agent:ro
       # Defect reporting (write-ticket — self-contained since 1.1.0):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-ticket:/repo-skills/write-ticket:ro
@@ -1288,7 +1281,6 @@ services:
        "--extension", "/repo-extensions/git-status/git-status.ts",
        "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
        "--skill", "/repo-skills/best-practices-github",
-       "--skill", "/repo-skills/best-practices-python",
        "--skill", "/repo-skills/write-ticket",
        "--skill", "/repo-skills/message-agent"]
     # Uncomment to reach services running on the host:
