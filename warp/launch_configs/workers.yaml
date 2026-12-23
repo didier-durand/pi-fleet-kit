@@ -11,41 +11,58 @@
 # Launch: Command Palette -> "Launch Configuration" -> "Pi workers", or
 #   File > Launch Configurations, or right-click the tab bar "+" button.
 #
+# ⚠ Open it as a NEW WINDOW: Enter on the palette, or File > Launch
+#   Configurations. Do NOT use cmd+Enter ("launch into the active window"):
+#   that path appends the tabs to the current window WITHOUT restoring the tab
+#   group — the tabs land flat and Warp says nothing. Confirmed on Warp
+#   0.2026.12.16.08.18; warp/README.md has the table and the upstream report.
+#
 # `cwd` must be an ABSOLUTE path or "": Warp expands only ~ and {{param}}, and
 # a "~" here makes the configuration invisible in the picker. agent_run.sh
 # self-locates the repo, so the agent's own home is a safe cwd for all four.
+#
+# GROUPING RULES (Warp docs, "Tab groups"): `tab_groups` lists the groups on a
+# window and each tab carries `group: <zero-based index into that list>`.
+#  - the member tabs MUST be adjacent in `tabs` — a group interrupted by another
+#    group or by an ungrouped tab loses its later members (they open flat), so
+#    inserting a tab between the workers silently breaks the group;
+#  - a group with no surviving member is never created, so a wrong index shows
+#    up as "no group at all" rather than an empty one.
+# Grouping in launch configs landed in Warp via warpdotdev/warp#14624
+# (Sept 2026). On an older build these keys are parsed but ignored and the tabs
+# open flat — the installer checks for that and says so.
 ---
 name: Pi workers
 windows:
   - tabs:
       - title: pi-worker-a
         color: blue
-        group: 0
         layout:
           cwd: ""
           commands:
             - exec: ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/warp/agent_run.sh pi-worker-a
+        group: 0
       - title: pi-worker-b
         color: green
-        group: 0
         layout:
           cwd: ""
           commands:
             - exec: ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/warp/agent_run.sh pi-worker-b
+        group: 0
       - title: pi-worker-c
         color: yellow
-        group: 0
         layout:
           cwd: ""
           commands:
             - exec: ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/warp/agent_run.sh pi-worker-c
+        group: 0
       - title: pi-worker-d
         color: red
-        group: 0
         layout:
           cwd: ""
           commands:
             - exec: ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/warp/agent_run.sh pi-worker-d
+        group: 0
     tab_groups:
       - name: Workers
         color: cyan

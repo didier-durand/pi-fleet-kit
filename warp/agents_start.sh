@@ -39,6 +39,11 @@
 #         offers no way to reposition them, so this is the only way to
 #         restore the canonical order once tabs were opened out of order.
 #         Sessions are preserved on disk: --continue resumes them.
+#   -G    open the worker tabs FLAT, outside their group. By default the four
+#         pi-worker-* tabs are opened as ONE TAB GROUP ("Pi workers"): Warp's
+#         launch configurations are the only artifact that creates groups, and
+#         they only restore one in a NEW window — so the workers land in their
+#         own window, grouped, while the rest of the fleet keeps its tabs.
 #   -h    print usage
 #
 # Agent names may use hyphens (pi-coding-1) or underscores (pi_coding_1) —
@@ -52,16 +57,33 @@ ALL_AGENTS=(pi-fleet-kit pi-developer-1 pi-developer-2 pi-coding-1 pi-coding-2 p
 NEW_WINDOW=0
 NO_INSTALL=0
 REORDER=0
+FLAT_GROUP=0
+
+# The worker pool is a TAB GROUP, not four loose tabs: Warp has no URI to put a
+# single tab into a group (issue #16256), and a `group:` key in a Tab Config is
+# parsed but ignored on stable builds (#17105). Only a launch configuration
+# creates a group, and it only restores one in a NEW window — which is why the
+# workers open in their own window.
+LAUNCH_CONFIG_NAME="Pi workers"
+WORKERS=()
+for _a in "${ALL_AGENTS[@]}"; do
+  [[ "$_a" == pi-worker-* ]] && WORKERS+=("$_a")
+done
+unset _a
 
 usage() {
-  sed -n '2,25p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  # every leading comment line after the shebang, whatever the header length
+  # (the range was hardcoded once and silently truncated the options list)
+  awk 'NR == 1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' \
+    "${BASH_SOURCE[0]}"
 }
 
-while getopts ":wnRh" opt; do
+while getopts ":wnRGh" opt; do
   case "$opt" in
     w) NEW_WINDOW=1 ;;
     n) NO_INSTALL=1 ;;
     R) REORDER=1 ;;
+    G) FLAT_GROUP=1 ;;
     h) usage; exit 0 ;;
     *) echo "Usage: $0 [-w] [-n] [-R] [agent ...]" >&2; exit 1 ;;
   esac
@@ -93,16 +115,28 @@ LOCK_MAX_AGE=180          # a lock older than this is stale (killed launcher)
 LAUNCH_DEBOUNCE="${PI_LAUNCH_DEBOUNCE:-90}"   # seconds a just-opened tab counts as "launching"
 
 acquire_launch_lock() {
-  local waited=0 pid age
+  local waited=0 pid age mtime
+  # The lock lives in HB_DIR: if the directory itself does not exist yet (fresh
+  # machine, cleaned ~), mkdir of the LOCK can never succeed — and with a mtime
+  # of "unknown" every pass looked stale, so the loop spun forever without ever
+  # counting a wait. Both are fixed here: create the parent, and only reclaim a
+  # lock whose age is KNOWN to be too old.
+  mkdir -p "$HB_DIR" 2>/dev/null || {
+    echo "cannot create $HB_DIR — refusing to launch without the launch lock" >&2
+    return 1
+  }
   while ! mkdir "$LOCK_DIR" 2>/dev/null; do
     pid="$(cat "$LOCK_DIR/pid" 2>/dev/null || true)"
-    age=$(( $(date +%s) - $(file_mtime "$LOCK_DIR") ))
+    mtime="$(file_mtime "$LOCK_DIR")"
+    age=0
+    [[ "$mtime" != "0" ]] && age=$(( $(date +%s) - mtime ))
     if [[ -n "${pid:-}" ]] && ! kill -0 "$pid" 2>/dev/null; then
       rm -rf "$LOCK_DIR"; continue        # owner died: reclaim
     fi
-    if (( age > LOCK_MAX_AGE )); then
-      rm -rf "$LOCK_DIR"; continue        # stale lock
+    if (( mtime != 0 && age > LOCK_MAX_AGE )); then
+      rm -rf "$LOCK_DIR"; continue        # stale lock (age known)
     fi
+    # Live owner, or an mtime we cannot read: wait, and give up after 20s.
     if (( waited >= 20 )); then
       echo "another fleet launch is in progress (lock: $LOCK_DIR) — not starting a second pass" >&2
       return 1
@@ -160,6 +194,38 @@ default_tab_configs_dir() {
   esac
 }
 
+default_launch_configs_dir() {
+  case "$OS" in
+    Darwin) echo "$HOME/.warp/launch_configurations" ;;
+    Linux)  echo "${XDG_DATA_HOME:-$HOME/.local/share}/warp-terminal/launch_configurations" ;;
+    MINGW*|MSYS*|CYGWIN*) printf '%s\n' "${APPDATA}\\warp\\Warp\\data\\launch_configurations" ;;
+    *) echo "" ;;
+  esac
+}
+
+# Path of the installed "Pi workers" launch configuration, or empty.
+# Found by its `name:` field, NOT by its filename: the repo ships
+# `workers.yaml` while the configuration is named "Pi workers", and Warp's own
+# issues disagree about whether the URI wants the name or the path (#15003,
+# #6303). Matching the name here is what makes the URI attempts below possible.
+launch_config_file() {
+  local dest; dest="${LAUNCH_CONFIGS_DIR:-$(default_launch_configs_dir)}"
+  [[ -n "$dest" && -d "$dest" ]] || return 1
+  local f
+  for f in "$dest"/*.yaml "$dest"/*.yml; do
+    [[ -e "$f" ]] || continue
+    if [[ "$(awk -F': *' '/^name:/{print $2; exit}' "$f")" == "$LAUNCH_CONFIG_NAME" ]]; then
+      printf '%s\n' "$f"
+      return 0
+    fi
+  done
+  return 1
+}
+
+launch_config_installed() {
+  launch_config_file >/dev/null 2>&1
+}
+
 open_uri() {
   local uri="$1"
   case "$OS" in
@@ -202,8 +268,11 @@ focus_warp() {
 # Container removal happens exclusively in agent_run.sh's launch path, and
 # there only for the agent being launched — a click can thus never destroy
 # other agents' healthy tabs.
+# Takes the agent name as $1 — it used to read the global $agent, which worked
+# only because every caller happened to be the loop that sets it; any call from
+# elsewhere died on "agent: unbound variable" under set -u.
 agent_running() {
-  "$WARP_DIR/agent_run.sh" --check "$agent" >/dev/null 2>&1
+  "$WARP_DIR/agent_run.sh" --check "$1" >/dev/null 2>&1
 }
 
 # --- Reorder mode: stop the fleet first, then reopen everything in order -----
@@ -218,10 +287,87 @@ fi
 
 acquire_launch_lock || exit 0
 
+# The worker pool is opened as ONE launch configuration (a single tab group)
+# when the whole pool is absent — that is the only shape Warp can group. If any
+# worker tab is already open, reopening the configuration would duplicate those
+# agents (two tabs, two containers for one agent), so the missing ones are
+# opened individually and the user is told how to regroup.
+worker_group_wanted() {
+  (( FLAT_GROUP == 0 )) || return 1
+  launch_config_installed || return 1
+  local w
+  for w in "${WORKERS[@]}"; do
+    # only if the pool is part of what this call is asked to bring up
+    local requested=0 a
+    for a in "${agents[@]}"; do [[ "$a" == "$w" ]] && requested=1; done
+    (( requested )) || continue
+    agent_running "$w" && return 1
+    recently_launched "$w" && return 1
+  done
+  return 0
+}
+
 echo
 echo "Opening agent tab(s) in Warp (skipping agents running or just launched):"
 opened=0
 skipped=0
+GROUP_PENDING=0
+if worker_group_wanted; then GROUP_PENDING=1; fi
+GROUP_DONE=0
+GROUP_FAILED=0
+
+# Open the four worker tabs as one group; verify they actually came up, and fall
+# back to individual tabs if the URI did nothing (a launch configuration that
+# Warp does not resolve fails silently).
+open_worker_group() {
+  local w up=0 attempt uri
+  # Warp's docs say the launch URI takes a PATH, issue #15003 says it matches the
+  # yaml `name:` field, and #6303 says it needs the filename to equal `name:`.
+  # Rather than betting on one reading, try both and then VERIFY: the pool is up
+  # or it is not, and the second form costs one `open`.
+  local file base dir
+  file="$(launch_config_file)"
+  base="$(basename "$file")"
+  dir="$(dirname "$file")"
+  local uris=(
+    "warp://launch/${LAUNCH_CONFIG_NAME// /%20}"
+    "warp://launch/${base// /%20}"
+    "warp://launch/${dir#/}/${base// /%20}"
+  )
+  echo "  group:    ${WORKERS[*]}  (${uris[0]})"
+  mkdir -p "$HB_DIR" 2>/dev/null || true
+  for attempt in "${uris[@]}"; do
+    open_uri "$attempt" || { echo "  FAILED:   $attempt" >&2; continue; }
+    # Warp opens the configuration in a new window; its four tabs then run
+    # agent_run.sh. Give them a few seconds before concluding it did nothing.
+    local i
+    for i in 1 2 3 4 5 6 7 8; do
+      for w in "${WORKERS[@]}"; do agent_running "$w" && up=1; done
+      (( up )) && break
+      sleep 1
+    done
+    (( up )) && break
+    echo "  retry:    that URI resolved to nothing; trying the path form" >&2
+  done
+  if (( up )); then
+    # only now: a marker says "a tab was just opened for this agent", and
+    # touching them on a failed attempt would make the fallback below skip the
+    # workers for LAUNCH_DEBOUNCE seconds — opening nothing at all.
+    for w in "${WORKERS[@]}"; do touch "$(launch_marker "$w")" 2>/dev/null || true; done
+    echo "  started:  worker pool as tab group \"$LAUNCH_CONFIG_NAME\" (4 tabs, new window)"
+    GROUP_DONE=1
+    return 0
+  fi
+  GROUP_FAILED=1
+  echo "  WARNING:  no launch URI opened the group — Warp did not resolve" >&2
+  echo "            \"$LAUNCH_CONFIG_NAME\"; opening the four tabs flat instead" >&2
+  return 1
+}
+
+if (( GROUP_PENDING )); then
+  open_worker_group || GROUP_PENDING=0
+fi
+
 for agent in "${agents[@]}"; do
   if agent_running "$agent"; then
     echo "  skipped:  $agent (already running in an open tab)"
@@ -230,6 +376,12 @@ for agent in "${agents[@]}"; do
   fi
   if recently_launched "$agent"; then
     echo "  skipped:  $agent (a tab was opened <${LAUNCH_DEBOUNCE}s ago — still booting)"
+    skipped=$((skipped + 1))
+    continue
+  fi
+  # covered by the group that was just opened
+  if (( GROUP_DONE )) && [[ "$agent" == pi-worker-* ]]; then
+    echo "  covered:  $agent (part of the \"$LAUNCH_CONFIG_NAME\" group)"
     skipped=$((skipped + 1))
     continue
   fi
@@ -258,6 +410,19 @@ elif (( opened == 0 )); then
   focus_warp
 else
   echo "Done: $opened started, $skipped skipped (already running)."
+  if (( GROUP_DONE )); then
+    echo "The worker pool is grouped (\"$LAUNCH_CONFIG_NAME\") in its own window."
+  elif (( GROUP_FAILED )); then
+    echo "WARNING: the worker tabs are FLAT — no launch URI resolved \"$LAUNCH_CONFIG_NAME\"."
+    echo "         Group them with: Command Palette → Launch Configuration →"
+    echo "         \"$LAUNCH_CONFIG_NAME\", opened as a NEW window (not ⌘+Enter)."
+    echo "         If the entry is missing, run warp/tabs_install.sh."
+  elif (( FLAT_GROUP == 0 )) && [[ ${#WORKERS[@]} -gt 0 ]]; then
+    echo "Note: some worker tabs were already up, so the pool was not reopened as"
+    echo "      a group (that would duplicate them). To regroup: stop the workers,"
+    echo "      then ./agents_start.sh, or launch \"$LAUNCH_CONFIG_NAME\" from the"
+    echo "      Command Palette into a new window."
+  fi
   echo "Each new tab runs agent_run.sh: one instance per agent, last session resumed."
 
   # Convergence check: ANY click must end with every requested agent up in

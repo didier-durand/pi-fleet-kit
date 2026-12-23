@@ -253,3 +253,78 @@ Newly added files appear in the `+` menu automatically — no restart needed.
   (panes, splits, parameters, shell overrides, etc.).
 - Tip: right-click any tab in Warp and choose **Save as new config** to
   capture its current state as a new `.toml`.
+
+## The fleet launcher opens the pool as a group
+
+`agents_start.sh` (and therefore the Dock app built by `build_fleet_app.sh`,
+which only calls it) opens the **whole** worker pool with one
+`warp://launch/Pi%20workers` call when all four tabs are missing — so the pool
+arrives as a **group**, in its own window, instead of four loose tabs.
+
+| Situation | Behaviour |
+|---|---|
+| pool entirely absent | one launch URI → group "Workers", 4 tabs, new window |
+| some worker tabs already up | the missing ones open **flat** (reopening the config would duplicate running agents) + a hint on how to regroup |
+| `-G` | always flat: the pool is opened as four individual tabs |
+| the URI resolves to nothing | three forms are tried (name, filename, path); then the tabs are opened flat and the summary **says so** — a silent half-launch is the one outcome this avoids |
+
+Why a new window: Warp restores a group only on the launch path that creates a
+window (see below). There is no URI to put a single existing tab into a group
+(`warpdotdev/warp#16256`), and a `group:` key in a Tab Config is parsed but
+ignored on stable builds (`#17105`).
+
+## When the tabs open but the GROUP does not
+
+**Symptom:** the four `pi-worker-*` tabs open and run correctly, but sit as
+individual tabs in the tab bar instead of inside a **Workers** group.
+
+**Cause, confirmed on Warp `0.2026.12.16.08.18`:** it is the **launch path**.
+Launching the configuration with `⌘+Enter` on the palette — Warp's *"launch a
+single-window config into the active window"* shortcut — appends the tabs to the
+current window through a path that does **not** restore tab groups. The same file
+opened as a **new window** groups all four tabs correctly.
+
+```text
+⌘+Enter  (into the active window)  → 4 flat tabs, no group   ← the trap
+Enter    / File → Launch Configurations  → group "Workers", 4 tabs
+```
+
+This is why the config looked wrong for so long: the file was right the whole
+time, and Warp fails the shortcut path **silently**. Everything below ranks the
+remaining causes, which were ruled out here in this order.
+
+| # | Cause | Status on this fleet | Distinguishing test |
+|---|---|---|---|
+| 1 | **launch path** — `⌘+Enter` into the active window | **CONFIRMED** (Warp 0.2026.12.16): group appears only via a new window | open with `Enter` / **File → Launch Configurations** |
+| 2 | Warp build older than **2026.09.16**, the release that added *"tab group persistence to (legacy) launch configurations"* — before it `group:` / `tab_groups:` are parsed and **ignored** (the GroupedTabs flag is not the variable: stable since 2026-06-30, `warpdotdev/warp#13230`) | ruled out — build is 2026.12.16 | `bash warp/diagnose-tab-groups.sh` reads your bundle version |
+| 3 | a **stale or duplicate** config with the same `name:` — the palette lists both and the old one is chosen | ruled out — one file | the script flags duplicate names |
+| 4 | the file drifted (index out of range, group split by another tab, empty group) | ruled out — validator passes | `./warp/tabs_install.sh` names the defect |
+| 5 | an attribute beyond the documented minimum (`pinned: true`) | not needed — grouping works | not reached |
+
+Run `bash warp/diagnose-tab-groups.sh` for 2–4 in one report, and
+`bash warp/diagnose-tab-groups.sh --compare <file-saved-by-warp.yaml>` to diff
+this build's own schema against ours (Command Palette → *Save New Launch
+Configuration* with a group open). The version comparison has a self-test:
+`--self-test`.
+
+### Reporting it upstream
+
+Warp's `⌘+Enter` path and the new-window path disagree about tab groups, and
+`#14624` was about the same area (saved configs opening flat). A minimal report:
+
+```text
+Warp 0.2026.12.16.08.18.00 (macOS, stable channel)
+
+Launch configurations do not restore tab groups when launched INTO the active
+window with ⌘+Enter from the palette. The identical file opened as a new window
+(File → Launch Configurations, or Enter on the palette) groups its tabs
+correctly.
+
+Repro: a single-window config with
+  windows[0].tabs[i].group: 0 and windows[0].tab_groups: [{name: X}]
+1. open it with ⌘+Enter → tabs are flat, no group
+2. open it as a new window → group X contains all tabs
+
+Expected: both paths restore the group, or the shortcut is documented as
+group-dropping. Related: #13898, #14624.
+```

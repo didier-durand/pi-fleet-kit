@@ -53,6 +53,76 @@ if [[ -z "$DEST_DIR" ]]; then
   echo "error: unsupported platform '$(uname -s)' — set TAB_CONFIGS_DIR explicitly" >&2
   exit 1
 fi
+
+# --- tab-group validation -------------------------------------------------
+# A launch configuration can be syntactically valid and still open flat tabs:
+# Warp only groups tabs that are ADJACENT and whose `group` index exists in
+# `tab_groups` (docs, "Tab groups"). Both failures are silent at launch time, so
+# they are checked here — after install, on the files that actually shipped.
+#
+# POSIX awk only (macOS ships BSD awk): no gensub, no \s.
+check_launch_config_groups() {
+  local file="$1"
+  awk '
+    function trim(x) { sub(/^[ \t]+/, "", x); sub(/[ \t]+$/, "", x); return x }
+    function flush() {
+      if (intab) { ntabs++; tabgroup[ntabs] = (hasgroup ? gidx : -1); tabtitle[ntabs] = title }
+      hasgroup = 0
+    }
+    /tab_groups:[ \t]*$/ { in_groups = 1; next }
+    /tabs:[ \t]*$/       { in_groups = 0; next }
+    in_groups && /-[ \t]*name:/ {
+      n = split($0, a, ":"); gname[++ngroups] = trim(a[2]); next
+    }
+    /-[ \t]*title:/ {
+      flush()
+      n = split($0, a, ":"); title = trim(a[2]); intab = 1; next
+    }
+    intab && /^[ \t]*group:/ {
+      n = split($0, a, ":"); gidx = trim(a[2]) + 0; hasgroup = 1; next
+    }
+    END {
+      flush()
+      if (ntabs == 0 && ngroups == 0) exit 0
+      bad = 0
+      for (i = 1; i <= ntabs; i++) {
+        g = tabgroup[i]
+        if (g >= 0 && g + 1 > ngroups) {
+          printf "  DEFECT %s: tab \"%s\" is in group %d but only %d group(s) exist\n", FILENAME, tabtitle[i], g, ngroups
+          bad = 1
+        }
+        if (i > 1 && g >= 0 && g != tabgroup[i-1]) {
+          for (j = 1; j < i; j++) {
+            if (tabgroup[j] == g) {
+              printf "  DEFECT %s: group %d reappears after another tab - \"%s\" opens UNGROUPED\n", FILENAME, g, tabtitle[i]
+              bad = 1
+              break
+            }
+          }
+        }
+      }
+      for (g = 1; g <= ngroups; g++) {
+        used = 0
+        for (i = 1; i <= ntabs; i++) if (tabgroup[i] == g - 1) used = 1
+        if (!used) {
+          printf "  DEFECT %s: group \"%s\" has no member tab - Warp will not create it\n", FILENAME, gname[g]
+          bad = 1
+        }
+      }
+      exit bad
+    }
+  ' "$file"
+}
+
+warp_version() {
+  case "$(uname -s)" in
+    Darwin)
+      defaults read /Applications/Warp.app/Contents/Info.plist CFBundleShortVersionString 2>/dev/null \
+        || echo "unknown" ;;
+    *) echo "unknown" ;;
+  esac
+}
+
 FORCE=0
 
 while getopts ":f" opt; do
@@ -104,6 +174,30 @@ if [[ -d "$LAUNCH_SRC_DIR" && -n "$LAUNCH_DEST_DIR" ]]; then
       lcopied=$((lcopied + 1))
     fi
   done
+fi
+
+echo
+if (( lcopied + lskipped > 0 )); then
+  echo "Launch configuration check (tab grouping):"
+  lc_fail=0
+  for installed in "$LAUNCH_DEST_DIR"/*.yaml; do
+    [[ -e "$installed" ]] || continue
+    if check_launch_config_groups "$installed"; then
+      echo "  ok: $(basename "$installed") — group indices and adjacency are valid"
+    else
+      lc_fail=1
+    fi
+  done
+  if (( lc_fail )); then
+    echo "  ^ the configuration is stored but Warp will open those tabs flat." >&2
+  else
+    echo "  Warp $(warp_version) detected."
+    echo "  LAUNCH WITH: Enter / File > Launch Configurations (a NEW window)."
+    echo "  Do NOT use ⌘+Enter: that opens the config into the ACTIVE window, and"
+    echo "  that path does not restore tab groups — the tabs land flat, silently."
+    echo "  (Confirmed on Warp 0.2026.12.16.08.18; other causes:"
+    echo "   bash warp/diagnose-tab-groups.sh — it also reports your Warp version.)"
+  fi
 fi
 
 echo
