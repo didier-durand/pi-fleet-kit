@@ -97,7 +97,7 @@ the fleet keeps the suffix convention intact.
 
 The full fleet roster: `pi-fleet-kit` `pi-developer-1` `pi-developer-2` `pi-coding-1`
 `pi-coding-2` `pi-review-1` `pi-review-2` `pi-research` `pi-personal` `pi-testing-1` `pi-testing-2`
-`worker-a` `worker-b` `worker-c` `worker-d` (the recipient id is the
+`pi-worker-a` `pi-worker-b` `pi-worker-c` `pi-worker-d` (the recipient id is the
 exchange dir name, nothing else).
 
 ## Procedure

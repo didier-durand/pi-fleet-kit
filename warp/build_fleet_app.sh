@@ -86,7 +86,7 @@ if [[ -n "$SWIFTC" ]]; then
 import Cocoa
 
 final class FleetDelegate: NSObject, NSApplicationDelegate {
-    let agents = ["pi-fleet-kit", "pi-developer-1", "pi-developer-2", "pi-coding-1", "pi-coding-2", "pi-review-1", "pi-review-2", "pi-research", "pi-personal", "pi-testing-1", "pi-testing-2", "worker-a", "worker-b", "worker-c", "worker-d"]
+    let agents = ["pi-fleet-kit", "pi-developer-1", "pi-developer-2", "pi-coding-1", "pi-coding-2", "pi-review-1", "pi-review-2", "pi-research", "pi-personal", "pi-testing-1", "pi-testing-2", "pi-worker-a", "pi-worker-b", "pi-worker-c", "pi-worker-d"]
     let grace: TimeInterval = 60
     // Every Dock click fires applicationShouldHandleReopen. Without these two
     // guards a double click (or a click while the previous pass is still

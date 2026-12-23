@@ -5,8 +5,8 @@
 # To open the four workers AS A TAB GROUP, use the launch configuration
 # warp/launch_configs/workers.yaml (tab configs cannot create groups yet).
 
-name = "worker-c"
-title = "worker-c"
+name = "pi-worker-c"
+title = "pi-worker-c"
 color = "magenta"
 
 [[panes]]
@@ -14,5 +14,5 @@ id = "main"
 type = "terminal"
 # no 'directory': Warp's directory field expands only ~ and {{param}} — not
 # env vars — and agent_run.sh self-locates the repo from its own path.
-commands = ["${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/warp/agent_run.sh worker-c"]
+commands = ["${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/warp/agent_run.sh pi-worker-c"]
 is_focused = true
