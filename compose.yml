@@ -262,6 +262,8 @@ services:
       # Inter-agent work orders (the prompt-agent skill — the WHAT of delegation):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/prompt-agent:/repo-skills/prompt-agent:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/message-agent:/repo-skills/message-agent:ro
+      # Pentesting with Strix, driven detached (the use-strix skill):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/use-strix:/repo-skills/use-strix:ro
       # Read-only repo mount: extensions stay one git pull away from all
       # agents (git-status is loaded via --extension below):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/extensions:/repo-extensions:ro
@@ -312,7 +314,8 @@ services:
        "--skill", "/repo-skills/research-web",
        "--skill", "/repo-skills/best-practices-python",
        "--skill", "/repo-skills/prompt-agent",
-       "--skill", "/repo-skills/message-agent"]
+       "--skill", "/repo-skills/message-agent",
+       "--skill", "/repo-skills/use-strix"]
     # Uncomment to reach MCP servers or services running on the host:
     # extra_hosts:
     #   - "host.docker.internal:host-gateway"

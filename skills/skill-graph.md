@@ -50,6 +50,11 @@ flowchart TD
         RW["research-web"]
     end
 
+    subgraph SEC["Security testing"]
+        direction LR
+        STX["use-strix"]
+    end
+
     PA --> MSG
 
     WS --> RW
@@ -130,6 +135,10 @@ Reading the graph:
   when a skill is being created or refactored, but no skill depends on it
   at runtime — it, `research-web` and `hello-world` are dependency-free
   leaves.
+
+- **Security testing** — `use-strix` is a standalone leaf: it drives the
+  Strix pentest agent detached (launch → poll → export) and depends on no
+  other skill; nothing depends on it either.
 
 **Maintenance rule:** the `Depends on` sections are the single source of
 truth — the `Used by` sections and this graph are their exact inverse

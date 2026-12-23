@@ -136,7 +136,7 @@ Each agent loads **only the skills assigned to it** — defined in
 |---|---|
 | `pi-fleet-kit` | `best-practices-github`, `best-practices-python`, `build-skill`, `message-agent` |
 | `pi-developer-1` | `best-practices-github`, `best-practices-python`, `message-agent`, `prompt-agent`, `research-web`, `review-dialog`, `review-implementation-plan`, `review-specifications`, `write-implementation-plan`, `write-specifications` |
-| `pi-developer-2` | `best-practices-github`, `best-practices-python`, `message-agent`, `prompt-agent`, `research-web`, `review-dialog`, `review-implementation-plan`, `review-specifications`, `write-implementation-plan`, `write-specifications` |
+| `pi-developer-2` | `best-practices-github`, `best-practices-python`, `message-agent`, `prompt-agent`, `research-web`, `review-dialog`, `review-implementation-plan`, `review-specifications`, `use-strix`, `write-implementation-plan`, `write-specifications` |
 | `pi-coding-1` | `best-practices-github`, `best-practices-python`, `message-agent`, `prompt-agent`, `write-code`, `write-implementation-plan`, `write-pull-request`, `write-ticket` |
 | `pi-coding-2` | `best-practices-github`, `best-practices-python`, `message-agent`, `prompt-agent`, `write-code`, `write-implementation-plan`, `write-pull-request`, `write-ticket` |
 | `pi-review-1` | `best-practices-github`, `best-practices-python`, `message-agent`, `review-dialog`, `review-pull-request` |
