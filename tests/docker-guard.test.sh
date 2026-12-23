@@ -28,7 +28,7 @@ run_case() {
 	shift 4
 	local out rc ok
 	out="$(PI_AGENT_ID="$agent" DOCKER_HOST="$host" PI_REAL_DOCKER="$STUB_DIR/docker" \
-		bash "$GUARD" "$@" 2>&1)"
+		PI_DIND_TEAM="${TEAM:-}" bash "$GUARD" "$@" 2>&1)"
 	rc=$?
 	ok=1
 	case "$expect" in
@@ -52,6 +52,15 @@ echo "docker-guard: wiring and team boundary"
 run_case "wired, same team"                 exec  pi-testing-1 tcp://pi-dind-1:2375 ps
 run_case "cross-team daemon refused"        refuse pi-testing-2 tcp://pi-dind-1:2375 ps
 run_case "cross-cutting agent, any daemon"  exec  pi-research  tcp://pi-dind-2:2375 ps
+
+# The worker pool: letters, no numeric suffix, home team declared (PI_DIND_TEAM).
+# Without the declaration a worker would be "cross-cutting" and the check would
+# silently allow any daemon — the case below pins that it does not.
+TEAM=1 run_case "worker, declared home team, own daemon"      exec   pi-worker-a tcp://pi-dind-1:2375 ps
+TEAM=1 run_case "worker, declared home team, foreign daemon"  refuse pi-worker-a tcp://pi-dind-2:2375 ps
+TEAM=2 run_case "worker of team 2, own daemon"                exec   pi-worker-c tcp://pi-dind-2:2375 ps
+TEAM=2 run_case "worker of team 2, team-1 daemon refused"     refuse pi-worker-c tcp://pi-dind-1:2375 ps
+TEAM=x run_case "non-numeric home team refused"               "team number" pi-worker-a tcp://pi-dind-1:2375 ps
 run_case "socket mount refused"             "must be tcp" pi-testing-1 unix:///var/run/docker.sock ps
 run_case "no team in daemon name"           "must be tcp" pi-testing-1 tcp://dind:2375 ps
 run_case "wrong port refused"               "must be tcp" pi-testing-1 tcp://pi-dind-1:2376 ps

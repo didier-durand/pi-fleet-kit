@@ -34,6 +34,7 @@ $PI_FLEET_KIT_HOME/
 ```bash
 for a in $(utils/list-agents.sh); do
   mkdir -p "$PI_FLEET_KIT_HOME/pi-exchange/$a"
+  mkdir -p "$PI_FLEET_KIT_HOME/pi-agents/$a"      # the workspace bind source
 done
 ```
 
@@ -93,7 +94,7 @@ running the old entrypoint until it is closed or recreated.
 Per agent, in its `command:`:
 
 - **Model**: `--model ${PI_FLEET_MODEL_1}` → any pi-supported model ID. The flag is a single fleet-wide knob with no compose-side fallback: set `PI_FLEET_MODEL_1` in `.env` (provider is the `provider/` prefix) and roll every agent with `docker compose up -d --force-recreate` — Pi home volumes persist, so auth and sessions survive and `--continue` resumes the newest session under the new model. CI proves the round-trip through OpenRouter with `OPENROUTER_MODEL` from a repo variable.
-- **Per-agent override (A/B)**: a service can interpolate a different knob — the fleet runs a two-model A/B with `PI_FLEET_MODEL_2` (DeepSeek V4.1 Flash, same price band, higher intelligence index) on `pi-coding-2` and — deliberately crossed for the cascade — `pi-review-1` (the reviewer runs a different model family than the coder it reviews). `pi-review-2` keeps `PI_FLEET_MODEL_1`. Compare the models live in Jaeger: filter traces by agent service and `gen_ai.request.model`; `pi.cost.total` is on every `pi.model` span, so cost per model is queryable too.
+- **Per-agent override (A/B)**: a service can interpolate a different knob — the fleet runs a two-model A/B with `PI_FLEET_MODEL_2` (DeepSeek V4.1 Flash, same price band, higher intelligence index) on `pi-coding-2` and — deliberately crossed for the cascade — `pi-review-1` (the reviewer runs a different model family than the coder it reviews). `pi-review-2` keeps `PI_FLEET_MODEL_1`. A third slot, `PI_FLEET_MODEL_3` (Mistral 5 Nano), is held by the four `pi-worker-*` agents alone — the worker pool is where long-running, high-volume, tool-driven work goes, so it gets its own model that can be changed without touching any agent pool. Compare the models live in Jaeger: filter traces by agent service and `gen_ai.request.model`; `pi.cost.total` is on every `pi.model` span, so cost per model is queryable too.
 - **Extensions**: `--extension /repo-extensions/<ext>/index.ts` — the repo is mounted read-only at `/repo-extensions`, so every agent is one git pull away from extension updates. `git-status` and `pi-obs` are loaded on every fleet agent.
 - **Skills**: `--skill /repo-skills/<name>` — the `skills/` tree is mounted per agent; give each agent only the skills it needs.
 

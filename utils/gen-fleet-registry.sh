@@ -62,8 +62,8 @@ table="$(awk -v root="$ROOT" '
       line = substr(line, RSTART + RLENGTH)
     }
   }
-  svc != "" && /--model/, /PI_FLEET_MODEL_[12]/ {
-    if (match($0, /PI_FLEET_MODEL_[12]/)) model = substr($0, RSTART, RLENGTH)
+  svc != "" && /--model/, /PI_FLEET_MODEL_[0-9]+/ {
+    if (match($0, /PI_FLEET_MODEL_[0-9]+/)) model = substr($0, RSTART, RLENGTH)
   }
   svc != "" && /^ *x-telegram: / {
     line = $0; sub(/^ *x-telegram: */, "", line); gsub(/"/, "", line)
@@ -116,5 +116,5 @@ else
 
 ${table}
 HEADER
-  echo "registry written: $OUT ($(grep -c '^| pi-' "$OUT") agents)"
+  echo "registry written: $OUT ($(grep -cE '^\| [a-z]' "$OUT") agents)"
 fi

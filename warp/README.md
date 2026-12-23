@@ -19,6 +19,8 @@ One Tab Config per agent defined in `../compose.yml`:
 | `tab_configs/pi_review_2.toml` | pi-review-2 | cyan | `agent_run.sh pi-review-2` |
 | `tab_configs/pi_testing_1.toml` | pi-testing-1 | green | `agent_run.sh pi-testing-1` |
 | `tab_configs/pi_testing_2.toml` | pi-testing-2 | yellow | `agent_run.sh pi-testing-2` |
+| `tab_configs/pi_worker_a.toml` … `pi_worker_d.toml` | pi-worker-a … pi-worker-d | blue/green/yellow/red | `agent_run.sh pi-worker-<x>` |
+| `launch_configs/workers.yaml` | pi-worker-a … pi-worker-d **as one tab group** ("Pi workers" → group "Workers") | cyan | Command Palette → *Launch Configuration* |
 | `tab_configs/pi_research.toml` | pi-research | green | `agent_run.sh pi-research` |
 | `tab_configs/pi_personal.toml` | pi-personal | magenta | `agent_run.sh pi-personal` |
 
@@ -56,6 +58,14 @@ whole pass runs under an exclusive launch lock (`~/.pi-agent-fleet/launch.lock`,
 mkdir-based because macOS has no `flock`, stale after 180s or when its
 owner PID is gone). The Dock app adds its own guard: re-entrant clicks and
 clicks within 30s are ignored.
+
+**Tab groups need a Launch Configuration.** Warp's Tab Configs cannot create
+tab groups (open feature requests #15252 / #16871), so `launch_configs/workers.yaml`
+opens the four workers as one group named *Workers* via the legacy Launch
+Configurations feature. `tabs_install.sh` installs both artifacts; launch it
+from the Command Palette (`Launch Configuration`) or File → Launch
+Configurations. The individual `worker_*.toml` configs still exist for opening
+a single worker.
 
 **Docker daemon auto-start:** after a host reboot the daemon is usually DOWN
 (Docker Desktop does not launch itself headlessly) and every tab would die

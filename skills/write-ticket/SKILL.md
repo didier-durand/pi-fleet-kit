@@ -12,7 +12,7 @@ description: >
 
 # Ticket writing
 
-Skill version: 1.0.0 (semver — matches tag skill-write-ticket-1.0.0)
+Skill version: 1.1.0 (semver — matches tag skill-write-ticket-1.1.0)
 Author: Didier Durand
 Date: 2026-12-13
 
@@ -26,7 +26,7 @@ conversation that produced it. Write for that reader.
 very first line, before anything else** — no preamble, no heading, no
 greeting. This holds for the **opening** and for **every subsequent
 update, by any actor**: another agent, the operator, a human contributor.
-The format is write-pull-request's (§The Author line):
+The format is the fleet-wide identity line (the same one the PR skills use):
 
 ```text
 Author: <agent-name> (<agent-type> - <agent-version>)
@@ -133,9 +133,10 @@ Close with evidence, never with optimism
 
 ## Depends on
 
-- `write-pull-request` — the Author-line contract (§The Author line) and
-  the `Fixes #N` linkage are defined there; a ticket's identity and its
-  closing evidence are the same conventions as the PR's.
+- *(none — self-contained: the identity line is stated in this skill, and the
+  `Fixes #N` linkage is the repository's convention, not another skill's
+  procedure. That is deliberate: any agent that may file a defect can carry
+  this skill without pulling the authoring stack in.)*
 
 ## Used by
 

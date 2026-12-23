@@ -43,7 +43,7 @@ jobs:
       # runners (unprivileged user namespaces unavailable) — see the note in
       # compose.yml and docs/dind.md. This job validates the daemon wiring, not
       # the privilege model, which the guard owns.
-      - name: Start a daemon as pi-dind-1
+      - name: Start a daemon reachable as pi-dind-1 (and as pi-dind-2)
         shell: bash
         run: |
           set -euo pipefail
@@ -54,7 +54,9 @@ jobs:
             -e DOCKER_TLS_CERTDIR= \
             -v /tmp/ws:/pi-agents \
             docker:dind
-          echo "127.0.0.1 pi-dind-1" | sudo tee -a /etc/hosts >/dev/null
+          # ONE daemon, two names: pi-dind-2 is an alias so the guard's team
+          # matching can be exercised for a team-2 agent without a second daemon.
+          printf '127.0.0.1 pi-dind-1\n127.0.0.1 pi-dind-2\n' | sudo tee -a /etc/hosts >/dev/null
           for _ in $(seq 1 45); do
             if curl -fsS --max-time 2 http://pi-dind-1:2375/_ping >/dev/null 2>&1; then
               echo "ok: daemon answers on pi-dind-1:2375"
@@ -107,6 +109,39 @@ jobs:
             exit 1
           fi
           echo "ok: cross-team daemon refused"
+
+      - name: The worker pool drives its home daemon and no other
+        shell: bash
+        env:
+          PI_AGENT_ID: pi-worker-b
+          PI_DIND_TEAM: "1"
+          DOCKER_HOST: tcp://pi-dind-1:2375
+        run: |
+          set -euo pipefail
+          bash fleet/docker-guard.sh version --format '{{.Server.Version}}'
+          echo "ok: pi-worker-b (home team 1) drives pi-dind-1"
+          if PI_AGENT_ID=pi-worker-c PI_DIND_TEAM=2 \
+             DOCKER_HOST=tcp://pi-dind-1:2375 bash fleet/docker-guard.sh ps 2>/dev/null; then
+            echo "::error::a team-2 worker reached pi-dind-1"; exit 1
+          fi
+          echo "ok: pi-worker-c (home team 2) refused on pi-dind-1"
+          # the declaration is what stops it: same agent, no declaration, is
+          # classified cross-cutting — this asserts the behaviour the docs claim
+          if PI_AGENT_ID=pi-worker-c PI_DIND_TEAM=2 \
+             DOCKER_HOST=tcp://pi-dind-2:2375 bash fleet/docker-guard.sh version >/dev/null 2>&1; then
+            echo "ok: pi-worker-c (home team 2) drives its own daemon"
+          else
+            echo "::error::pi-worker-c could not reach its own daemon"; exit 1
+          fi
+          # The declaration is what refuses it: the same agent, same foreign
+          # daemon, NO declaration, is treated as a cross-cutting role and gets
+          # through. This pins the exact failure mode the declaration removes.
+          if PI_AGENT_ID=pi-worker-c DOCKER_HOST=tcp://pi-dind-2:2375 \
+             env -u PI_DIND_TEAM bash fleet/docker-guard.sh version >/dev/null 2>&1; then
+            echo "ok: undeclared worker is treated as cross-cutting (why PI_DIND_TEAM exists)"
+          else
+            echo "::error::an undeclared worker was still refused — the fallback changed"; exit 1
+          fi
 
       - name: Daemon logs on failure
         if: failure()

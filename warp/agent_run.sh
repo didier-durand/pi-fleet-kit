@@ -54,7 +54,7 @@ FRESH_SECS=20   # claim needs a heartbeat touched within this window
                 # survive brief system stalls/sleep, tight enough to kill
                 # PID-reuse false positives in seconds)
 FLEET_LABEL="pi.agent.fleet=1"
-ALL_AGENTS=(pi-fleet-kit pi-developer-1 pi-developer-2 pi-coding-1 pi-coding-2 pi-review-1 pi-review-2 pi-research pi-personal pi-testing-1 pi-testing-2)
+ALL_AGENTS=(pi-fleet-kit pi-developer-1 pi-developer-2 pi-coding-1 pi-coding-2 pi-review-1 pi-review-2 pi-research pi-personal pi-testing-1 pi-testing-2 pi-worker-a pi-worker-b pi-worker-c pi-worker-d)
 
 # --- Parse arguments ----------------------------------------------------------
 

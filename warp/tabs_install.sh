@@ -1,7 +1,13 @@
 #!/usr/bin/env bash
-# Install the Warp Tab Configs from this repo into the user's Warp config.
+# Install the Warp Tab Configs — and the Launch Configurations — from this
+# repo into the user's Warp config.
 #
-# Copies every tab_configs/*.toml into Warp's tab-config directory for the
+# Tab Configs (`tab_configs/*.toml`) open ONE tab; Launch Configurations
+# (`launch_configs/*.yaml`) are the only Warp feature that can open several
+# tabs AS A GROUP (tab configs cannot: open Warp issues #15252 / #16871).
+#
+# Copies every tab_configs/*.toml into Warp's tab-config directory, and every
+# launch_configs/*.yaml into Warp's launch-configuration directory, for the
 # current platform (same detection as agents_start.sh):
 #   macOS (stable):       $HOME/.warp/tab_configs/
 #   Linux:                ${XDG_DATA_HOME:-$HOME/.local/share}/warp-terminal/tab_configs/
@@ -25,12 +31,24 @@ os_default_tab_configs_dir() {
     Linux)  echo "${XDG_DATA_HOME:-$HOME/.local/share}/warp-terminal/tab_configs" ;;
     MINGW*|MSYS*|CYGWIN*)
       # Windows (Git Bash / MSYS); %APPDATA%\warp\Warp\data\tab_configs\
-      echo "${APPDATA}\\warp\\Warp\\data\\tab_configs" ;;
+      printf '%s\n' "${APPDATA}\\warp\\Warp\\data\\tab_configs" ;;
+    *) echo "" ;;
+  esac
+}
+
+os_default_launch_configs_dir() {
+  case "$(uname -s)" in
+    Darwin) echo "$HOME/.warp/launch_configurations" ;;
+    Linux)  echo "${XDG_DATA_HOME:-$HOME/.local/share}/warp-terminal/launch_configurations" ;;
+    MINGW*|MSYS*|CYGWIN*)
+      printf '%s\n' "${APPDATA}\\warp\\Warp\\data\\launch_configurations" ;;
     *) echo "" ;;
   esac
 }
 
 DEST_DIR="${TAB_CONFIGS_DIR:-$(os_default_tab_configs_dir)}"
+LAUNCH_SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/launch_configs" && pwd)"
+LAUNCH_DEST_DIR="${LAUNCH_CONFIGS_DIR:-$(os_default_launch_configs_dir)}"
 if [[ -z "$DEST_DIR" ]]; then
   echo "error: unsupported platform '$(uname -s)' — set TAB_CONFIGS_DIR explicitly" >&2
   exit 1
@@ -67,6 +85,31 @@ for src in "$SRC_DIR"/*.toml; do
   fi
 done
 
+# Launch Configurations (tab groups). Optional: skipped when the directory is
+# absent, so an older checkout still installs its tab configs.
+lcopied=0
+lskipped=0
+if [[ -d "$LAUNCH_SRC_DIR" && -n "$LAUNCH_DEST_DIR" ]]; then
+  mkdir -p "$LAUNCH_DEST_DIR"
+  for src in "$LAUNCH_SRC_DIR"/*.yaml; do
+    [[ -e "$src" ]] || continue
+    name="$(basename "$src")"
+    dest="$LAUNCH_DEST_DIR/$name"
+    if [[ -e "$dest" ]] && (( ! FORCE )) && cmp -s "$src" "$dest"; then
+      echo "  unchanged: $name"
+      lskipped=$((lskipped + 1))
+    else
+      cp -f "$src" "$dest"
+      echo "  installed: $name -> $dest"
+      lcopied=$((lcopied + 1))
+    fi
+  done
+fi
+
 echo
-echo "Done: $copied installed, $skipped unchanged."
-echo "New configs appear in Warp's '+' menu automatically."
+echo "Done: $copied tab config(s) installed, $skipped unchanged."
+echo "      $lcopied launch config(s) installed, $lskipped unchanged."
+echo "New tab configs appear in Warp's '+' menu automatically."
+if (( lcopied + lskipped > 0 )); then
+  echo "Launch Configurations: Command Palette -> 'Launch Configuration' (tab groups live there)."
+fi

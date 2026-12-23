@@ -843,6 +843,11 @@ services:
       # The guard in /fleet refuses a daemon of another team.
       - DOCKER_HOST=tcp://pi-dind-1:2375
       - PI_DIND=1
+      - PI_DIND_TEAM=1
+      # Home team for the guard's boundary check (the name has no
+      # numeric suffix to infer it from):
+      # Home team for the guard's boundary check (the name has no
+      # numeric suffix to infer it from):
       - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-testing-1
       # content capture (owner's decision): prompts, answers and
       # tool I/O land on the spans as pi.content.text — R2 redaction applies
@@ -931,6 +936,11 @@ services:
       # The guard in /fleet refuses a daemon of another team.
       - DOCKER_HOST=tcp://pi-dind-2:2375
       - PI_DIND=1
+      - PI_DIND_TEAM=2
+      # Home team for the guard's boundary check (the name has no
+      # numeric suffix to infer it from):
+      # Home team for the guard's boundary check (the name has no
+      # numeric suffix to infer it from):
       - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-testing-2
       # content capture (owner's decision): prompts, answers and
       # tool I/O land on the spans as pi.content.text — R2 redaction applies
@@ -1072,6 +1082,278 @@ services:
       - otlp-collector
 
 
+  # pi-worker-a: worker pool member — takes orders, produces artifacts (model GLM)
+  pi-worker-a:
+    # container_name: the launcher names containers exactly this (no -1 suffix)
+    container_name: pi-worker-a
+    # profile: what this agent is best at — shown in the generated fleet registry
+    x-profile: "Worker (home team 1): takes long-running work orders from any team and reports the result (runs, verifies, files tickets) — coding stays with the coding pool"
+    image: ${PI_SANDBOX_IMAGE}
+    volumes:
+      # Private Pi home (config, auth, sessions, extensions):
+      - pi-worker-a-home:/home/pi/.pi/agent
+      # The agent's working folder:
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents/pi-worker-a:/workspace
+      # Skills for THIS agent only:
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-github:/repo-skills/best-practices-github:ro
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/message-agent:/repo-skills/message-agent:ro
+      # Defect reporting (write-ticket — self-contained since 1.1.0):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-ticket:/repo-skills/write-ticket:ro
+      # Read-only repo mount (extensions are one git pull away):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/extensions:/repo-extensions:ro
+      # Mailbox exchange tree (whole tree: one filesystem for atomic claims):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-exchange:/exchange
+      # Fleet registry + shared fleet-level files (read-only):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/fleet:/fleet:ro
+      # Agent signing key (the signing mandate):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing:/home/pi/.ssh/signing_key:ro
+    environment:
+      - OPENROUTER_API_KEY
+      - GITHUB_TOKEN
+      - GITHUB_USER_NAME
+      # Per-agent commit email (matches the agent's registered GPG uid):
+      - GITHUB_USER_EMAIL=durand.didier+pi-worker-a@gmail.com
+      - GPG_PASSPHRASE
+      - PI_PACKAGES=npm:pi-web-access
+      - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
+      - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-worker-a
+      - PI_OBS_CAPTURE_PROMPTS=1
+      - PI_OBS_CAPTURE_TOOL_IO=1
+      # Per-team DinD (docs/dind.md): this worker's HOME team daemon. The guard
+      # shim (/usr/local/bin/docker) sits in PATH; the network is the boundary —
+      # dind-1-net is the only route to pi-dind-1, and no other team is on it.
+      - DOCKER_HOST=tcp://pi-dind-1:2375
+      - PI_DIND=1
+      - PI_DIND_TEAM=1
+      # Mailbox bridge: ACTIVE (the entrypoint derives /exchange/<agent id>)
+      - PI_MAILBOX=1
+    networks:
+      - default
+      - dind-1-net        # the only route to pi-dind-1
+    depends_on:
+      # the team's daemon first, then the telemetry coupling (merge key:
+      # the anchor is a mapping, so it is merged, not nested as a list item)
+      <<: *otlp-depends
+      pi-dind-1:
+        condition: service_started
+
+    command:
+      ["--model", "${PI_FLEET_MODEL_3}", "--continue",
+       "--extension", "/repo-extensions/pi-obs/index.ts",
+       "--extension", "/repo-extensions/git-status/git-status.ts",
+       "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
+       "--skill", "/repo-skills/best-practices-github",
+       "--skill", "/repo-skills/write-ticket",
+       "--skill", "/repo-skills/message-agent"]
+    # Uncomment to reach services running on the host:
+    # extra_hosts:
+    #   - "host.docker.internal:host-gateway"
+
+
+  # pi-worker-b: worker pool member — takes orders, produces artifacts (Mistral 5 Nano (M3))
+  pi-worker-b:
+    # container_name: the launcher names containers exactly this (no -1 suffix)
+    container_name: pi-worker-b
+    # profile: what this agent is best at — shown in the generated fleet registry
+    x-profile: "Worker (home team 1): takes long-running work orders from any team and reports the result (runs, verifies, files tickets) — coding stays with the coding pool"
+    image: ${PI_SANDBOX_IMAGE}
+    volumes:
+      # Private Pi home (config, auth, sessions, extensions):
+      - pi-worker-b-home:/home/pi/.pi/agent
+      # The agent's working folder:
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents/pi-worker-b:/workspace
+      # Skills for THIS agent only:
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-github:/repo-skills/best-practices-github:ro
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/message-agent:/repo-skills/message-agent:ro
+      # Defect reporting (write-ticket — self-contained since 1.1.0):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-ticket:/repo-skills/write-ticket:ro
+      # Read-only repo mount (extensions are one git pull away):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/extensions:/repo-extensions:ro
+      # Mailbox exchange tree (whole tree: one filesystem for atomic claims):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-exchange:/exchange
+      # Fleet registry + shared fleet-level files (read-only):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/fleet:/fleet:ro
+      # Agent signing key (the signing mandate):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing:/home/pi/.ssh/signing_key:ro
+    environment:
+      - OPENROUTER_API_KEY
+      - GITHUB_TOKEN
+      - GITHUB_USER_NAME
+      # Per-agent commit email (matches the agent's registered GPG uid):
+      - GITHUB_USER_EMAIL=durand.didier+pi-worker-b@gmail.com
+      - GPG_PASSPHRASE
+      - PI_PACKAGES=npm:pi-web-access
+      - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
+      - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-worker-b
+      - PI_OBS_CAPTURE_PROMPTS=1
+      - PI_OBS_CAPTURE_TOOL_IO=1
+      # Per-team DinD (docs/dind.md): this worker's HOME team daemon. The guard
+      # shim (/usr/local/bin/docker) sits in PATH; the network is the boundary —
+      # dind-1-net is the only route to pi-dind-1, and no other team is on it.
+      - DOCKER_HOST=tcp://pi-dind-1:2375
+      - PI_DIND=1
+      - PI_DIND_TEAM=1
+      # Mailbox bridge: ACTIVE (the entrypoint derives /exchange/<agent id>)
+      - PI_MAILBOX=1
+    networks:
+      - default
+      - dind-1-net        # the only route to pi-dind-1
+    depends_on:
+      # the team's daemon first, then the telemetry coupling (merge key:
+      # the anchor is a mapping, so it is merged, not nested as a list item)
+      <<: *otlp-depends
+      pi-dind-1:
+        condition: service_started
+
+    command:
+      ["--model", "${PI_FLEET_MODEL_3}", "--continue",
+       "--extension", "/repo-extensions/pi-obs/index.ts",
+       "--extension", "/repo-extensions/git-status/git-status.ts",
+       "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
+       "--skill", "/repo-skills/best-practices-github",
+       "--skill", "/repo-skills/write-ticket",
+       "--skill", "/repo-skills/message-agent"]
+    # Uncomment to reach services running on the host:
+    # extra_hosts:
+    #   - "host.docker.internal:host-gateway"
+
+
+  # pi-worker-c: worker pool member — takes orders, produces artifacts (Mistral 5 Nano (M3))
+  pi-worker-c:
+    # container_name: the launcher names containers exactly this (no -1 suffix)
+    container_name: pi-worker-c
+    # profile: what this agent is best at — shown in the generated fleet registry
+    x-profile: "Worker (home team 2): takes long-running work orders from any team and reports the result (runs, verifies, files tickets) — coding stays with the coding pool"
+    image: ${PI_SANDBOX_IMAGE}
+    volumes:
+      # Private Pi home (config, auth, sessions, extensions):
+      - pi-worker-c-home:/home/pi/.pi/agent
+      # The agent's working folder:
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents/pi-worker-c:/workspace
+      # Skills for THIS agent only:
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-github:/repo-skills/best-practices-github:ro
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/message-agent:/repo-skills/message-agent:ro
+      # Defect reporting (write-ticket — self-contained since 1.1.0):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-ticket:/repo-skills/write-ticket:ro
+      # Read-only repo mount (extensions are one git pull away):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/extensions:/repo-extensions:ro
+      # Mailbox exchange tree (whole tree: one filesystem for atomic claims):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-exchange:/exchange
+      # Fleet registry + shared fleet-level files (read-only):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/fleet:/fleet:ro
+      # Agent signing key (the signing mandate):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing:/home/pi/.ssh/signing_key:ro
+    environment:
+      - OPENROUTER_API_KEY
+      - GITHUB_TOKEN
+      - GITHUB_USER_NAME
+      # Per-agent commit email (matches the agent's registered GPG uid):
+      - GITHUB_USER_EMAIL=durand.didier+pi-worker-c@gmail.com
+      - GPG_PASSPHRASE
+      - PI_PACKAGES=npm:pi-web-access
+      - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
+      - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-worker-c
+      - PI_OBS_CAPTURE_PROMPTS=1
+      - PI_OBS_CAPTURE_TOOL_IO=1
+      # Per-team DinD (docs/dind.md): this worker's HOME team daemon. The guard
+      # shim (/usr/local/bin/docker) sits in PATH; the network is the boundary —
+      # dind-2-net is the only route to pi-dind-2, and no other team is on it.
+      - DOCKER_HOST=tcp://pi-dind-2:2375
+      - PI_DIND=1
+      - PI_DIND_TEAM=2
+      # Mailbox bridge: ACTIVE (the entrypoint derives /exchange/<agent id>)
+      - PI_MAILBOX=1
+    networks:
+      - default
+      - dind-2-net        # the only route to pi-dind-2
+    depends_on:
+      # the team's daemon first, then the telemetry coupling (merge key:
+      # the anchor is a mapping, so it is merged, not nested as a list item)
+      <<: *otlp-depends
+      pi-dind-2:
+        condition: service_started
+
+    command:
+      ["--model", "${PI_FLEET_MODEL_3}", "--continue",
+       "--extension", "/repo-extensions/pi-obs/index.ts",
+       "--extension", "/repo-extensions/git-status/git-status.ts",
+       "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
+       "--skill", "/repo-skills/best-practices-github",
+       "--skill", "/repo-skills/write-ticket",
+       "--skill", "/repo-skills/message-agent"]
+    # Uncomment to reach services running on the host:
+    # extra_hosts:
+    #   - "host.docker.internal:host-gateway"
+
+
+  # pi-worker-d: worker pool member — takes orders, produces artifacts (Mistral 5 Nano (M3))
+  pi-worker-d:
+    # container_name: the launcher names containers exactly this (no -1 suffix)
+    container_name: pi-worker-d
+    # profile: what this agent is best at — shown in the generated fleet registry
+    x-profile: "Worker (home team 2): takes long-running work orders from any team and reports the result (runs, verifies, files tickets) — coding stays with the coding pool"
+    image: ${PI_SANDBOX_IMAGE}
+    volumes:
+      # Private Pi home (config, auth, sessions, extensions):
+      - pi-worker-d-home:/home/pi/.pi/agent
+      # The agent's working folder:
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents/pi-worker-d:/workspace
+      # Skills for THIS agent only:
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-github:/repo-skills/best-practices-github:ro
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/message-agent:/repo-skills/message-agent:ro
+      # Defect reporting (write-ticket — self-contained since 1.1.0):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-ticket:/repo-skills/write-ticket:ro
+      # Read-only repo mount (extensions are one git pull away):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/extensions:/repo-extensions:ro
+      # Mailbox exchange tree (whole tree: one filesystem for atomic claims):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-exchange:/exchange
+      # Fleet registry + shared fleet-level files (read-only):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/fleet:/fleet:ro
+      # Agent signing key (the signing mandate):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing:/home/pi/.ssh/signing_key:ro
+    environment:
+      - OPENROUTER_API_KEY
+      - GITHUB_TOKEN
+      - GITHUB_USER_NAME
+      # Per-agent commit email (matches the agent's registered GPG uid):
+      - GITHUB_USER_EMAIL=durand.didier+pi-worker-d@gmail.com
+      - GPG_PASSPHRASE
+      - PI_PACKAGES=npm:pi-web-access
+      - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
+      - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-worker-d
+      - PI_OBS_CAPTURE_PROMPTS=1
+      - PI_OBS_CAPTURE_TOOL_IO=1
+      # Per-team DinD (docs/dind.md): this worker's HOME team daemon. The guard
+      # shim (/usr/local/bin/docker) sits in PATH; the network is the boundary —
+      # dind-2-net is the only route to pi-dind-2, and no other team is on it.
+      - DOCKER_HOST=tcp://pi-dind-2:2375
+      - PI_DIND=1
+      - PI_DIND_TEAM=2
+      # Mailbox bridge: ACTIVE (the entrypoint derives /exchange/<agent id>)
+      - PI_MAILBOX=1
+    networks:
+      - default
+      - dind-2-net        # the only route to pi-dind-2
+    depends_on:
+      # the team's daemon first, then the telemetry coupling (merge key:
+      # the anchor is a mapping, so it is merged, not nested as a list item)
+      <<: *otlp-depends
+      pi-dind-2:
+        condition: service_started
+
+    command:
+      ["--model", "${PI_FLEET_MODEL_3}", "--continue",
+       "--extension", "/repo-extensions/pi-obs/index.ts",
+       "--extension", "/repo-extensions/git-status/git-status.ts",
+       "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
+       "--skill", "/repo-skills/best-practices-github",
+       "--skill", "/repo-skills/write-ticket",
+       "--skill", "/repo-skills/message-agent"]
+    # Uncomment to reach services running on the host:
+    # extra_hosts:
+    #   - "host.docker.internal:host-gateway"
+
+
   # --- per-team DinD daemons (docs/dind.md) ----------------------------------
   # Infrastructure, NOT agents: they mount no /workspace, so utils/list-agents.sh
   # does not select them and the registry does not list them.
@@ -1137,3 +1419,7 @@ volumes:
   pi-testing-2-home:
   pi-dind-1-data:
   pi-dind-2-data:
+  pi-worker-a-home:
+  pi-worker-b-home:
+  pi-worker-c-home:
+  pi-worker-d-home:
