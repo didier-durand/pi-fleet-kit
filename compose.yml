@@ -1109,9 +1109,22 @@ services:
       - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-worker-a
       - PI_OBS_CAPTURE_PROMPTS=1
       - PI_OBS_CAPTURE_TOOL_IO=1
+      # Per-team DinD (docs/dind.md): this worker's HOME team daemon. The guard
+      # shim (/usr/local/bin/docker) sits in PATH; the network is the boundary —
+      # dind-1-net is the only route to pi-dind-1, and no other team is on it.
+      - DOCKER_HOST=tcp://pi-dind-1:2375
+      - PI_DIND=1
       # Mailbox bridge: ACTIVE (the entrypoint derives /exchange/<agent id>)
       - PI_MAILBOX=1
-    depends_on: *otlp-depends
+    networks:
+      - default
+      - dind-1-net        # the only route to pi-dind-1
+    depends_on:
+      # the team's daemon first, then the telemetry coupling (merge key:
+      # the anchor is a mapping, so it is merged, not nested as a list item)
+      <<: *otlp-depends
+      pi-dind-1:
+        condition: service_started
 
     command:
       ["--model", "${PI_FLEET_MODEL_3}", "--continue",
@@ -1126,7 +1139,7 @@ services:
     #   - "host.docker.internal:host-gateway"
 
 
-  # pi-worker-b: worker pool member — takes orders, produces artifacts (model DeepSeek)
+  # pi-worker-b: worker pool member — takes orders, produces artifacts (Mistral 5 Nano (M3))
   pi-worker-b:
     # container_name: the launcher names containers exactly this (no -1 suffix)
     container_name: pi-worker-b
@@ -1163,9 +1176,22 @@ services:
       - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-worker-b
       - PI_OBS_CAPTURE_PROMPTS=1
       - PI_OBS_CAPTURE_TOOL_IO=1
+      # Per-team DinD (docs/dind.md): this worker's HOME team daemon. The guard
+      # shim (/usr/local/bin/docker) sits in PATH; the network is the boundary —
+      # dind-1-net is the only route to pi-dind-1, and no other team is on it.
+      - DOCKER_HOST=tcp://pi-dind-1:2375
+      - PI_DIND=1
       # Mailbox bridge: ACTIVE (the entrypoint derives /exchange/<agent id>)
       - PI_MAILBOX=1
-    depends_on: *otlp-depends
+    networks:
+      - default
+      - dind-1-net        # the only route to pi-dind-1
+    depends_on:
+      # the team's daemon first, then the telemetry coupling (merge key:
+      # the anchor is a mapping, so it is merged, not nested as a list item)
+      <<: *otlp-depends
+      pi-dind-1:
+        condition: service_started
 
     command:
       ["--model", "${PI_FLEET_MODEL_3}", "--continue",
@@ -1180,7 +1206,7 @@ services:
     #   - "host.docker.internal:host-gateway"
 
 
-  # pi-worker-c: worker pool member — takes orders, produces artifacts (model GLM)
+  # pi-worker-c: worker pool member — takes orders, produces artifacts (Mistral 5 Nano (M3))
   pi-worker-c:
     # container_name: the launcher names containers exactly this (no -1 suffix)
     container_name: pi-worker-c
@@ -1217,9 +1243,22 @@ services:
       - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-worker-c
       - PI_OBS_CAPTURE_PROMPTS=1
       - PI_OBS_CAPTURE_TOOL_IO=1
+      # Per-team DinD (docs/dind.md): this worker's HOME team daemon. The guard
+      # shim (/usr/local/bin/docker) sits in PATH; the network is the boundary —
+      # dind-2-net is the only route to pi-dind-2, and no other team is on it.
+      - DOCKER_HOST=tcp://pi-dind-2:2375
+      - PI_DIND=1
       # Mailbox bridge: ACTIVE (the entrypoint derives /exchange/<agent id>)
       - PI_MAILBOX=1
-    depends_on: *otlp-depends
+    networks:
+      - default
+      - dind-2-net        # the only route to pi-dind-2
+    depends_on:
+      # the team's daemon first, then the telemetry coupling (merge key:
+      # the anchor is a mapping, so it is merged, not nested as a list item)
+      <<: *otlp-depends
+      pi-dind-2:
+        condition: service_started
 
     command:
       ["--model", "${PI_FLEET_MODEL_3}", "--continue",
@@ -1234,7 +1273,7 @@ services:
     #   - "host.docker.internal:host-gateway"
 
 
-  # pi-worker-d: worker pool member — takes orders, produces artifacts (model DeepSeek)
+  # pi-worker-d: worker pool member — takes orders, produces artifacts (Mistral 5 Nano (M3))
   pi-worker-d:
     # container_name: the launcher names containers exactly this (no -1 suffix)
     container_name: pi-worker-d
@@ -1271,9 +1310,22 @@ services:
       - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-worker-d
       - PI_OBS_CAPTURE_PROMPTS=1
       - PI_OBS_CAPTURE_TOOL_IO=1
+      # Per-team DinD (docs/dind.md): this worker's HOME team daemon. The guard
+      # shim (/usr/local/bin/docker) sits in PATH; the network is the boundary —
+      # dind-2-net is the only route to pi-dind-2, and no other team is on it.
+      - DOCKER_HOST=tcp://pi-dind-2:2375
+      - PI_DIND=1
       # Mailbox bridge: ACTIVE (the entrypoint derives /exchange/<agent id>)
       - PI_MAILBOX=1
-    depends_on: *otlp-depends
+    networks:
+      - default
+      - dind-2-net        # the only route to pi-dind-2
+    depends_on:
+      # the team's daemon first, then the telemetry coupling (merge key:
+      # the anchor is a mapping, so it is merged, not nested as a list item)
+      <<: *otlp-depends
+      pi-dind-2:
+        condition: service_started
 
     command:
       ["--model", "${PI_FLEET_MODEL_3}", "--continue",
