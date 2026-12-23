@@ -10,6 +10,10 @@
 
 name: DinD smoke
 
+# Weekly + manual: this job proves the guard against a REAL daemon (the slow
+# half). The guard's 76 unit cases run on every PR touching fleet/**, tests/**,
+# utils/docker-shim.sh, Dockerfile.pi or the skill/fleet config — see
+# message-agent-skill-check.yml, which carries them.
 on:
   workflow_dispatch:
   schedule:

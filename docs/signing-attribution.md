@@ -28,6 +28,45 @@ Agent attribution = the author email; integrity = the shared signature.
 The combination means: every agent's commits are attributable **and**
 every commit is provably produced by a container that held the fleet key.
 
+## Signed-By alignment: whose address the signature reports
+
+A signature carries **one** signer identity — the *primary* uid of the key at the
+moment of signing — and `git` prints it as `Signed-off-by`-adjacent metadata
+(`git log --show-signature`, GitHub's "Verified" badge, `%GS` in a format
+string). The fleet key carries one uid per agent email, so the primary uid decides
+which address every commit of every agent appears to come from.
+
+The fix is one line at boot, in the agent's **own ephemeral keyring**
+(`utils/entrypoint.sh`), not in the shared key on the host:
+
+```bash
+gpg --quick-set-primary-uid "$KEY_FPR" "$MY_UID"   # MY_UID = this agent's uid on the key
+```
+
+Consequences worth knowing:
+
+- **It is per boot, per container.** Each agent's keyring marks its own uid
+  primary the moment it starts; the host key is never modified, so two agents
+  cannot fight over it.
+- **Long-lived sessions drift.** The marking happens at start; an agent whose
+  session outlives a keyring change keeps the older marking. The one-liner above,
+  run inside the container, re-asserts it.
+- **Author, committer and Signed-By then agree.** Without the alignment the
+  author is still right (it comes from the compose env) while the signature
+  reports whichever uid happened to be primary — the case the verification
+  section calls `unknown_key` when that address is not registered on the
+  hosting account either.
+- **It fails soft.** If the key has no uid for this agent yet, the entrypoint
+  skips the step and signing still works; the mismatch shows up as the wrong
+  Signed-By address, which is why registering every agent email on GitHub (see
+  [register-signing-key](register-signing-key.md)) is part of the one-time setup.
+
+Verify in one command, from the host or inside a container:
+
+```bash
+git log -1 --format='%an <%ae> | signer %GS'      # author  vs Signed-By address
+```
+
 ## Setup (host, one-time)
 
 1. **The GPG key**: generate (or reuse) a signing-capable key whose uids

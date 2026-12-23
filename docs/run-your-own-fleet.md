@@ -113,6 +113,40 @@ Enable/disable per-agent telemetry with `PI_OBS_ENABLED`; the pi-obs footer's er
 
 The bridge is wired **per agent**: the exchange-tree mount (`pi-exchange:/exchange`), the `prompt-trigger` extension, the `message-agent` + `prompt-agent` skills and `PI_TRIGGER_DIR=/exchange/<agent>` (its basename = its mail id). Active on **every agent** in this fleet (each service sets `PI_MAILBOX=1`; the entrypoint derives `PI_TRIGGER_DIR` from the service identity). To re-dormant an agent, remove its `PI_MAILBOX=1` line (the extension stays loaded but never polls, sends or receives; the pre-flight in the message-agent skill reports it) — then re-activate by adding the line back.
 
+What a requester can rely on, beyond delivery:
+
+- **Two-way by design.** A reply is written by the receiving extension, correlated
+  to the request, so a delegation cascade (plan → code → review) closes its loop
+  without polling. The work-order contract is the `prompt-agent` skill; the send
+  path is `message-agent`.
+- **One request, one reply.** Duplicate replies for the same correlation inside
+  `PI_REPLY_DEDUPE_WINDOW` (default 120 s) are suppressed **fail-open** — a
+  doubtful case always sends, because a swallowed reply breaks a dialog while a
+  duplicate only wastes a turn. The suppression is logged in the answering
+  agent's session; the duplicate is not injected into the requester's turn, but
+  the envelope is still recorded, so bookkeeping stays truthful.
+  Design, evidence and the rejected alternatives: [duplicate-replies](duplicate-replies.md).
+- **Evidence travels with the answer.** An agent that runs a task
+  (`run-task`) hands back two archives over `/exchange` — the deliverable and
+  the full record — because a peer **cannot read your workspace**: each agent
+  mounts only its own `pi-agents/<agent>`.
+
+### 3.5 Docker for the testing agents (optional, and gated)
+
+Only the two testing agents and the four workers get a Docker endpoint, each
+pointing at **its own team's** daemon (`pi-dind-1`/`pi-dind-2`, each on its own
+network so no other agent can even resolve it). Inside the container, `docker` is
+the guard shim: it enforces an attachment matrix (your own workspace only, no
+`container:<peer>`, no `--privileged` or added capabilities, no `compose`),
+prefixes names and volumes with your agent id, and refuses anything outside it.
+`PI_DIND_TEAM` declares the home team the boundary check compares against — needed
+because the worker pool's names carry no numeric suffix.
+
+The boundary is the **network**, not the guard: an agent cannot reach a daemon it
+is not wired to. Full design, the attachment matrix and the recorded exception
+(`docker:dind` runs privileged because rootless cannot start on hosted runners):
+[per-team DinD](dind.md).
+
 ## 4. First bring-up
 
 ```bash
@@ -124,6 +158,17 @@ docker compose run --rm pi-fleet-kit  # one agent interactively
 Order does not matter for the backend: every agent's `depends_on` pulls `otlp-collector`, `jaeger` and `otel-watchdog` up automatically on the first agent run. Jaeger's UI lands on http://localhost:16686.
 
 ## 5. Verify — the CI way
+
+Two suites need neither a daemon nor a model, so they run anywhere — on your
+machine too:
+
+```bash
+bash tests/docker-guard.test.sh     # 76 refusals: the DinD guard's whole matrix
+bash tests/run-step.test.sh         # the run-task record survives interruption
+bash tests/run-bundle.test.sh       # bundles withhold secrets, require the report
+utils/check-compose-consistency.sh  # every agent: identity, mount, flag, mailbox
+```
+
 
 The workflow's checks are exactly what you should run after adapting the config:
 
