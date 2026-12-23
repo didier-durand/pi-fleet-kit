@@ -3,7 +3,9 @@
 Fixes the defect documented in `docs/duplicate-replies.md`: the mailbox delivered
 **two replies for one request** (identical body, same correlation, same session,
 distinct ids, 2 s apart, `attempts: 0`). Observed on 2 of 4 agents across two
-rounds; the leading hypothesis (extension loaded twice) was falsified by a
+rounds — a sighting, not a scope: the reply path is the extension's, so the fix
+applies to every agent that answers a request (all 15 carry the mailbox and this
+extension); the leading hypothesis (extension loaded twice) was falsified by a
 diagnostic — the Pi homes are identical — so the fix is at the send point and
 holds whatever the mechanism is.
 

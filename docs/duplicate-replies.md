@@ -7,6 +7,14 @@
 **Severity:** medium for questions (a wasted turn), **high for work orders** —
 one `Deliverable` answered twice invites a double action.
 
+**Scope:** the defect was *observed* on the worker pool, but it is **not a
+worker defect and the fix is not worker-scoped** — the reply path lives in the
+`prompt-trigger` extension, which all **15 agents** load (every service carries
+`PI_MAILBOX=1` and the extension, with no per-agent override). Any agent that
+answers a request gets the same suppression, and any agent that receives replies
+gets the same injection skip. The workers are simply where a rich enough message
+volume made it visible.
+
 **Direction of the fix:** the cure must never outweigh the disease. Suppressing a
 reply breaks a dialog; duplicating one wastes a turn. Every proposal below is
 therefore fail-open — see *Principle* below.
@@ -244,6 +252,13 @@ regression this whole section exists to prevent.
   the transport has to stop producing it.
 
 ## Rollout
+
+**Activation is fleet-wide, not per-pool.** The extension is bind-mounted from the
+repo and loaded once at process start, so every agent keeps its old code until it
+is restarted: after `git pull`, **restart all 15 agents**, not only the four
+workers. Nothing else changes — no compose edit, no per-agent setting, no env var
+unless a different window is wanted (`PI_REPLY_DEDUPE_WINDOW`, default 120 s).
+
 
 1. Land this document (this PR) — no behaviour change.
 2. Diagnostic PR: run the falsification in the table above and record the result
