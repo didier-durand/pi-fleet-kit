@@ -70,6 +70,12 @@ jobs:
       - name: Validate the message-agent skill
         run: utils/check-message-agent-skill.sh
 
+      # run-task ships a recording helper; its whole point is that evidence is
+      # not lost, so the helper carries regression tests (interrupted steps,
+      # parallel slot allocation, stream separation, exit-code propagation).
+      - name: run-task helper tests
+        run: bash tests/run-step.test.sh
+
       # Final-state invariant, enforced only where it is checkable: on a push to
       # main every skill's header version must have its tag, and a tag pointing
       # at HEAD must agree with HEAD's header. PR branches are exempt (their
