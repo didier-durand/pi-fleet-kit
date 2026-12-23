@@ -1,0 +1,14 @@
+# Historical skill names, for utils/check-skill-versions.sh.
+#
+# Rule 2 in that script says a `skill-*` tag must name a skill that still
+# exists. This file is the exception list: skills renamed during the fleet's
+# life keep their historical tags (tags are never moved or rewritten), so the
+# old name is mapped to the current one instead of being reported as an orphan.
+#
+# Format: <historical tag name>  ->  <current skill directory>
+# Add a line when a skill is RENAMED. Never add one to silence a typo.
+mailbox                       -> message-agent
+github-best-practices         -> best-practices-github
+web-research                  -> research-web
+publishing-best-practices     -> best-practices-publishing
+apply-pull-request            -> apply-pull-request-review
