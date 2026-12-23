@@ -11,7 +11,7 @@ description: >
 
 # GitHub Best Practices for Agents
 
-Skill version: 1.4.4 (semver — matches tag skill-best-practices-github-1.4.4)
+Skill version: 1.5.0 (semver — matches tag skill-best-practices-github-1.5.0)
 Author: Didier Durand
 Date: 2026-12-05
 
@@ -52,6 +52,8 @@ Decision table:
 | Check | Status | Action |
 |---|---|---|
 | `user.name`/`user.email` | empty | Set them from context if known; otherwise ASK the user — never invent an identity |
+| `user.email` is not a **uid on the signing key** | `gpg --list-keys` lacks that address | GitHub shows `unknown_key` even though the signature verifies — report it to the operator (the key needs the uid); never invent an address |
+| commits lack `Signed-off-by:` | `git log -1 --format=%b` is empty | use `git commit -s`; on a PR branch `git commit --amend -s` / `git rebase --signoff` (§4) |
 | `gh auth status` | fails | Fall back to `GITHUB_TOKEN` (see §2); if neither works, stop and report |
 | `GITHUB_TOKEN` | missing | Use `gh` OAuth if logged in; otherwise ask the user |
 | `commit.gpgsign` | not true | **STOP.** Every commit MUST be signed — no unsigned commits, ever. Do NOT attempt to configure keys yourself (key material is infrastructure, never agent-managed): report to the operator that the environment is missing the signing setup and requires an infrastructure update (fleet default: the shared mounted signing key auto-configured by the entrypoint — every agent signs with the same key under its own registered email `durand.didier+<agent>@gmail.com`, which GitHub matches to that email's registered GPG key). Do not commit until it is fixed |
@@ -101,9 +103,8 @@ Decision table:
 - **One logical change per commit.** Unrelated changes belong in separate
   commits — ask or split, don't blend.
 - **Every commit message starts with the Author line** — its very first
-  line — sharing it with the `<type>:` subject (see below), same
-  format as the PR Author line
-  (write-pull-request §The Author line):
+  line, sharing it with the `<type>:` subject, same format as the PR Author
+  line (write-pull-request §The Author line):
 
   ```
   Author: <agent-name> (<agent-type> - <agent-version>) <type>: <imperative summary, <= 72 chars for the whole line, no trailing period>
@@ -111,33 +112,18 @@ Decision table:
   <optional body: WHY the change was made, not a line-by-line diff restatement>
   ```
 
-  **One line — no linebreak after the Author line.** The GitHub UI
-  shows the subject as a SINGLE truncated line; a standalone Author
-  line spends that budget on metadata and pushes the actual message
-  out of view. Author + subject share the first line (GitHub wraps or
-  truncates on its own if long); the blank line still separates the
-  body. Example:
-
-  ```
-  Author: pi-coding-1 (Pi Agent - 1.9.0) fix: drop the empty-default trap in .env
-
-  The defined-but-empty PI_FLEET_KIT_HOME overrode every …
-  ```
-
-  The prefix comes from `$PI_AGENT_ID`, type = the harness (`Pi Agent`
-  here; the field also carries Claude Code, Codex, OpenCode, …),
-  version from a **fresh `pi --version` run at commit time** — never
-  from memory: the running container may have been recreated on a
-  newer image (§1), and an attestation must attest the harness that is
-  actually executing.
-  Rationale: the git author email already attributes the commit to the
-  agent, but the message is what renders in `git log --oneline`, PR
-  timelines and screenshots — the identity must survive every surface
-  the commit is read on. Subject-type vocabulary stays unchanged.
-- **Distinction**: this single-line rule governs COMMIT MESSAGES only
-  (the git subject line is one visible row in every UI). The PR-body
-  and review `Author:` lines keep their own first line — those are
-  markdown content where a line costs nothing.
+  One line — no linebreak after the Author line: the GitHub UI shows the
+  subject as a single truncated row, and a standalone Author line spends that
+  budget on metadata. Name from `$PI_AGENT_ID`, type = the harness, version
+  from a **fresh `pi --version` at commit time**, never from memory (§1).
+  This governs COMMIT MESSAGES only; PR bodies and reviews keep their own
+  first line. Rationale and the full example:
+  [references/commit-gates.md](references/commit-gates.md).
+- **Every commit ends with a `Signed-off-by:` trailer**, produced by
+  `git commit -s` and naming the agent's own address — the DCO gate fails a PR
+  if any commit lacks it. Signing (proves the key) and DCO (states authorship)
+  are different gates that must agree. Detail, recovery and the
+  `unknown_key` case: [references/commit-gates.md](references/commit-gates.md).
 - Reference issues in the body (`Refs #123`, or `Fixes #123` to auto-close on
   merge to the default branch).
 - **House conventions override this generic format.** If the repo (or its
@@ -305,25 +291,14 @@ Rules:
   doesn't exist: `git rev-parse -q --verify refs/tags/<name>`. If it does,
   STOP and report — version reuse means something is wrong; re-tagging is
   only allowed with explicit user instruction.
-- **Retag exception protocol** (operator-instructed corrections only —
-  e.g. a tag pointing at an orphaned commit after an amend, or a
-  version-sequence linearization): conditions — the tag is YOUNG, has
-  ZERO consumers, and the correction is DISCLOSED in the retag commit;
-  mechanics — `git push origin :refs/tags/<name>` (delete remote), fix
-  the local tag, re-create on the corrected commit, push. NEVER retag
-  a tag others already consumed.
-- **Multiple version streams coexist** in one repo (e.g. `specs-*` and
-  `impl-plan-*` tags interleaved in history). Each stream is an
-  independent sequence: renumbering ONE stream's tags is that stream's
-  decision and must not touch the other stream's tags.
-- One tag per version event. If a commit bumps several artifacts, create
-  all matching tags in the same push.
-- If the bump was committed but the tag forgotten, tag the commit that
-  introduced the version (find it with `git log -1 --format=%H -- <file>`),
-  not HEAD.
-- **After ANY commit amend, verify tag↔commit alignment**: an amended
-  commit gets a new hash; a tag that pointed at the old hash is now an
-  orphan pointing at a commit unreachable from the branch.
+- **The version/tag check is main-only**, by design: a PR branch cannot carry
+  the tag for the commit it is still making. The consequence is asymmetric and
+  worth knowing — a forgotten tag leaves the PR green and turns **main** red the
+  moment it merges. The fix is never a force-push: tag the commit that
+  introduced the version (`git log -S "Skill version: x.y.z"`), push the tag,
+  and main goes green.
+- **Exception protocols** (retag corrections, multi-stream renumbering,
+  post-amend tag orphans): [references/tagging-protocols.md](references/tagging-protocols.md).
 
 ## 9. CI awareness
 
@@ -350,8 +325,10 @@ Rules:
 1. Identity + auth verified BEFORE first operation (§1).
 2. Never commit to the default branch without explicit instruction (§3).
 3. Every commit message starts with the `Author:` identity line (§4) —
-   version read fresh via `pi --version`, never quoted from memory (§1);
-   explicit paths over `git add -A`; no secrets in commits, ever (§4).
+   version read fresh via `pi --version`, never quoted from memory (§1) —
+   and ends with a `Signed-off-by:` trailer from `git commit -s`, naming the
+   SAME per-agent email (§4); explicit paths over `git add -A`; no secrets in
+   commits, ever (§4).
 4. PRs small, single-purpose, with What/Why/How-tested (§5).
 5. Version bumps and versioned-doc headers get their annotated tag in the
    same push — and an existing tag is never moved (§8).
@@ -368,13 +345,7 @@ Rules:
 
 ## Revision history
 
-| Version | Date | Change |
-|---|---|---|
-| 1.4.2 | 2026-12-10 | The harness version is READ, never remembered: §1 pre-flight reads `pi --version` (the container may be recreated on a newer image mid-session — volumes persist, session continues); the Author line attests the harness actually executing (§4). Lesson: the 1.9.0 image swap mid-session made the remembered 1.8.0 stale. |
-| 1.4.0 | 2026-12-09 | Every commit message starts with the `Author:` identity line (§4) — message-level attribution matching the PR Author-line convention. |
-| 1.3.0 | 2026-12-05 | Branch base named explicitly — bare `checkout -b` inherits HEAD and silently stacks (§3.4); pre-PR `origin/main..HEAD` scope gate, noting rebasing does **not** un-stack (§5); PR body must not describe less than its diff (§5); non-negotiable #9. From a real case: a branch cut off a feature branch carried 766 lines into an unrelated PR. |
-| 1.1.0 | 2026-12-03 | Amend-recovery procedure + tag-orphan check (§4); house-conventions override (§4); rationale-complete review rounds + task traceability (§5); history-rewrite protocol (§7); retag exception protocol + multi-stream tags (§8); CI priority-zero + branch-protection-as-admin (§9); non-negotiables updated. |
-| 1.0.1 | 2026-11-24 | (original v1.0.1) |
+Full table: [references/revision-history.md](references/revision-history.md).
 
 ## Depends on
 
