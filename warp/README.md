@@ -19,8 +19,8 @@ One Tab Config per agent defined in `../compose.yml`:
 | `tab_configs/pi_review_2.toml` | pi-review-2 | cyan | `agent_run.sh pi-review-2` |
 | `tab_configs/pi_testing_1.toml` | pi-testing-1 | green | `agent_run.sh pi-testing-1` |
 | `tab_configs/pi_testing_2.toml` | pi-testing-2 | yellow | `agent_run.sh pi-testing-2` |
-| `tab_configs/pi_worker_a.toml` … `pi_worker_d.toml` | pi-worker-a … pi-worker-d | magenta | `agent_run.sh pi-worker-<x>` |
-| `launch_configs/workers.yaml` | pi-worker-a … pi-worker-d **as one tab group** ("Pi workers" → group "Workers") | magenta | Command Palette → *Launch Configuration* |
+| `tab_configs/pi_worker_1.toml` … `pi_worker_4.toml` | pi-worker-1 … pi-worker-4 | blue/green/yellow/red | `agent_run.sh pi-worker-<n>` |
+| `launch_configs/workers.yaml` | pi-worker-1 … pi-worker-4 **as one tab group** ("Pi workers" → group "Workers") | cyan | Command Palette → *Launch Configuration* |
 | `tab_configs/pi_research.toml` | pi-research | green | `agent_run.sh pi-research` |
 | `tab_configs/pi_personal.toml` | pi-personal | magenta | `agent_run.sh pi-personal` |
 

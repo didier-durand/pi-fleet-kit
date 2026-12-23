@@ -1072,27 +1072,24 @@ services:
       - otlp-collector
 
 
-  # pi-worker-a: worker pool member — takes orders, produces artifacts (model GLM)
-  pi-worker-a:
+  # pi-worker-1: worker pool member — takes orders, produces artifacts (model GLM)
+  pi-worker-1:
     # container_name: the launcher names containers exactly this (no -1 suffix)
-    container_name: pi-worker-a
+    container_name: pi-worker-1
     # profile: what this agent is best at — shown in the generated fleet registry
-    x-profile: "Worker: takes work orders from the conductors and produces the artifacts (code, PRs, reports) in its own workspace"
+    x-profile: "Worker: takes long-running work orders from any team and reports the result (runs, verifies, files tickets) — coding stays with the coding pool"
     image: ${PI_SANDBOX_IMAGE}
     volumes:
       # Private Pi home (config, auth, sessions, extensions):
-      - pi-worker-a-home:/home/pi/.pi/agent
+      - pi-worker-1-home:/home/pi/.pi/agent
       # The agent's working folder:
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents/pi-worker-a:/workspace
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents/pi-worker-1:/workspace
       # Skills for THIS agent only:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-github:/repo-skills/best-practices-github:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-python:/repo-skills/best-practices-python:ro
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-code:/repo-skills/write-code:ro
-      # write-code depends on the plan discipline (skill graph):
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-implementation-plan:/repo-skills/write-implementation-plan:ro
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-pull-request:/repo-skills/write-pull-request:ro
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/prompt-agent:/repo-skills/prompt-agent:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/message-agent:/repo-skills/message-agent:ro
+      # Defect reporting (write-ticket — self-contained since 1.1.0):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-ticket:/repo-skills/write-ticket:ro
       # Read-only repo mount (extensions are one git pull away):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/extensions:/repo-extensions:ro
       # Mailbox exchange tree (whole tree: one filesystem for atomic claims):
@@ -1106,11 +1103,11 @@ services:
       - GITHUB_TOKEN
       - GITHUB_USER_NAME
       # Per-agent commit email (matches the agent's registered GPG uid):
-      - GITHUB_USER_EMAIL=durand.didier+pi-worker-a@gmail.com
+      - GITHUB_USER_EMAIL=durand.didier+pi-worker-1@gmail.com
       - GPG_PASSPHRASE
       - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
-      - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-worker-a
+      - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-worker-1
       - PI_OBS_CAPTURE_PROMPTS=1
       - PI_OBS_CAPTURE_TOOL_IO=1
       # Mailbox bridge: ACTIVE (the entrypoint derives /exchange/<agent id>)
@@ -1124,37 +1121,31 @@ services:
        "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
        "--skill", "/repo-skills/best-practices-github",
        "--skill", "/repo-skills/best-practices-python",
-       "--skill", "/repo-skills/write-code",
-       "--skill", "/repo-skills/write-implementation-plan",
-       "--skill", "/repo-skills/write-pull-request",
-       "--skill", "/repo-skills/prompt-agent",
+       "--skill", "/repo-skills/write-ticket",
        "--skill", "/repo-skills/message-agent"]
     # Uncomment to reach services running on the host:
     # extra_hosts:
     #   - "host.docker.internal:host-gateway"
 
 
-  # pi-worker-b: worker pool member — takes orders, produces artifacts (model DeepSeek)
-  pi-worker-b:
+  # pi-worker-2: worker pool member — takes orders, produces artifacts (model DeepSeek)
+  pi-worker-2:
     # container_name: the launcher names containers exactly this (no -1 suffix)
-    container_name: pi-worker-b
+    container_name: pi-worker-2
     # profile: what this agent is best at — shown in the generated fleet registry
-    x-profile: "Worker: takes work orders from the conductors and produces the artifacts (code, PRs, reports) in its own workspace"
+    x-profile: "Worker: takes long-running work orders from any team and reports the result (runs, verifies, files tickets) — coding stays with the coding pool"
     image: ${PI_SANDBOX_IMAGE}
     volumes:
       # Private Pi home (config, auth, sessions, extensions):
-      - pi-worker-b-home:/home/pi/.pi/agent
+      - pi-worker-2-home:/home/pi/.pi/agent
       # The agent's working folder:
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents/pi-worker-b:/workspace
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents/pi-worker-2:/workspace
       # Skills for THIS agent only:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-github:/repo-skills/best-practices-github:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-python:/repo-skills/best-practices-python:ro
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-code:/repo-skills/write-code:ro
-      # write-code depends on the plan discipline (skill graph):
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-implementation-plan:/repo-skills/write-implementation-plan:ro
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-pull-request:/repo-skills/write-pull-request:ro
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/prompt-agent:/repo-skills/prompt-agent:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/message-agent:/repo-skills/message-agent:ro
+      # Defect reporting (write-ticket — self-contained since 1.1.0):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-ticket:/repo-skills/write-ticket:ro
       # Read-only repo mount (extensions are one git pull away):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/extensions:/repo-extensions:ro
       # Mailbox exchange tree (whole tree: one filesystem for atomic claims):
@@ -1168,11 +1159,11 @@ services:
       - GITHUB_TOKEN
       - GITHUB_USER_NAME
       # Per-agent commit email (matches the agent's registered GPG uid):
-      - GITHUB_USER_EMAIL=durand.didier+pi-worker-b@gmail.com
+      - GITHUB_USER_EMAIL=durand.didier+pi-worker-2@gmail.com
       - GPG_PASSPHRASE
       - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
-      - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-worker-b
+      - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-worker-2
       - PI_OBS_CAPTURE_PROMPTS=1
       - PI_OBS_CAPTURE_TOOL_IO=1
       # Mailbox bridge: ACTIVE (the entrypoint derives /exchange/<agent id>)
@@ -1186,37 +1177,31 @@ services:
        "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
        "--skill", "/repo-skills/best-practices-github",
        "--skill", "/repo-skills/best-practices-python",
-       "--skill", "/repo-skills/write-code",
-       "--skill", "/repo-skills/write-implementation-plan",
-       "--skill", "/repo-skills/write-pull-request",
-       "--skill", "/repo-skills/prompt-agent",
+       "--skill", "/repo-skills/write-ticket",
        "--skill", "/repo-skills/message-agent"]
     # Uncomment to reach services running on the host:
     # extra_hosts:
     #   - "host.docker.internal:host-gateway"
 
 
-  # pi-worker-c: worker pool member — takes orders, produces artifacts (model GLM)
-  pi-worker-c:
+  # pi-worker-3: worker pool member — takes orders, produces artifacts (model GLM)
+  pi-worker-3:
     # container_name: the launcher names containers exactly this (no -1 suffix)
-    container_name: pi-worker-c
+    container_name: pi-worker-3
     # profile: what this agent is best at — shown in the generated fleet registry
-    x-profile: "Worker: takes work orders from the conductors and produces the artifacts (code, PRs, reports) in its own workspace"
+    x-profile: "Worker: takes long-running work orders from any team and reports the result (runs, verifies, files tickets) — coding stays with the coding pool"
     image: ${PI_SANDBOX_IMAGE}
     volumes:
       # Private Pi home (config, auth, sessions, extensions):
-      - pi-worker-c-home:/home/pi/.pi/agent
+      - pi-worker-3-home:/home/pi/.pi/agent
       # The agent's working folder:
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents/pi-worker-c:/workspace
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents/pi-worker-3:/workspace
       # Skills for THIS agent only:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-github:/repo-skills/best-practices-github:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-python:/repo-skills/best-practices-python:ro
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-code:/repo-skills/write-code:ro
-      # write-code depends on the plan discipline (skill graph):
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-implementation-plan:/repo-skills/write-implementation-plan:ro
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-pull-request:/repo-skills/write-pull-request:ro
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/prompt-agent:/repo-skills/prompt-agent:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/message-agent:/repo-skills/message-agent:ro
+      # Defect reporting (write-ticket — self-contained since 1.1.0):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-ticket:/repo-skills/write-ticket:ro
       # Read-only repo mount (extensions are one git pull away):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/extensions:/repo-extensions:ro
       # Mailbox exchange tree (whole tree: one filesystem for atomic claims):
@@ -1230,11 +1215,11 @@ services:
       - GITHUB_TOKEN
       - GITHUB_USER_NAME
       # Per-agent commit email (matches the agent's registered GPG uid):
-      - GITHUB_USER_EMAIL=durand.didier+pi-worker-c@gmail.com
+      - GITHUB_USER_EMAIL=durand.didier+pi-worker-3@gmail.com
       - GPG_PASSPHRASE
       - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
-      - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-worker-c
+      - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-worker-3
       - PI_OBS_CAPTURE_PROMPTS=1
       - PI_OBS_CAPTURE_TOOL_IO=1
       # Mailbox bridge: ACTIVE (the entrypoint derives /exchange/<agent id>)
@@ -1248,37 +1233,31 @@ services:
        "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
        "--skill", "/repo-skills/best-practices-github",
        "--skill", "/repo-skills/best-practices-python",
-       "--skill", "/repo-skills/write-code",
-       "--skill", "/repo-skills/write-implementation-plan",
-       "--skill", "/repo-skills/write-pull-request",
-       "--skill", "/repo-skills/prompt-agent",
+       "--skill", "/repo-skills/write-ticket",
        "--skill", "/repo-skills/message-agent"]
     # Uncomment to reach services running on the host:
     # extra_hosts:
     #   - "host.docker.internal:host-gateway"
 
 
-  # pi-worker-d: worker pool member — takes orders, produces artifacts (model DeepSeek)
-  pi-worker-d:
+  # pi-worker-4: worker pool member — takes orders, produces artifacts (model DeepSeek)
+  pi-worker-4:
     # container_name: the launcher names containers exactly this (no -1 suffix)
-    container_name: pi-worker-d
+    container_name: pi-worker-4
     # profile: what this agent is best at — shown in the generated fleet registry
-    x-profile: "Worker: takes work orders from the conductors and produces the artifacts (code, PRs, reports) in its own workspace"
+    x-profile: "Worker: takes long-running work orders from any team and reports the result (runs, verifies, files tickets) — coding stays with the coding pool"
     image: ${PI_SANDBOX_IMAGE}
     volumes:
       # Private Pi home (config, auth, sessions, extensions):
-      - pi-worker-d-home:/home/pi/.pi/agent
+      - pi-worker-4-home:/home/pi/.pi/agent
       # The agent's working folder:
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents/pi-worker-d:/workspace
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents/pi-worker-4:/workspace
       # Skills for THIS agent only:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-github:/repo-skills/best-practices-github:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-python:/repo-skills/best-practices-python:ro
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-code:/repo-skills/write-code:ro
-      # write-code depends on the plan discipline (skill graph):
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-implementation-plan:/repo-skills/write-implementation-plan:ro
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-pull-request:/repo-skills/write-pull-request:ro
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/prompt-agent:/repo-skills/prompt-agent:ro
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/message-agent:/repo-skills/message-agent:ro
+      # Defect reporting (write-ticket — self-contained since 1.1.0):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-ticket:/repo-skills/write-ticket:ro
       # Read-only repo mount (extensions are one git pull away):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/extensions:/repo-extensions:ro
       # Mailbox exchange tree (whole tree: one filesystem for atomic claims):
@@ -1292,11 +1271,11 @@ services:
       - GITHUB_TOKEN
       - GITHUB_USER_NAME
       # Per-agent commit email (matches the agent's registered GPG uid):
-      - GITHUB_USER_EMAIL=durand.didier+pi-worker-d@gmail.com
+      - GITHUB_USER_EMAIL=durand.didier+pi-worker-4@gmail.com
       - GPG_PASSPHRASE
       - PI_PACKAGES=npm:pi-web-access
       - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
-      - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-worker-d
+      - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-worker-4
       - PI_OBS_CAPTURE_PROMPTS=1
       - PI_OBS_CAPTURE_TOOL_IO=1
       # Mailbox bridge: ACTIVE (the entrypoint derives /exchange/<agent id>)
@@ -1310,10 +1289,7 @@ services:
        "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
        "--skill", "/repo-skills/best-practices-github",
        "--skill", "/repo-skills/best-practices-python",
-       "--skill", "/repo-skills/write-code",
-       "--skill", "/repo-skills/write-implementation-plan",
-       "--skill", "/repo-skills/write-pull-request",
-       "--skill", "/repo-skills/prompt-agent",
+       "--skill", "/repo-skills/write-ticket",
        "--skill", "/repo-skills/message-agent"]
     # Uncomment to reach services running on the host:
     # extra_hosts:
@@ -1385,7 +1361,7 @@ volumes:
   pi-testing-2-home:
   pi-dind-1-data:
   pi-dind-2-data:
-  pi-worker-a-home:
-  pi-worker-b-home:
-  pi-worker-c-home:
-  pi-worker-d-home:
+  pi-worker-1-home:
+  pi-worker-2-home:
+  pi-worker-3-home:
+  pi-worker-4-home:

@@ -67,7 +67,6 @@ flowchart TD
     WPR --> BGH
     WPR --> PA
     WPR --> MSG
-    WTK --> WPR
     RLT --> BPY
     RLT --> WTK
     RPR --> WPR
@@ -104,9 +103,10 @@ Reading the graph:
 - **Verification** — `run-live-tests` is the testing agent's
   campaign: it builds on `best-practices-python` (runner, coverage,
   determinism) and ends every finding as a `write-ticket` ticket.
-- **Tickets** — `write-ticket` files and updates GitHub issues;
-  it depends on `write-pull-request` for the Author-line contract that
-  every ticket write must carry.
+- **Tickets** — `write-ticket` files and updates GitHub issues; it is a
+  standalone leaf (the identity line is stated in the skill itself), so any
+  agent that may file a defect can carry it without pulling the authoring
+  stack in.
 - **Authoring and shipping chain** — the delegation lifecycle: each stage
   depends on the previous one (`write-code` on `write-implementation-plan`
   and the spec it implements; the PR on the code; the review on the PR;

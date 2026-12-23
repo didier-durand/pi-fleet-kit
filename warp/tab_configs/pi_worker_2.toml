@@ -1,18 +1,18 @@
-# Tab Config: worker-d (Docker sandbox, worker pool)
+# Tab Config: worker-b (Docker sandbox, worker pool)
 # Install: copy to $HOME/.warp/tab_configs/  (macOS stable)
 # The compose service command includes --continue, so each launch resumes
 # this agent's most recent session (fresh start: /new inside pi).
 # To open the four workers AS A TAB GROUP, use the launch configuration
 # warp/launch_configs/workers.yaml (tab configs cannot create groups yet).
 
-name = "pi-worker-d"
-title = "pi-worker-d"
-color = "magenta"
+name = "pi-worker-2"
+title = "pi-worker-2"
+color = "green"
 
 [[panes]]
 id = "main"
 type = "terminal"
 # no 'directory': Warp's directory field expands only ~ and {{param}} — not
 # env vars — and agent_run.sh self-locates the repo from its own path.
-commands = ["${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/warp/agent_run.sh pi-worker-d"]
+commands = ["${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/warp/agent_run.sh pi-worker-2"]
 is_focused = true

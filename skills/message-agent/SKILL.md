@@ -11,7 +11,7 @@ description: >
 
 # Mailbox: message a peer agent
 
-Skill version: 1.9.1 (semver — matches tag skill-message-agent-1.9.1)
+Skill version: 1.10.0 (semver — matches tag skill-message-agent-1.10.0)
 Author: Didier Durand
 Date: 2026-11-30
 
@@ -77,6 +77,13 @@ The matrix, so there is nothing to infer:
 | **team N** | ✅ allowed | ❌ refuse — route via your conductor | ✅ allowed |
 | **no suffix (exempt)** | ✅ allowed | ✅ allowed | ✅ allowed |
 
+**The worker pool is the exception**: `pi-worker-<n>` agents carry a team
+suffix — their **home team**, the one that reports on them — but they exist to
+run **long tasks for any team**, so they accept work orders from every team and
+may reply to every team. Their suffix says who owns their capacity, not who may
+use it. Everything else in this section applies unchanged: a worker does not
+initiate cross-team work, it only answers it.
+
 **When a task seems to need another team, do not mail the peer.** Route it
 through your team's conductor (`pi-developer-1` for team 1,
 `pi-developer-2` for team 2), which owns the cross-pool conversation and
@@ -97,7 +104,7 @@ the fleet keeps the suffix convention intact.
 
 The full fleet roster: `pi-fleet-kit` `pi-developer-1` `pi-developer-2` `pi-coding-1`
 `pi-coding-2` `pi-review-1` `pi-review-2` `pi-research` `pi-personal` `pi-testing-1` `pi-testing-2`
-`pi-worker-a` `pi-worker-b` `pi-worker-c` `pi-worker-d` (the recipient id is the
+`pi-worker-1` `pi-worker-2` `pi-worker-3` `pi-worker-4` (the recipient id is the
 exchange dir name, nothing else).
 
 ## Procedure

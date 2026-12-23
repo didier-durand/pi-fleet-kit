@@ -47,7 +47,7 @@
 set -euo pipefail
 
 WARP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ALL_AGENTS=(pi-fleet-kit pi-developer-1 pi-developer-2 pi-coding-1 pi-coding-2 pi-review-1 pi-review-2 pi-research pi-personal pi-testing-1 pi-testing-2 pi-worker-a pi-worker-b pi-worker-c pi-worker-d)
+ALL_AGENTS=(pi-fleet-kit pi-developer-1 pi-developer-2 pi-coding-1 pi-coding-2 pi-review-1 pi-review-2 pi-research pi-personal pi-testing-1 pi-testing-2 pi-worker-1 pi-worker-2 pi-worker-3 pi-worker-4)
 
 NEW_WINDOW=0
 NO_INSTALL=0
