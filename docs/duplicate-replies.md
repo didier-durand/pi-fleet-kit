@@ -113,10 +113,20 @@ Suppress **iff** one exists **and** it is newer than `REPLY_DEDUPE_WINDOW`
   observed duplicate is 2 s apart, and nothing legitimate needs suppressing at
   that scale.
 
-The suppressed call logs one line and returns success to the caller:
+The suppressed call logs one line — to the **session/stderr**, never into the
+exchange dir, which may be the very thing that is failing — and returns success to
+the caller:
 `duplicate reply suppressed (correlation <id>, previous <envelope-id> at <t>)`.
 A suppression must never surface as a send failure — that would invite a retry
 loop, which is the failure mode this is meant to prevent.
+
+### What the window does **not** cover
+
+Two instances writing in the *same instant* both see "no previous reply" and both
+send. The window catches the **sequential** duplicate — the one actually observed,
+2 s apart — and concurrency is step 2's job. Saying so matters: a reader could
+otherwise assume step 1 alone makes duplicates impossible, and stop looking for the
+double-instance cause.
 
 ### 2. Fix the duplication at its source
 
@@ -138,6 +148,27 @@ Key on `(from, correlation_id, type)` **for `type: reply` only**:
 - `request` envelopes are **never** deduped here. A re-sent order is a legitimate
   act by a sender whose reply was lost, and suppressing it would silently stop
   the work.
+
+### 3b. The invariant the receiver-side dedupe *depends on*
+
+Dedupe keyed on `(from, correlation_id, type)` is only safe if **one correlation
+identifies one request-reply pair**. Reuse a correlation id for a *second, genuine*
+request and the receiver suppresses the reply to it — a dialog broken by dedupe,
+which is the one outcome this design must never produce.
+
+Two mitigations, the second preferred:
+
+1. **State the invariant** in `message-agent` and `SPECS`: a new request gets a new
+   `correlation_id`. Cheap, but relies on every caller, and callers copy ids.
+2. **Key on the request, not the correlation.** Add an optional
+   `in_reply_to: <request envelope id>` to the reply (the request id is already
+   unique and is what the receiver answered). Dedupe on
+   `(from, in_reply_to, type)` when present, falling back to the correlation pair
+   only for older envelopes. A reused correlation then cannot suppress anything,
+   because the request ids differ.
+
+`in_reply_to` does **not** exist today (`envelope.ts` has no such field) — it is a
+schema addition, which is why this stays a proposal rather than a patch.
 
 ### 4. State the guarantee honestly
 
@@ -162,12 +193,13 @@ what the dialog needs.
 | `correlation_id` empty or absent | **no dedupe at all** (fail-open) |
 | reply is an `error` | never suppressed; errors are information |
 | second reply 2 s later (the observed case) | suppressed inside the window |
-| legitimate resend 5 min later, reply lost | passes — window expired, marker older than window |
+| legitimate resend 5 min later, reply lost | passes — window expired, marker older than window. (Note: nothing resends a *reply* automatically — the retry budget is the receiver's, for its own delivery; a lost reply is recovered by the requester re-asking, which is a **new request** envelope) |
 | session restarted and answers again (previous answer never landed) | passes — no marker exists, since markers follow successful sends |
-| answer arrives in two parts (streamed, long) | the second part is a *new* envelope by design: send it as `supersedes`/new correlation, which bypasses dedupe |
+| answer arrives in two parts (streamed, long) | the second part is a *new* envelope with its own correlation, which bypasses dedupe (`supersedes` would mark it as a correction; not in the schema yet) |
 | recipient inbox missing / exchange dir unmounted | send fails as today → `failed/`, error reply path unchanged; dedupe never runs |
-| `.replied/` grows without bound | one tiny file per correlation, TTL-pruned on write (keep the last N / N days); pruning only *reduces* dedupe strength, never liveness |
+| `.replied/` grows without bound | one tiny file per correlation, TTL-pruned on write (keep the last N / N days). **Pruning must never delete a marker younger than the window**, or a duplicate can slip through the gap between check and prune; beyond that, pruning only *weakens* dedupe, never liveness |
 | clock skew between agents | irrelevant: the window compares timestamps of files in one filesystem, written by the deciding process |
+| coarse or odd mtimes (Docker Desktop's `fakeowner`/virtiofs mount: `/run/host_mark/Users` in the observed containers) | the window is seconds-to-minutes wide, so sub-second precision is never needed; the ordering of two writes 2 s apart is reliable even where resolution is 1 s |
 | priority reply to a priority request | same rule, no special case — a suppressed duplicate of an urgent message is still safer than a duplicate flood |
 
 ## What this is not
