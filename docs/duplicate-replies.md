@@ -6,6 +6,10 @@
 **Severity:** medium for questions (a wasted turn), **high for work orders** —
 one `Deliverable` answered twice invites a double action.
 
+**Direction of the fix:** the cure must never outweigh the disease. Suppressing a
+reply breaks a dialog; duplicating one wastes a turn. Every proposal below is
+therefore fail-open — see *Principle* below.
+
 ## What was observed
 
 Eight requests were sent to the four `pi-worker-*` agents over two rounds. Four
@@ -70,55 +74,101 @@ Hypothesis 1 is the one worth spending on first, because if it holds the reply i
 a **symptom**: duplicate extension instances would also double telemetry, double
 mailbox polling and double token accounting — all silently.
 
+## Principle: liveness beats dedupe
+
+A duplicate reply costs one wasted turn. A **suppressed** reply costs the
+dialog — the requester waits forever for an answer that exists but was dropped.
+Every rule below is therefore **fail-open**: when in doubt, send. Dedupe is
+allowed to miss a duplicate; it is never allowed to swallow an answer.
+
+That single principle rules out the obvious designs:
+
+| Design | Why it is rejected |
+|---|---|
+| *"First writer wins"* — `O_EXCL` token taken **before** sending | if the send then fails (inbox missing, disk full, instance dies), the token blocks the retry and the answer is lost for ever |
+| dedupe **unbounded** in time, per correlation | a legitimate resend after a lost delivery (`attempts` retry, session restart) is swallowed |
+| dedupe keyed on `correlation_id` when it is **empty** | every such reply collides on the empty key → mass suppression |
+| **receiver-side** dedupe on `correlation_id` for **requests** | a re-sent work order is legitimate — swallowing it stops work, the worst outcome available |
+| dedupe applied to **`error`** replies | an error after a request is *information*, and suppressing it hides a failure; also masks the error paths the mailbox documents |
+
 ## Proposed solution
 
-Four changes, in the order they should be made. (1) is the mitigation, (2) is the
-root cause, (3)+(4) make the guarantee real.
+### 1. Suppress only when the earlier reply is **provably there**
 
-### 1. A reply is at-most-once **per correlation**, enforced on disk
-
-`writeReply` takes a persistent token before sending, created with `O_EXCL`:
+Before writing, look for an existing reply for that correlation, in either place
+it can be:
 
 ```text
-$PI_TRIGGER_DIR/.replied/<correlation_id>      # sender's own exchange dir
+$PI_TRIGGER_DIR/.replied/<correlation_id>     # our own record, written AFTER send
+<recipient>/inbox/<…>.json                    # the message itself, if still queued
+<recipient>/processed/<…>.json                # the message itself, once handled
 ```
 
-Present → the send is **refused and logged** (`duplicate reply suppressed:
-<correlation>`), never silently dropped, never silently sent. Filesystem state,
-not a Map, because the threat model is *two processes* — the very thing an
-in-memory guard cannot see.
+Suppress **iff** one exists **and** it is newer than `REPLY_DEDUPE_WINDOW`
+(default 120 s). Otherwise send. Two consequences, both deliberate:
+
+- the marker is written **after** a successful atomic write (`tmp` → `rename`),
+  never before — a failed send leaves no memory, so the retry goes through;
+- the window is **bounded**, so a resend five minutes later always passes: the
+  observed duplicate is 2 s apart, and nothing legitimate needs suppressing at
+  that scale.
+
+The suppressed call logs one line and returns success to the caller:
+`duplicate reply suppressed (correlation <id>, previous <envelope-id> at <t>)`.
+A suppression must never surface as a send failure — that would invite a retry
+loop, which is the failure mode this is meant to prevent.
 
 ### 2. Fix the duplication at its source
 
-If hypothesis 1 holds: remove the stale copy from those Pi homes, **and** make the
-extension take a per-session lock (`$PI_TRIGGER_DIR/.instance.<session>`,
-`O_EXCL`) so a second instance refuses to load and says so, instead of quietly
-doubling every side effect.
+If hypothesis 1 holds: remove the stale copy from those Pi homes, **and** give the
+extension a per-session marker (`$PI_TRIGGER_DIR/.instance.<session>`) that a
+second instance **reports** and refuses to *send replies* from — it may still
+load, because refusing to load would silence a live agent, which is the exact
+failure this whole section is about. Log loudly, keep talking.
 
-### 3. Receiver-side dedupe, as defence in depth — loudly
+### 3. Receiver-side dedupe, scoped to injection only
 
-Key `(from, correlation_id, type)`; a repeat is skipped with a **logged** line.
-This must never be the only fix: it hides a real defect, and the human-facing
-mailbox would still show both messages.
+Key on `(from, correlation_id, type)` **for `type: reply` only**:
 
-### 4. State the guarantee in the contract
+- a repeat reply is **not injected** a second time into the model turn (that is
+  what caused the wasted work);
+- it is still **moved to `processed/`** and still **ledgered** — bookkeeping must
+  stay truthful, or the sender's retry logic will resend for ever;
+- the skip is logged: `duplicate reply skipped (correlation <id>)`;
+- `request` envelopes are **never** deduped here. A re-sent order is a legitimate
+  act by a sender whose reply was lost, and suppressing it would silently stop
+  the work.
 
-`extensions/prompt-trigger/docs/SPECS.md` and `skills/message-agent/SKILL.md`
-currently promise at-most-once **per envelope id** — a random string, which
-guarantees nothing a requester can rely on. Change it to:
+### 4. State the guarantee honestly
 
-> A request receives **at most one `reply` per `correlation_id`**. A correction is
-> a new envelope with its own correlation (or an explicit `supersedes`), never a
-> second reply.
+Not "exactly one reply per correlation" — that is a promise no fail-open design
+can keep. The honest contract, in `SPECS.md` and `skills/message-agent`:
 
-### Tests that must exist afterwards
+> A requester receives **at least one** reply per `correlation_id`, and duplicate
+> replies for the same correlation within a short window are suppressed.
+> A correction or an addendum is a new envelope with its own correlation (or an
+> explicit `supersedes`), never a second reply.
 
-| Case | Expected |
+At-least-once plus windowed dedupe is what the observed evidence supports and
+what the dialog needs.
+
+## Edge cases, and the decision for each
+
+| Case | Decision |
 |---|---|
-| two `writeReply` calls for one correlation, same process | one envelope + one suppression log line |
-| two processes racing on the same correlation | one envelope (the `O_EXCL` token decides) |
-| duplicate envelope arrives at the receiver | one action, one logged skip |
-| a legitimate second message about the same work | allowed — because it carries a new correlation |
+| two instances write simultaneously | both check, both may send in the same instant — accepted: a duplicate is the cheaper failure |
+| marker written, then the process is killed before the envelope lands | impossible by construction: marker is written **after** the rename |
+| envelope written, marker write fails (disk full, read-only) | send already happened; the marker is best-effort. Log `marker not written — dedupe degraded`, keep going |
+| `correlation_id` empty or absent | **no dedupe at all** (fail-open) |
+| reply is an `error` | never suppressed; errors are information |
+| second reply 2 s later (the observed case) | suppressed inside the window |
+| legitimate resend 5 min later, reply lost | passes — window expired, marker older than window |
+| session restarted and answers again (previous answer never landed) | passes — no marker exists, since markers follow successful sends |
+| answer arrives in two parts (streamed, long) | the second part is a *new* envelope by design: send it as `supersedes`/new correlation, which bypasses dedupe |
+| recipient inbox missing / exchange dir unmounted | send fails as today → `failed/`, error reply path unchanged; dedupe never runs |
+| `.replied/` grows without bound | one tiny file per correlation, TTL-pruned on write (keep the last N / N days); pruning only *reduces* dedupe strength, never liveness |
+| clock skew between agents | irrelevant: the window compares timestamps of files in one filesystem, written by the deciding process |
+| priority reply to a priority request | same rule, no special case — a suppressed duplicate of an urgent message is still safer than a duplicate flood |
 
 ## What this is not
 
