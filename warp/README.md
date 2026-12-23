@@ -253,3 +253,31 @@ Newly added files appear in the `+` menu automatically — no restart needed.
   (panes, splits, parameters, shell overrides, etc.).
 - Tip: right-click any tab in Warp and choose **Save as new config** to
   capture its current state as a new `.toml`.
+
+## When the tabs open but the GROUP does not
+
+Symptom: the four `pi-worker-*` tabs open and run correctly, but they sit as
+individual tabs in the main tab bar instead of inside a **Workers** group.
+The configuration is fine — grouping in launch configurations is a *runtime*
+feature with two hard requirements, and Warp fails it **silently**.
+
+| # | Cause | Distinguishing test |
+|---|---|---|
+| 1 | launched **into the active window** (`⌘+Enter` / `Ctrl+Enter` on the palette) instead of a new window | opens the same config with `Enter`, or **File → Launch Configurations** → same file. If the group appears, this was it |
+| 2 | a Warp build **older than tab-group support in launch configs** (`warpdotdev/warp#14624`, merged Sept 2026): the `group` / `tab_groups` keys are parsed and ignored | `defaults read /Applications/Warp.app/Contents/Info.plist CFBundleShortVersionString`, then update Warp |
+| 3 | the file itself drifted (index out of range, group split by another tab, empty group) | `./warp/tabs_install.sh` — it validates the **installed** files and names the defect |
+
+Warp's two documented rules, both enforced by that check:
+
+- **`group: <n>` is a zero-based index into the window's `tab_groups` list.**
+  An index that does not exist makes the tab open ungrouped.
+- **Member tabs must be adjacent.** "Warp opens a tab outside a group when ...
+  the same group appears again after a different group or ungrouped tab" — so
+  inserting one tab between two workers silently drops the later ones.
+- A group no tab joins is never created, so a wrong index shows up as *no group
+  at all*, never as an empty one.
+
+Fallback that needs no Warp version support: group the tabs by hand once
+(right-click a tab → *New group with tab*, drag the rest in). Warp's **session
+restore** persists group membership across restarts, so the shape survives even
+though a launch of the config would not recreate it.
