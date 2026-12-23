@@ -193,6 +193,7 @@ closes it.
 | No usable answer produced | `error` reply after the retry budget (3 attempts) | requester's next prompt, ledger |
 | Sender unreachable (no exchange dir / no `.sender`) | request to `failed/`, ledger note "sender inbox unreachable" | sender's `/pi-trigger list` |
 | Envelope lost mid-race (vanished file) | skipped and retried next tick — never a crash | invisible (by design) |
+| **Two replies for one request** | both are delivered: the ledger is per envelope id, and `correlation_id` is echoed but not used to dedupe | requester sees two answers for one correlation — **[open issue](duplicate-replies.md)** |
 
 ## Traceability: the dialog in Jaeger
 

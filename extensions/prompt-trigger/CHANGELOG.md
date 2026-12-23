@@ -1,3 +1,38 @@
+## [0.7.0] - 2026-12-23 — one request, one reply (fail-open)
+
+Fixes the defect documented in `docs/duplicate-replies.md`: the mailbox delivered
+**two replies for one request** (identical body, same correlation, same session,
+distinct ids, 2 s apart, `attempts: 0`). Observed on 2 of 4 agents across two
+rounds; the leading hypothesis (extension loaded twice) was falsified by a
+diagnostic — the Pi homes are identical — so the fix is at the send point and
+holds whatever the mechanism is.
+
+The rule is **fail-open by construction**: a duplicate wastes a turn, a suppressed
+reply breaks a dialog. Every doubtful case sends.
+
+- `src/reply-dedupe.ts` (new): `shouldSuppressReply` suppresses only when a
+  previous reply for the same request is **provably present** (our marker, or the
+  envelope in the sender's `inbox/`/`processed/`) **and** younger than
+  `PI_REPLY_DEDUPE_WINDOW` (default 120 s). `markReplySent` writes the marker
+  **after** the envelope lands, so a failed send leaves no memory and the retry
+  goes through. `pruneMarkers` never removes a marker younger than the window.
+- `writeReply`: consults it for `type: reply` only, logs
+  `duplicate reply suppressed (request …)` to the session (never into the exchange
+  dir — which may be the thing failing), and returns success so a caller cannot
+  enter a retry loop.
+- Receiver side: a duplicate **reply** is not injected twice into the turn, but it
+  is still moved to `processed/` and still ledgered (`duplicate reply skipped …`),
+  because untruthful bookkeeping makes the sender retry. **Requests are never
+  deduped** — a re-sent order is legitimate and swallowing it stops work. The
+  schema already forbids a request carrying a `correlation_id` (R9), so a
+  correlation cannot be reused to smuggle work past the check.
+- `error` replies are never suppressed: an error is information.
+
+17 unit tests (`tests/reply-dedupe.test.ts`) with an injected clock, five marked
+**LIVENESS** — they fail if someone later tightens dedupe: marker older than the
+window, failed send retried, empty correlation, older evidence, re-sent request —
+plus two end-to-end cases in `tests/mailbox.test.ts`.
+
 ## [0.6.0] - 2026-12-18 — priority messages (Pi's lane, no private queue)
 
 - **A message can declare itself urgent** and reach the agent ahead of older
