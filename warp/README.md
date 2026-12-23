@@ -254,6 +254,25 @@ Newly added files appear in the `+` menu automatically — no restart needed.
 - Tip: right-click any tab in Warp and choose **Save as new config** to
   capture its current state as a new `.toml`.
 
+## The fleet launcher opens the pool as a group
+
+`agents_start.sh` (and therefore the Dock app built by `build_fleet_app.sh`,
+which only calls it) opens the **whole** worker pool with one
+`warp://launch/Pi%20workers` call when all four tabs are missing — so the pool
+arrives as a **group**, in its own window, instead of four loose tabs.
+
+| Situation | Behaviour |
+|---|---|
+| pool entirely absent | one launch URI → group "Workers", 4 tabs, new window |
+| some worker tabs already up | the missing ones open **flat** (reopening the config would duplicate running agents) + a hint on how to regroup |
+| `-G` | always flat: the pool is opened as four individual tabs |
+| the URI resolves to nothing | three forms are tried (name, filename, path); then the tabs are opened flat and the summary **says so** — a silent half-launch is the one outcome this avoids |
+
+Why a new window: Warp restores a group only on the launch path that creates a
+window (see below). There is no URI to put a single existing tab into a group
+(`warpdotdev/warp#16256`), and a `group:` key in a Tab Config is parsed but
+ignored on stable builds (`#17105`).
+
 ## When the tabs open but the GROUP does not
 
 **Symptom:** the four `pi-worker-*` tabs open and run correctly, but sit as
