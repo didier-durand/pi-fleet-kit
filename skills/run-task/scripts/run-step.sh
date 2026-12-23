@@ -28,7 +28,9 @@
 #     instead of vanishing. A step missing from the record must never be
 #     indistinguishable from a step that never ran.
 #   * NUMBERING IS ATOMIC. Two steps running in parallel cannot both take 03:
-#     the slot is reserved under a mkdir lock (macOS bash 3.2 has no flock).
+#     the slot is CLAIMED by creating .slots/03 — one atomic mkdir, not a
+#     count-then-create (CI caught that version giving two steps the same
+#     number), and no flock, which macOS bash 3.2 does not have.
 #   * THE WORKING DIRECTORY IS PART OF THE COMMAND. A relative path in
 #     01-commands.log is not reproducible without the cwd it ran in.
 #
@@ -63,27 +65,30 @@ shift
 }
 LOG="$PI_RUN_DIR/01-commands.log"
 
-# --- reserve the step number atomically (parallel steps must not collide) ----
-lock="$PI_RUN_DIR/02-output/.alloc.lock"
-tries=0
-while ! mkdir "$lock" 2>/dev/null; do
-	tries=$((tries + 1))
-	if (( tries > 100 )); then
-		echo "run-step: could not reserve a step number (stale $lock?) — remove it" >&2
+# --- claim the step number atomically -------------------------------------
+# No counter, no lock: the number is claimed by creating a directory named after
+# it (mkdir is atomic on every filesystem we run on). A finished step leaves its
+# claim behind, so the ledger is literal — the previous version counted *.out
+# files under a mkdir lock, and CI caught two parallel steps still landing on the
+# same number, because "count, then create" is two operations however you lock
+# them.
+slots="$PI_RUN_DIR/02-output/.slots"
+mkdir -p "$slots" || {
+	echo "run-step: cannot create $slots" >&2
+	exit 2
+}
+n=1
+nn="$(printf '%02d' "$n")"
+while ! mkdir "$slots/$nn" 2>/dev/null; do
+	n=$((n + 1))
+	if (( n > 99 )); then
+		echo "run-step: no free step number below 100 in $slots" >&2
 		exit 2
 	fi
-	sleep 0.1 2>/dev/null || sleep 1
+	nn="$(printf '%02d' "$n")"
 done
-n=0
-for f in "$PI_RUN_DIR"/02-output/*.out; do
-	[[ -e "$f" ]] && n=$((n + 1))
-done
-n=$((n + 1))
-nn="$(printf '%02d' "$n")"
 out="$PI_RUN_DIR/02-output/$nn-$slug.out"
 err="$PI_RUN_DIR/02-output/$nn-$slug.err"
-: >"$out"   # reserve the slot so the next caller counts it
-rmdir "$lock" 2>/dev/null || true
 
 # the command, quoted so the log line can be re-run by hand
 quoted=""

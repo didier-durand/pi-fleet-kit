@@ -69,15 +69,22 @@ else
 	bad "interrupted step recorded" "log: $(cat "$d/01-commands.log" 2>/dev/null || echo EMPTY)"
 fi
 
-d="$(newdir parallel)"
-for i in 1 2 3 4 5 6; do
-	PI_RUN_DIR="$d" bash "$STEP" "par$i" -- echo "s$i" >/dev/null 2>&1 &
+# The allocator failed once in CI with 6 parallel steps (files=6 unique=5): a
+# count-then-create under a mkdir lock. It is now a single atomic mkdir claim, so
+# this stresses it harder than the run that broke it — 10 rounds of 8.
+alloc_ok=1
+for round in 1 2 3; do
+	d="$(newdir "parallel$round")"
+	for i in 1 2 3 4 5 6 7 8; do
+		PI_RUN_DIR="$d" bash "$STEP" "par$i" -- echo "s$i" >/dev/null 2>&1 &
+	done
+	wait
+	n_files="$(ls "$d"/02-output/*.out 2>/dev/null | wc -l | tr -d ' ')"
+	n_uniq="$(ls "$d"/02-output/*.out 2>/dev/null | sed 's|.*/\(..\)-.*|\1|' | sort -u | wc -l | tr -d ' ')"
+	[[ "$n_files" == "8" && "$n_uniq" == "8" ]] || { alloc_ok=0; echo "       round $round: files=$n_files unique=$n_uniq" >&2; }
 done
-wait
-n_files="$(ls "$d"/02-output/*.out 2>/dev/null | wc -l | tr -d ' ')"
-n_uniq="$(ls "$d"/02-output/*.out 2>/dev/null | sed 's|.*/\(..\)-.*|\1|' | sort -u | wc -l | tr -d ' ')"
-[[ "$n_files" == "6" && "$n_uniq" == "6" ]] && ok "parallel steps get unique slots (6/6)" \
-  || bad "parallel slots" "files=$n_files unique=$n_uniq"
+(( alloc_ok )) && ok "parallel steps get unique slots (3 × 8 parallel)" \
+  || bad "parallel slots" "see rounds above"
 
 echo "run-step: refusals"
 grep_rc() {  # grep_rc <args...> → runs the helper, echoes its exit code
