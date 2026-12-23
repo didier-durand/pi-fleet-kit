@@ -29,6 +29,28 @@ set -euo pipefail
 WARP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APP_NAME="Pi Agent Fleet.app"
 DEST="${1:-$HOME/Applications}"
+
+# The destination is the first ARGUMENT — which makes it easy to poison with a
+# shell comment that was not treated as one: in zsh (macOS default) `#` is NOT a
+# comment interactively, so
+#     ./build_fleet_app.sh  # builds into ~/Applications
+# passes "#" as $1 and this script happily built the app into ./#/ — inside the
+# repo, untracked, invisible until someone ran `git status`.
+# Two guards: absolute only, and never inside the fleet repo.
+case "$DEST" in
+  /*) ;;
+  *)  echo "error: destination must be an ABSOLUTE path (got '$DEST')" >&2
+      echo "       a bare word such as '#' usually means an unquoted comment was passed as \$1:" >&2
+      echo "       write ./build_fleet_app.sh \"\$HOME/Applications\" explicitly." >&2
+      exit 2 ;;
+esac
+REPO_ROOT="$(cd "$WARP_DIR/.." && pwd)"
+case "$DEST" in
+  "$REPO_ROOT"|"$REPO_ROOT"/*)
+      echo "error: refusing to build into the repository ($DEST)" >&2
+      echo "       an app bundle there is untracked noise; use \$HOME/Applications." >&2
+      exit 2 ;;
+esac
 # Fleet root: the Swift/AppleScript templates embed the resolved warp path at
 # build time (PI_FLEET_KIT_HOME, default $HOME) — rebuild the app after any
 # change of PI_FLEET_KIT_HOME.
