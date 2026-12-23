@@ -195,8 +195,9 @@ if (( lcopied + lskipped > 0 )); then
     echo "  If the tabs still open FLAT, it is not this file. Two known causes:"
     echo "    1. launched into the ACTIVE window (⌘+Enter) instead of a new one —"
     echo "       open it with Enter / File > Launch Configurations instead;"
-    echo "    2. a Warp build older than tab-group support in launch configs"
-    echo "       (warpdotdev/warp#14624, Sept 2026) — update Warp."
+    echo "    2. a Warp build older than 2026.09.16 (the release that added tab"
+    echo "       group persistence to launch configs) — update Warp."
+    echo "  Full report: bash warp/diagnose-tab-groups.sh"
   fi
 fi
 

@@ -263,9 +263,15 @@ feature with two hard requirements, and Warp fails it **silently**.
 
 | # | Cause | Distinguishing test |
 |---|---|---|
-| 1 | launched **into the active window** (`⌘+Enter` / `Ctrl+Enter` on the palette) instead of a new window | opens the same config with `Enter`, or **File → Launch Configurations** → same file. If the group appears, this was it |
-| 2 | a Warp build **older than tab-group support in launch configs** (`warpdotdev/warp#14624`, merged Sept 2026): the `group` / `tab_groups` keys are parsed and ignored | `defaults read /Applications/Warp.app/Contents/Info.plist CFBundleShortVersionString`, then update Warp |
-| 3 | the file itself drifted (index out of range, group split by another tab, empty group) | `./warp/tabs_install.sh` — it validates the **installed** files and names the defect |
+| 1 | a Warp build **older than 2026.09.16** — the release that added *"tab group persistence to (legacy) launch configurations"*. Before it, `group:` / `tab_groups:` are parsed and **ignored** (the GroupedTabs flag is not the variable: it has been stable since 2026-06-30, `warpdotdev/warp#13230`) | `bash warp/diagnose-tab-groups.sh` — reads your bundle version and says so |
+| 2 | launched **into the active window** (`⌘+Enter` / `Ctrl+Enter`) instead of a new window — a different code path from the one that restores groups | open the same config with `Enter`, or **File → Launch Configurations**. If the group appears, this was it |
+| 3 | a **stale or duplicate** launch configuration with the same `name:` in the directory — the palette lists both and you may launch the old one | `bash warp/diagnose-tab-groups.sh` flags duplicate names |
+| 4 | the file itself drifted (index out of range, group split by another tab, empty group) | `./warp/tabs_install.sh` validates the **installed** files and names the defect |
+
+Run `bash warp/diagnose-tab-groups.sh` for all four in one report; it exits 1
+when everything looks right, so a flat launch on a supported build is a Warp
+bug worth reporting (the script prints exactly what to attach). Its version
+comparison has a self-test: `bash warp/diagnose-tab-groups.sh --self-test`.
 
 Warp's two documented rules, both enforced by that check:
 
