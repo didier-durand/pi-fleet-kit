@@ -23,6 +23,20 @@ on:
       - "extensions/prompt-trigger/src/envelope.ts"
       - "compose.yml"
       - "utils/check-message-agent-skill.sh"
+      # the suites this job runs must run when THEIR OWN inputs change — found
+      # in review: a PR touching fleet/docker-guard.sh or tests/** ran neither
+      # this job (paths did not match) nor dind-smoke (schedule + dispatch
+      # only), so the guard's 76 cases never met a guard change.
+      - "fleet/**"
+      - "utils/docker-shim.sh"
+      - "utils/list-agents.sh"
+      - "utils/check-compose-consistency.sh"
+      - "utils/check-skill-graph.sh"
+      - "utils/check-skill-versions.sh"
+      - "utils/check-extension-versions.sh"
+      - "tests/**"
+      - ".githooks/pre-commit"
+      - "Dockerfile.pi"
       - ".github/workflows/message-agent-skill-check.yml"
   pull_request:
     paths:
@@ -31,6 +45,20 @@ on:
       - "extensions/prompt-trigger/src/envelope.ts"
       - "compose.yml"
       - "utils/check-message-agent-skill.sh"
+      # the suites this job runs must run when THEIR OWN inputs change — found
+      # in review: a PR touching fleet/docker-guard.sh or tests/** ran neither
+      # this job (paths did not match) nor dind-smoke (schedule + dispatch
+      # only), so the guard's 76 cases never met a guard change.
+      - "fleet/**"
+      - "utils/docker-shim.sh"
+      - "utils/list-agents.sh"
+      - "utils/check-compose-consistency.sh"
+      - "utils/check-skill-graph.sh"
+      - "utils/check-skill-versions.sh"
+      - "utils/check-extension-versions.sh"
+      - "tests/**"
+      - ".githooks/pre-commit"
+      - "Dockerfile.pi"
       - ".github/workflows/message-agent-skill-check.yml"
 
 permissions:

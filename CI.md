@@ -139,7 +139,7 @@ flowchart LR
    | `utils/check-skill-versions.sh --strict` (main only) | each skill's header version has its `skill-<name>-<x.y.z>` tag **on the introducing commit**, and every tag names a skill that still exists or a documented rename |
    | `utils/check-extension-versions.sh` | `<ext>-<version>` tags match `package.json` |
    | `utils/check-compose-consistency.sh` | 15 agents: identity, workspace bind, telemetry id, skills (mount ⇔ `--skill` flag), mailbox wiring |
-   | `tests/docker-guard.test.sh` | the DinD guard's refusals — 76 cases, no daemon needed |
+   | `tests/docker-guard.test.sh` | the DinD guard's refusals — 76 cases, no daemon needed. The job's path filter covers `fleet/**`, `utils/docker-shim.sh`, `tests/**` and `Dockerfile.pi`, so a guard change always meets its own suite (it did not before: a guard-only PR matched neither this job nor the weekly smoke) |
    | `tests/run-step.test.sh` · `tests/run-bundle.test.sh` | the `run-task` helpers: the record survives interruption, parallel steps never clobber, bundles withhold secrets and require the report |
 
    The pre-commit hook runs the same family locally (compose consistency,
