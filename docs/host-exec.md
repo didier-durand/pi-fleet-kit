@@ -263,7 +263,7 @@ esac
   have no route to the host.
 - The sandbox image: `openssh-client` was **already baked in** (same apt
   layer as git/gnupg); the toolchain smoke now asserts it — **7 tools**
-  (git, gh, node, python3, uv, gpg, ssh) on both amd64 and arm64 — so no
+  (git, gh, node, python3, uv, gpg, ssh; the image also carries the Docker and gcloud clients) on both amd64 and arm64 — so no
   image change was needed at all.
 
 ## Change inventory (the whole diff, deliberately small)

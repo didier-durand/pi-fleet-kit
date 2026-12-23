@@ -133,9 +133,11 @@ jobs:
             gpg --version | head -1
             echo "ssh $(ssh -V 2>&1)"
             echo "docker $(/usr/bin/docker --version)"
+            echo "gcloud $(gcloud version 2>/dev/null | head -1 | cut -d' ' -f3-)"
+            gcloud version >/dev/null
           ')
           echo "$TOOLS"
-          [ "$(echo "$TOOLS" | wc -l)" = "8" ] || { echo "toolchain check failed: expected 8 tools" >&2; exit 1; }
+          [ "$(echo "$TOOLS" | wc -l)" = "9" ] || { echo "toolchain check failed: expected 9 tools" >&2; exit 1; }
           # collect the component versions FROM the image itself (its own
           # binaries report them) — they become content tags at promotion
           # the docker shim must exist AND delegate: a broken shim would look
@@ -187,9 +189,11 @@ jobs:
             gpg --version | head -1
             echo "ssh $(ssh -V 2>&1)"
             echo "docker $(/usr/bin/docker --version)"
+            echo "gcloud $(gcloud version 2>/dev/null | head -1 | cut -d' ' -f3-)"
+            gcloud version >/dev/null
           ')
           echo "$TOOLS"
-          [ "$(echo "$TOOLS" | wc -l)" = "8" ] || { echo "toolchain check failed: expected 8 tools" >&2; exit 1; }
+          [ "$(echo "$TOOLS" | wc -l)" = "9" ] || { echo "toolchain check failed: expected 9 tools" >&2; exit 1; }
           # integrity: both platforms are one manifest — the versions must agree
           ARM_PI="$(printf '%s' "$PI_OUT" | grep -oE '[0-9]+.[0-9]+.[0-9]+([-][0-9A-Za-z-]+)?' | head -1)"
           ARM_NODE="$(printf '%s\n' "$TOOLS" | sed -n 's/^node v//p')"
