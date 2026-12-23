@@ -13,7 +13,7 @@ description: >
 
 # Run live tests
 
-Skill version: 1.1.2 (semver — matches tag skill-run-live-tests-1.1.2)
+Skill version: 1.2.0 (semver — matches tag skill-run-live-tests-1.2.0)
 Author: Didier Durand
 Date: 2026-12-14
 
@@ -137,6 +137,38 @@ operations** — where most unfixed issues actually live:
 - **Observability is evidence**: capture the OTLP/Jaeger trace, the
   logs, the exit codes. A finding with a trace is actionable; a finding
   with a feeling is not.
+
+## Capturing a container's log: chronology is not free
+
+A measured trap, worth knowing before you write a gate:
+
+```bash
+docker run --rm alpine sh -c 'echo out 1; echo err 1 >&2; …' > log 2>&1   # ✗ NOT chronological
+```
+
+Without a TTY, `docker run` carries stdout and stderr as **two multiplexed
+streams** (each frame has an 8-byte header), and the client demultiplexes them
+back into separate file descriptors. A client-side `2>&1` then concatenates two
+streams that were reordered by that demultiplexing — so a failure line can sit
+far from the line that caused it. Measured: `err 1..8` arrived as a block before
+any `out` line, and the group order varied between runs.
+
+Two fixes, both measured stable:
+
+```bash
+docker run -t …                        # a pty: one raw stream, true order (needs a TTY-capable context)
+docker run … sh -c '<cmd> 2>&1'        # merge INSIDE the container: single stream leaves it  ← preferred for logs
+```
+
+The same applies to `docker compose run`: `-T` (no pty) means the same
+demultiplexing. Our own fleet test uses `compose run -T … 2>&1 | tail -N` for
+**diagnostics only** — its assertions read session files and OTLP spans, never
+the interleaved log — which is the right split: never assert on a stream whose
+order is not guaranteed.
+
+**Rule**: a gate whose evidence is a container's log must merge inside the
+container (or run with a pty); a gate that only *shows* the log for a human may
+accept the client-side `2>&1`, and must not parse it.
 
 ## Phase 5 — Reproduce, then report
 
