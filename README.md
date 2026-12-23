@@ -145,6 +145,10 @@ Each agent loads **only the skills assigned to it** — defined in
 | `pi-personal` | `best-practices-github`, `best-practices-linkedin`, `best-practices-publishing`, `best-practices-python`, `best-practices-substack`, `message-agent` |
 | `pi-testing-1` | `best-practices-github`, `best-practices-python`, `message-agent`, `prompt-agent`, `run-live-tests`, `write-code`, `write-pull-request`, `write-ticket` |
 | `pi-testing-2` | `best-practices-github`, `best-practices-python`, `message-agent`, `prompt-agent`, `run-live-tests`, `write-code`, `write-pull-request`, `write-ticket` |
+| `worker-a` | `best-practices-github`, `best-practices-python`, `message-agent`, `prompt-agent`, `write-code`, `write-pull-request` |
+| `worker-b` | `best-practices-github`, `best-practices-python`, `message-agent`, `prompt-agent`, `write-code`, `write-pull-request` |
+| `worker-c` | `best-practices-github`, `best-practices-python`, `message-agent`, `prompt-agent`, `write-code`, `write-pull-request` |
+| `worker-d` | `best-practices-github`, `best-practices-python`, `message-agent`, `prompt-agent`, `write-code`, `write-pull-request` |
 
 To change an agent's list: edit that service's two blocks in `compose.yml`
 (the mounts under `volumes:` and the `--skill` flags under `command:`), then
@@ -159,7 +163,7 @@ mirroring the host's setup.
 
 | File | Purpose |
 |---|---|
-| `compose.yml` | Defines the agent services. Currently eleven agents — `pi-fleet-kit`, `pi-developer-1`, `pi-coding-1`, `pi-coding-2`, `pi-review-1`, `pi-review-2`, `pi-research`, `pi-personal`, `pi-testing-1`, `pi-testing-2` — all running the `ghcr.io/didier-durand/pi-sandbox` image (CI-published, public), each with its own persistent Pi-home volume and a bind-mounted workspace under `$PI_FLEET_KIT_HOME/pi-agents/`. |
+| `compose.yml` | Defines the agent services. Currently fifteen agents — `pi-fleet-kit`, `pi-developer-1`, `pi-coding-1`, `pi-coding-2`, `pi-review-1`, `pi-review-2`, `pi-research`, `pi-personal`, `pi-testing-1`, `pi-testing-2` — all running the `ghcr.io/didier-durand/pi-sandbox` image (CI-published, public), each with its own persistent Pi-home volume and a bind-mounted workspace under `$PI_FLEET_KIT_HOME/pi-agents/`. |
 | `Dockerfile.pi` | Builds the `pi-sandbox` image: Node 24 base, git + ripgrep + GitHub CLI (`gh`, from the official cli.github.com apt repo), Python 3.12 (python-build-standalone, pinned release — satisfies the >= 3.12 requirement of the Substack publishing toolchain) + uv (the fleet's sole Python dependency manager — best-practices-python), `pi` installed globally, the entrypoint wrapper below, and a non-root `pi` user (least privilege — the agent runs unprivileged). CI also publishes it (private package) as `ghcr.io/didier-durand/pi-sandbox`. |
 | `utils/gen-fleet-registry.sh` | Generates `fleet/agent-registry.md` (the fleet "who does what" table) from `compose.yml`; the `fleet/` directory is mounted read-only into every agent at `/fleet`. |
 | `utils/check-extension.sh` · `utils/run-tests.sh` | CI helpers: per-extension sanity gate (manifest, CHANGELOG, tsc, npm-pack tarball, optional live-load smoke test) and unit tests under V8 coverage with a Markdown job summary — each driven by its own GitHub workflow. |

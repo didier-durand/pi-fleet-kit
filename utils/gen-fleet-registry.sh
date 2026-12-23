@@ -116,5 +116,5 @@ else
 
 ${table}
 HEADER
-  echo "registry written: $OUT ($(grep -c '^| pi-' "$OUT") agents)"
+  echo "registry written: $OUT ($(grep -cE '^\| [a-z]' "$OUT") agents)"
 fi

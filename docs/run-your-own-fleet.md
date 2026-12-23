@@ -34,6 +34,7 @@ $PI_FLEET_KIT_HOME/
 ```bash
 for a in $(utils/list-agents.sh); do
   mkdir -p "$PI_FLEET_KIT_HOME/pi-exchange/$a"
+  mkdir -p "$PI_FLEET_KIT_HOME/pi-agents/$a"      # the workspace bind source
 done
 ```
 

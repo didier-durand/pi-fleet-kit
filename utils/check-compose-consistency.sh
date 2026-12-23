@@ -46,7 +46,7 @@ VIOLATIONS="$(awk -v COUNTS=/tmp/.consistency-counts '
     line = $1; sub(/:$/, "", line); declared[line] = 1
     next
   }
-  sec != "volumes" && svc != "" && svc ~ /^pi-/ {
+  sec != "volumes" && svc != "" {   # agents are detected by their /workspace mount (ws below)
     line = $0
     if (line ~ ("[ -]" svc "-home:/home/pi/.pi/agent")) home[svc]++
     if (line ~ ("pi-agents/" svc ":")) ws[svc]++

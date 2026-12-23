@@ -1,0 +1,53 @@
+# Warp Launch Configuration: the four workers as ONE TAB GROUP.
+#
+# Why this file exists: Tab Configs (`~/.warp/tab_configs/*.toml`) cannot
+# create tab groups — a `group` key is an open Warp feature request (issues
+# #15252 and #16871), while the LEGACY Launch Configurations support
+# `tab_groups` today. So the workers are launched from here when the point is
+# the group, and from their individual tab configs when the point is one tab.
+#
+# Install: copy to $HOME/.warp/launch_configurations/ (macOS stable)
+#   warp/tabs_install.sh does this together with the tab configs.
+# Launch: Command Palette -> "Launch Configuration" -> "Pi workers", or
+#   File > Launch Configurations, or right-click the tab bar "+" button.
+#
+# `cwd` must be an ABSOLUTE path or "": Warp expands only ~ and {{param}}, and
+# a "~" here makes the configuration invisible in the picker. agent_run.sh
+# self-locates the repo, so the agent's own home is a safe cwd for all four.
+---
+name: Pi workers
+windows:
+  - tabs:
+      - title: worker-a
+        color: magenta
+        group: 0
+        layout:
+          cwd: ""
+          commands:
+            - exec: ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/warp/agent_run.sh worker-a
+      - title: worker-b
+        color: magenta
+        group: 0
+        layout:
+          cwd: ""
+          commands:
+            - exec: ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/warp/agent_run.sh worker-b
+      - title: worker-c
+        color: magenta
+        group: 0
+        layout:
+          cwd: ""
+          commands:
+            - exec: ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/warp/agent_run.sh worker-c
+      - title: worker-d
+        color: magenta
+        group: 0
+        layout:
+          cwd: ""
+          commands:
+            - exec: ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/warp/agent_run.sh worker-d
+    tab_groups:
+      - name: Workers
+        color: magenta
+        collapsed: false
+        pinned: true
