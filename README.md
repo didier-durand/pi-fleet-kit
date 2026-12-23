@@ -170,7 +170,7 @@ mirroring the host's setup.
 | File | Purpose |
 |---|---|
 | `compose.yml` | Defines the agent services. The agent roster is the table above (`compose.yml` is the source of truth) — all running the `ghcr.io/didier-durand/pi-sandbox` image (CI-published, public), each with its own persistent Pi-home volume and a bind-mounted workspace under `$PI_FLEET_KIT_HOME/pi-agents/`. |
-| `Dockerfile.pi` | Builds the `pi-sandbox` image: Node 24 base, git + ripgrep + GitHub CLI (`gh`, from the official cli.github.com apt repo), Python 3.12 (python-build-standalone, pinned release — satisfies the >= 3.12 requirement of the Substack publishing toolchain) + uv (the fleet's sole Python dependency manager — best-practices-python), **the Docker CLI + compose plugin** (static, pinned — the guard shim in `PATH` fronts it; agents without `DOCKER_HOST` get a clear refusal), **the Google Cloud CLI** (versioned archive, pinned, both architectures; the arm archive has no interpreter of its own, so both run on the image's `python3` via `CLOUDSDK_PYTHON`), `pi` installed globally, the entrypoint wrapper below, and a non-root `pi` user (least privilege — the agent runs unprivileged). CI asserts **9 tools** on amd64 and arm64 and publishes it as `ghcr.io/didier-durand/pi-sandbox`. |
+| `Dockerfile.pi` | Builds the `pi-sandbox` image: Node 24 base, git + ripgrep + GitHub CLI (`gh`, from the official cli.github.com apt repo), Python 3.12 (python-build-standalone, pinned release — satisfies the >= 3.12 requirement of the Substack publishing toolchain) + uv (the fleet's sole Python dependency manager — best-practices-python), **the Docker CLI + compose plugin** (static, pinned — the guard shim in `PATH` fronts it; agents without `DOCKER_HOST` get a clear refusal), **the Google Cloud CLI** (versioned archive, pinned, both architectures; the arm archive has no interpreter of its own, so both run on the image's `python3` via `CLOUDSDK_PYTHON`), `pi` installed globally, the entrypoint wrapper below, and a non-root `pi` user (least privilege — the agent runs unprivileged). CI asserts **9 tools** on both arches on main (and on the native arch for every pull request) and publishes it as `ghcr.io/didier-durand/pi-sandbox`. |
 | `utils/gen-fleet-registry.sh` | Generates `fleet/agent-registry.md` (the fleet "who does what" table) from `compose.yml`; the `fleet/` directory is mounted read-only into every agent at `/fleet`. |
 | `utils/check-extension.sh` · `utils/run-tests.sh` | CI helpers: per-extension sanity gate (manifest, CHANGELOG, tsc, npm-pack tarball, optional live-load smoke test) and unit tests under V8 coverage with a Markdown job summary — each driven by its own GitHub workflow. |
 | `utils/entrypoint.sh` | Container entrypoint. Before handing off to `pi`, it configures the agent's git environment from env vars passed by Compose: commit identity (`GITHUB_USER_NAME`/`GITHUB_USER_EMAIL` — per agent: each mounts the shared signing key (`.ssh/pi-agent-signing`; format via the sibling `.format` file — `gpg` imports the mounted key into the boot keyring and signs with the key matching the agent's email; default `ssh`) and commits under its own registered address `durand.didier+pi-<agent>@gmail.com`) and a token-based git credential helper (`GITHUB_TOKEN`) — the container has no keyring, so auth must come from the environment. Warns loudly at start when a credential is empty (the bare `- GITHUB_TOKEN` passthrough passes an unset host var silently as empty — the cause of most "cannot commit" surprises). **Signing is mandatory**: it refuses to boot without the signing key — the full model in [docs/signing-attribution.md](docs/signing-attribution.md). |
@@ -314,9 +314,12 @@ Rules that follow from the fleet's own:
 - **Scoped, not shared** — one service account per agent (or per pool): the
   attribution that the mailbox and the commit signature give you is worthless if
   every agent acts as the same GCP principal.
-- **`CLOUDSDK_CONFIG` inside the agent's home volume** if the agent should stay
-  authenticated across restarts; the default (`~/.config/gcloud`) already is in
-  the persistent home, so nothing to do unless you moved `HOME`.
+- **`CLOUDSDK_CONFIG` is already inside the agent's persistent volume**
+  (`/home/pi/.pi/agent/gcloud`, set in the image). This is not cosmetic: an agent's
+  **only** persistent path is `/home/pi/.pi/agent` — nothing else under `/home/pi`
+  is mounted — so gcloud's default `~/.config/gcloud` would lose every credential
+  on the next container recreation. Per-agent by construction, which is also why
+  one principal per agent fits.
 - **Verify from inside the container**:
   `docker exec pi-coding-1 gcloud auth list` and
   `docker exec pi-coding-1 gcloud config get-value project`.

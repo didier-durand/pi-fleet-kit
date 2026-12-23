@@ -33,8 +33,11 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      # arm64 is built via emulation on the amd64 runner
+      # arm64 is built via emulation on the amd64 runner — only on the
+      # main/tag/schedule path: a PR builds the native platform and would pay
+      # the emulation startup for nothing
       - uses: docker/setup-qemu-action@v4
+        if: github.event_name != 'pull_request'
         with:
           platforms: arm64
 
