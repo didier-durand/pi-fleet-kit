@@ -1,8 +1,38 @@
-# The hand-off — one archive, by path, with the report inside
+# The hand-off — two archives, by path, with the report inside both
 
-Loaded from `SKILL.md` §*Deliverables*. The rule is one line: **everything the
-requester asked for lives in `03-artifacts/`, and goes out as one archive with the
-report inside it.** This file holds the mechanics and the reasons.
+Loaded from `SKILL.md` §*Deliverables*. The rule: **everything the requester asked
+for lives in `03-artifacts/`, the record lives in the run directory, and both
+leave as archives** — because the requester cannot read your workspace. This file
+holds the mechanics and the reasons.
+
+## Two archives, because one cannot serve both audiences
+
+| Archive | Contains | Who reads it |
+|---|---|---|
+| `<slug>-<date>.tar.gz` | `03-artifacts/**`, `05-report.md`, the manifest, large-log extracts | the requester, reviewing the result |
+| `<slug>-<date>-evidence.tar.gz` | `00-mandate.md`, `01-commands.log`, full `02-output/**`, `04-observations.md`, `05-report.md`, `EVIDENCE-NOTES.txt` | the requester, *analysing a failure* |
+
+A single archive forces a bad trade: ship the full logs and the deliverable
+becomes a 2 GB download; drop them and the requester cannot analyse anything. The
+split is the same one the run directory already makes between `03-artifacts/` and
+`02-output/`, carried to the hand-off.
+
+**The constraint that makes this necessary:** each agent mounts only its own
+`pi-agents/<agent>` as `/workspace` (see `compose.yml`); `/exchange` is the only
+shared tree. A report saying "evidence: the run directory" therefore points at a
+path the requester cannot open — the evidence archive is the channel, not a
+courtesy.
+
+## Size discipline
+
+`PI_EVIDENCE_MAX_FILE_BYTES` (default 50 MB) caps per-file size. A file above it
+is replaced by `head`/`tail` extracts of 2 MB each and listed in
+`EVIDENCE-NOTES.txt` with its original size and sha256. The substitutes are named,
+counted and hashed — an analysis that loses a middle section must say so, or the
+next reader will trust a truncated log as complete.
+
+`--only deliverable` / `--only evidence` produce one of the two, for the case
+where the requester asks for a specific one.
 
 ## Why one place, not a list of paths
 

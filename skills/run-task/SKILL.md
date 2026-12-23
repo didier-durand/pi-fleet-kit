@@ -14,7 +14,7 @@ description: >
 
 # Run a task
 
-Skill version: 1.5.0 (semver — matches tag skill-run-task-1.5.0)
+Skill version: 1.6.0 (semver — matches tag skill-run-task-1.6.0)
 Author: Didier Durand
 Date: 2026-12-23
 
@@ -52,7 +52,7 @@ run directory becomes noise in the author's PR — before the first command:
 ├── 03-artifacts/        # THE DELIVERABLES + evidence samples + MANIFEST.txt
 ├── 04-observations.md   # what you noticed, in the order you noticed it
 ├── 05-report.md         # the report you send back (last file written)
-└── 06-bundle/           # <slug>-<date>.tar.gz + .sha256 — the hand-off
+└── 06-bundle/           # <slug>-<date>[-evidence].tar.gz + .sha256
 ```
 
 **Let the helper write the record.** `scripts/run-step.sh` wraps one command and
@@ -169,8 +169,8 @@ apply it and list it as a deviation.
 (`02-output/03-step.run1`, `.run2`) and report the difference — a result that
 appears only the second time is a finding.
 
-**Long tasks** (minutes to hours): start them detached and poll — never hold a
-session hostage to a `sleep`:
+**Long tasks**: start them detached and poll — never hold a session hostage to a
+`sleep`:
 
 ```bash
 nohup <cmd> >02-output/05-longrun.out 2>02-output/05-longrun.err &
@@ -195,23 +195,23 @@ client demultiplexes them, so a client-side `2>&1` is not chronological — use
 `-t`, or merge inside the container (`sh -c '<cmd> 2>&1'`). If order matters to
 your conclusion, never infer it from a merged stream.
 
-## Deliverables — one place, one archive
+## Deliverables — one place, two archives
 
-Everything the requester asked for goes into **`03-artifacts/`**, named the way
-they asked (no shape named? ask before producing one). `02-output/` is the
-*proof of how* it was made — the two never mix: whoever opens the deliverable
-directory must see what they asked for, not a log dump beside it. Hand it over as
-**one archive**, never a list of paths that forces them to reconstruct your run:
+Everything the requester asked for goes into **`03-artifacts/`** (no shape named?
+ask first); `02-output/` is the proof of *how* it was made, and the two never mix.
 
 ```bash
 PI_RUN_DIR=$RUN scripts/bundle.sh migrate-users
-# → 06-bundle/migrate-users-2026-12-23.tar.gz + .sha256 (report and extracts inside)
+# → migrate-users-<date>.tar.gz           deliverable: artifacts + report
+# → migrate-users-<date>-evidence.tar.gz  record: commands.log, full output, …
+# each with a .sha256
 ```
 
-It requires the report, excludes raw logs, withholds credential-shaped files
-loudly, and replaces rather than duplicates. Deliver **by path**
-(`/exchange/<agent>/`) and cite size + sha256; never inline the content. Reasons
-and the "the deliverable is a PR, not a file" case: `references/bundle.md`.
+Two, because **the requester cannot read your workspace** (each agent mounts only
+its own `pi-agents/<agent>`): "see the run directory" is a path they cannot open. Both refuse to exist without the report, both withhold credential-shaped
+files loudly, oversized evidence is substituted by extracts and named in
+`EVIDENCE-NOTES.txt`, and both travel **by path** (`/exchange/<agent>/`) with size
+and sha256 cited. Details: `references/bundle.md`.
 
 ## Verify the end state — exit code zero is not "done"
 
@@ -277,12 +277,12 @@ never pivot into a test campaign; offer one as a new order.
   never run a destructive step without a recorded backup, nor any step without a
   timeout.
 - **Never put the run directory inside the target repository**, and never hand
-  over a scattered list of files: one place, one archive, report inside.
+  over a scattered list of files: one place, two archives, report in both.
 - **Never lose raw output** (no truncating pipes, no merged streams where order
   matters, no `rm` before the report is sent) and **never write a secret** into
   the run directory.
 - **Never report DONE without the end-state check**, nor an unverified criterion
-  as verified — and never re-run to make a red result green.
+  as verified — and never re-run to make red green.
 - **Never fix and call it done** — record, report, escalate; the author owns the
   fix.
 

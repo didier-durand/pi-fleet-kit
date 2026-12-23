@@ -29,7 +29,7 @@ head -c 40 /dev/zero >"$d/02-output/01-build.out"     # full log: must NOT ship
 PI_RUN_DIR="$d" bash "$BUNDLE" demo >/dev/null 2>&1
 rc=$?
 [[ $rc -eq 0 ]] && ok "bundles without error" || bad "bundles without error" "rc=$rc"
-arc="$(ls "$d"/06-bundle/*.tar.gz 2>/dev/null | head -1)"
+arc="$(ls "$d"/06-bundle/*.tar.gz 2>/dev/null | grep -v evidence | head -1)"
 [[ -n "$arc" ]] && ok "archive created in 06-bundle/" || bad "archive created" "none found"
 [[ -e "$arc.sha256" ]] && ok "sha256 sidecar written" || bad "sha256 sidecar" "missing"
 listing="$(tar -tzf "$arc" 2>/dev/null)"
@@ -43,7 +43,7 @@ echo 'TOKEN=x' >"$d/03-artifacts/.env"
 echo 'k' >"$d/03-artifacts/server.pem"
 echo 'priv' >"$d/03-artifacts/id_ed25519"
 out="$(PI_RUN_DIR="$d" bash "$BUNDLE" demo 2>&1)"
-listing="$(tar -tzf "$(ls "$d"/06-bundle/*.tar.gz | head -1)" 2>/dev/null)"
+listing="$(tar -tzf "$(ls "$d"/06-bundle/*.tar.gz | grep -v evidence | head -1)" 2>/dev/null)"
 if grep -Eq '\.env|\.pem|id_ed25519' <<<"$listing"; then
 	bad "credential-shaped files withheld" "$listing"
 else
@@ -52,7 +52,7 @@ fi
 grep -q WITHHELD <<<"$out" && ok "withheld files are announced" || bad "withheld announced" "$out"
 
 # re-running replaces the archive instead of duplicating entries
-arc="$(ls "$d"/06-bundle/*.tar.gz | head -1)"
+arc="$(ls "$d"/06-bundle/*.tar.gz | grep -v evidence | head -1)"
 before="$(tar -tzf "$arc" | wc -l | tr -d ' ')"
 PI_RUN_DIR="$d" bash "$BUNDLE" demo >/dev/null 2>&1
 after="$(tar -tzf "$arc" | wc -l | tr -d ' ')"
@@ -63,6 +63,40 @@ after="$(tar -tzf "$arc" | wc -l | tr -d ' ')"
 want="$(cd "$d/06-bundle" && { sha256sum "$(basename "$arc")" 2>/dev/null || shasum -a 256 "$(basename "$arc")"; } | awk '{print $1}')"
 [[ "$(cat "$arc.sha256")" == "$want" ]] && ok "sha256 sidecar matches the archive" \
 	|| bad "sha256 matches" "sidecar=$(cat "$arc.sha256") actual=$want"
+
+echo "run-bundle: two archives"
+
+d="$(prep two)"
+echo '{"rows":1}' >"$d/03-artifacts/result.json"
+echo "log line" >"$d/01-commands.log"
+printf 'mandate\n' >"$d/00-mandate.md"
+printf 'obs\n' >"$d/04-observations.md"
+echo "env" >"$d/02-output/00-env.txt"
+PI_RUN_DIR="$d" bash "$BUNDLE" two >/dev/null 2>&1
+deliv="$(ls "$d"/06-bundle/two-*.tar.gz 2>/dev/null | grep -v evidence | head -1)"
+evid="$(ls "$d"/06-bundle/two-*-evidence.tar.gz 2>/dev/null | head -1)"
+[[ -n "$deliv" && -n "$evid" ]] && ok "both archives produced" || bad "both archives" "deliv=$deliv evid=$evid"
+dl="$(tar -tzf "$deliv" 2>/dev/null)"
+el="$(tar -tzf "$evid" 2>/dev/null)"
+grep -qx '03-artifacts/result.json' <<<"$dl" && ok "deliverable carries the artifacts" || bad "deliverable artifacts" "$dl"
+if grep -qx '01-commands.log' <<<"$dl"; then bad "deliverable excludes the record" "01-commands.log shipped"; else ok "deliverable excludes the record"; fi
+for want in 00-mandate.md 01-commands.log 02-output/00-env.txt 04-observations.md; do
+	grep -qx "$want" <<<"$el" || bad "evidence carries $want" "$el"
+done
+grep -qx '06-bundle/EVIDENCE-NOTES.txt' <<<"$el" && ok "evidence carries its notes" || bad "evidence notes" "$el"
+[[ -e "$evid.sha256" && -e "$deliv.sha256" ]] && ok "both archives have a sha256 sidecar" \
+	|| bad "sha256 sidecars" "missing"
+
+d2="$(prep big)"
+head -c 400 /dev/zero >"$d2/02-output/05-huge.out"
+PI_RUN_DIR="$d2" PI_EVIDENCE_MAX_FILE_BYTES=100 bash "$BUNDLE" big >/dev/null 2>&1
+evid2="$(ls "$d2"/06-bundle/big-*-evidence.tar.gz | head -1)"
+el2="$(tar -tzf "$evid2")"
+grep -q '05-huge.out.head' <<<"$el2" && grep -q '05-huge.out.tail' <<<"$el2" \
+	&& ok "oversized evidence is substituted by extracts" || bad "oversized substitution" "$el2"
+notes="$(tar -xzOf "$evid2" 06-bundle/EVIDENCE-NOTES.txt 2>/dev/null)"
+grep -q 'SUBSTITUTED: 02-output/05-huge.out' <<<"$notes" && ok "the substitution is documented" \
+	|| bad "substitution documented" "$notes"
 
 echo "run-bundle: refusals"
 rc_of() { PI_RUN_DIR="${RD:-}" bash "$BUNDLE" "$1" >/dev/null 2>&1; echo $?; }
