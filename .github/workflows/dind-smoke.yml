@@ -108,6 +108,30 @@ jobs:
           fi
           echo "ok: cross-team daemon refused"
 
+      - name: The worker pool drives its home daemon and no other
+        shell: bash
+        env:
+          PI_AGENT_ID: pi-worker-b
+          PI_DIND_TEAM: "1"
+          DOCKER_HOST: tcp://pi-dind-1:2375
+        run: |
+          set -euo pipefail
+          bash fleet/docker-guard.sh version --format '{{.Server.Version}}'
+          echo "ok: pi-worker-b (home team 1) drives pi-dind-1"
+          if PI_AGENT_ID=pi-worker-c PI_DIND_TEAM=2 \
+             DOCKER_HOST=tcp://pi-dind-1:2375 bash fleet/docker-guard.sh ps 2>/dev/null; then
+            echo "::error::a team-2 worker reached pi-dind-1"; exit 1
+          fi
+          echo "ok: pi-worker-c (home team 2) refused on pi-dind-1"
+          # the declaration is what stops it: same agent, no declaration, is
+          # classified cross-cutting — this asserts the behaviour the docs claim
+          if PI_AGENT_ID=pi-worker-c PI_DIND_TEAM=2 \
+             DOCKER_HOST=tcp://pi-dind-2:2375 bash fleet/docker-guard.sh info >/dev/null 2>&1; then
+            echo "ok: pi-worker-c reaches its own daemon"
+          else
+            echo "::error::pi-worker-c could not reach its own daemon"; exit 1
+          fi
+
       - name: Daemon logs on failure
         if: failure()
         shell: bash

@@ -95,6 +95,18 @@ Because the entrypoint and the image move together, this follows the rebuild
 cycle in `run-your-own-fleet.md` §3.1b: CI build → `docker pull` → recreate
 the container. The toolchain smoke gains an eighth tool (`docker --version`).
 
+**How the guard knows an agent's team.** It reads `PI_DIND_TEAM` when the
+compose file sets it, and only falls back to a numeric name suffix otherwise.
+The declaration exists because the worker pool is named with letters
+(`pi-worker-a`…`pi-worker-d`): without it the guard would classify a worker as a
+cross-cutting role and let it reach **any** daemon — the check would have
+silently degraded to *allow*, which is the one failure mode a boundary check must
+not have. With it, a mis-wired worker is refused loudly:
+
+```text
+refusing: pi-worker-a (home team 1) is wired to a daemon of another team (tcp://pi-dind-2:2375)
+```
+
 **The worker pool.** The four `pi-worker-*` agents also carry `DOCKER_HOST`, each
 pointing at its **home team's** daemon (`a`,`b` → `pi-dind-1`; `c`,`d` →
 `pi-dind-2`). They are the fleet's long-task executors, and long tasks are

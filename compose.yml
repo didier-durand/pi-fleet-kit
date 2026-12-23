@@ -843,6 +843,11 @@ services:
       # The guard in /fleet refuses a daemon of another team.
       - DOCKER_HOST=tcp://pi-dind-1:2375
       - PI_DIND=1
+      - PI_DIND_TEAM=1
+      # Home team for the guard's boundary check (the name has no
+      # numeric suffix to infer it from):
+      # Home team for the guard's boundary check (the name has no
+      # numeric suffix to infer it from):
       - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-testing-1
       # content capture (owner's decision): prompts, answers and
       # tool I/O land on the spans as pi.content.text — R2 redaction applies
@@ -931,6 +936,11 @@ services:
       # The guard in /fleet refuses a daemon of another team.
       - DOCKER_HOST=tcp://pi-dind-2:2375
       - PI_DIND=1
+      - PI_DIND_TEAM=2
+      # Home team for the guard's boundary check (the name has no
+      # numeric suffix to infer it from):
+      # Home team for the guard's boundary check (the name has no
+      # numeric suffix to infer it from):
       - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-testing-2
       # content capture (owner's decision): prompts, answers and
       # tool I/O land on the spans as pi.content.text — R2 redaction applies
@@ -1114,6 +1124,7 @@ services:
       # dind-1-net is the only route to pi-dind-1, and no other team is on it.
       - DOCKER_HOST=tcp://pi-dind-1:2375
       - PI_DIND=1
+      - PI_DIND_TEAM=1
       # Mailbox bridge: ACTIVE (the entrypoint derives /exchange/<agent id>)
       - PI_MAILBOX=1
     networks:
@@ -1181,6 +1192,7 @@ services:
       # dind-1-net is the only route to pi-dind-1, and no other team is on it.
       - DOCKER_HOST=tcp://pi-dind-1:2375
       - PI_DIND=1
+      - PI_DIND_TEAM=1
       # Mailbox bridge: ACTIVE (the entrypoint derives /exchange/<agent id>)
       - PI_MAILBOX=1
     networks:
@@ -1248,6 +1260,7 @@ services:
       # dind-2-net is the only route to pi-dind-2, and no other team is on it.
       - DOCKER_HOST=tcp://pi-dind-2:2375
       - PI_DIND=1
+      - PI_DIND_TEAM=2
       # Mailbox bridge: ACTIVE (the entrypoint derives /exchange/<agent id>)
       - PI_MAILBOX=1
     networks:
@@ -1315,6 +1328,7 @@ services:
       # dind-2-net is the only route to pi-dind-2, and no other team is on it.
       - DOCKER_HOST=tcp://pi-dind-2:2375
       - PI_DIND=1
+      - PI_DIND_TEAM=2
       # Mailbox bridge: ACTIVE (the entrypoint derives /exchange/<agent id>)
       - PI_MAILBOX=1
     networks:

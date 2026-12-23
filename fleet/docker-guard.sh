@@ -40,13 +40,19 @@ agent="${PI_AGENT_ID:-}"
 	|| refuse "DOCKER_HOST must be tcp://pi-dind-<team>:2375 (got ${DOCKER_HOST})"
 daemon_team="${BASH_REMATCH[1]}"
 
-my_team=""
-case "$agent" in
-	*-[0-9]) my_team="${agent##*-}" ;;
-	*) my_team="" ;;   # cross-cutting role: belongs to no team, any daemon is fine
-esac
+# Home team: declared explicitly when the name does not carry it (the worker
+# pool: pi-worker-a..d), otherwise inferred from a numeric suffix. A suffix-less
+# agent with no declaration is a cross-cutting role — any daemon is fine.
+my_team="${PI_DIND_TEAM:-}"
+if [[ -z "$my_team" ]]; then
+	case "$agent" in
+		*-[0-9]) my_team="${agent##*-}" ;;
+		*) my_team="" ;;
+	esac
+fi
+[[ -z "$my_team" || "$my_team" =~ ^[0-9]+$ ]] 	|| refuse "PI_DIND_TEAM must be a team number (got ${PI_DIND_TEAM})"
 if [[ -n "$my_team" && "$my_team" != "$daemon_team" ]]; then
-	refuse "$agent is wired to a daemon of another team (${DOCKER_HOST})"
+	refuse "$agent (home team ${my_team}) is wired to a daemon of another team (${DOCKER_HOST})"
 fi
 
 prefix="${agent}-"
