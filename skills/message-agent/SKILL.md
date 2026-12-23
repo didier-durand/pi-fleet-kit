@@ -11,7 +11,7 @@ description: >
 
 # Mailbox: message a peer agent
 
-Skill version: 1.9.0 (semver — matches tag skill-message-agent-1.9.0)
+Skill version: 1.9.1 (semver — matches tag skill-message-agent-1.9.1)
 Author: Didier Durand
 Date: 2026-11-30
 
@@ -96,7 +96,8 @@ the fleet keeps the suffix convention intact.
 | Recipient exchange dir exists: `"$PI_TRIGGER_DIR/../<to>"` | missing | Unknown or unwired recipient — list peers with `ls "$PI_TRIGGER_DIR/.."` and confirm the exact id with the user; stop |
 
 The full fleet roster: `pi-fleet-kit` `pi-developer-1` `pi-developer-2` `pi-coding-1`
-`pi-coding-2` `pi-review-1` `pi-review-2` `pi-research` `pi-personal` `pi-testing-1` `pi-testing-2` (the recipient id is the
+`pi-coding-2` `pi-review-1` `pi-review-2` `pi-research` `pi-personal` `pi-testing-1` `pi-testing-2`
+`worker-a` `worker-b` `worker-c` `worker-d` (the recipient id is the
 exchange dir name, nothing else).
 
 ## Procedure
