@@ -167,6 +167,18 @@ otlp-collector       jaeger            otel-watchdog
 name (e.g. `pi-*`), the guard refuses to run at all. An operator cannot widen the
 grant into the fleet by accident.
 
+### Two failure modes that must not be confused
+
+| Situation | Message | Meaning |
+|---|---|---|
+| no policy file, or no pattern matches | *"not in this agent's exec allowlist (…/<agent>.allow)"* | a **policy decision** — ask the operator |
+| the file exists but cannot be read | *"could not be checked … infrastructure fault, not a policy decision — retry"* | a **fault** — retry, do not report a capability change |
+
+The distinction was added after a testing agent lost ~60 s of scan polling to a
+transient read error that looked exactly like a revoked permission. The guard now
+retries a read three times before saying anything, and never reports a fault as a
+policy answer.
+
 ### Creating the policy — the operator does it, no agent can
 
 ```bash

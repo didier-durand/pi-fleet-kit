@@ -208,10 +208,31 @@ network_allowed() {  # network_allowed <name> → 0 if attachable
 	return 1
 }
 
+# Returns 0 with patterns on stdout, 1 when there is no policy file, 2 when the
+# file exists but could not be read. The distinction matters: 1 is a policy
+# decision ("no foreign exec"), 2 is an infrastructure fault and must not be
+# reported as a capability change (pi-testing-2 lost ~60s of polling to exactly
+# that, and recorded an "unreadable" poll line).
 allow_patterns() {
-	local f="${PI_GUARD_POLICY_DIR:-/fleet-policy}/${agent}.allow"
-	[[ -r "$f" ]] || return 1
-	awk '!/^[[:space:]]*#/ && NF {print}' "$f"
+	local f="${PI_GUARD_POLICY_DIR:-/fleet-policy}/${agent}.allow" out
+	[[ -e "$f" ]] || return 1
+	[[ -s "$f" ]] || return 0            # empty file: a policy with no patterns
+	out="$(awk '!/^[[:space:]]*#/ && NF {print}' "$f" 2>/dev/null)" || return 2
+	printf '%s\n' "$out"
+	return 0
+}
+
+# policy_patterns — allow_patterns with a short retry, so a transient read error
+# (a bind mount hiccup under load) does not become a refusal
+policy_patterns() {
+	local try out rc
+	for try in 1 2 3; do
+		out="$(allow_patterns)"; rc=$?
+		(( rc == 0 )) && { printf '%s\n' "$out"; return 0; }
+		(( rc == 1 )) && return 1        # no file: a decision, not a fault
+		sleep 0.05
+	done
+	return 2
 }
 
 validate_exec_allow() {
@@ -239,11 +260,16 @@ target_ok() {
 	local n="$1" pat
 	is_protected "$n" && refuse "$n is fleet infrastructure — not a target"
 	case "$n" in "$prefix"*) return 0 ;; esac
+	local rc=0
 	while IFS= read -r pat; do
 		[[ -n "$pat" ]] || continue
 		# shellcheck disable=SC2254
 		case "$n" in $pat) return 0 ;; esac
-	done < <(allow_patterns || true)
+	done < <(policy_patterns || true)
+	policy_patterns >/dev/null || rc=$?   # '|| rc=$?' so set -e cannot swallow it
+	if (( rc == 2 )); then
+		refuse "$n could not be checked: the policy file ${PI_GUARD_POLICY_DIR:-/fleet-policy}/${agent}.allow exists but could not be read (transient mount error?). This is an infrastructure fault, not a policy decision — retry the command."
+	fi
 	refuse "$n is not yours and not in this agent's exec allowlist (${PI_GUARD_POLICY_DIR:-/fleet-policy}/${agent}.allow — created by the operator on the host, docs/host-proxy.md)"
 }
 
@@ -712,7 +738,7 @@ case "$verb" in
 		case "$verb" in
 			logs)    value_flags="--tail --since --until -n" ;;
 			exec)    value_flags="-e --env -u --user -w --workdir" ;;
-			inspect) value_flags="--type --format" ;;
+			inspect) value_flags="--type --format -f" ;;
 			stats)   value_flags="--format" ;;
 			*)       value_flags="" ;;
 		esac

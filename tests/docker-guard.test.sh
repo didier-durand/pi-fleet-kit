@@ -357,6 +357,14 @@ HP_GRANT=CONTAINERS,EXEC,IMAGES,POST TEAM=1 run_hp "pool grant: restart refused"
 TEAM=1 run_hp "team grant: start allowed"                                        exec pi-testing-1 start pi-testing-1-x
 TEAM=1 run_hp "team grant: restart allowed"                                      exec pi-testing-1 restart pi-testing-1-x
 
+# --- inspect -f: the short form must be a value flag, not a target ----------
+TEAM=1 run_hp "inspect -f: template is not a target"      exec   pi-testing-1 inspect -f '{{.State.Status}}' pi-testing-1-x
+TEAM=1 run_hp "inspect --format: template is not a target" exec   pi-testing-1 inspect --format '{{.State.Status}}' pi-testing-1-x
+
+# --- a policy READ failure is an infrastructure fault, not a decision -------
+BROKEN_POLICY="$(mktemp -d)"; mkdir -p "$BROKEN_POLICY/pi-worker-a.allow"
+HP_POLICY="$BROKEN_POLICY" TEAM=1 run_hp "unreadable policy: says so, not 'not allowed'" "infrastructure fault" pi-worker-a exec pentest-lab-1 id
+
 # --- network policy: the same file-based control as containers --------------
 TEAM=1 run_hp "network policy: lab network allowed"        exec   pi-worker-a run --network pentest-lab-2 alpine true
 TEAM=1 run_hp "network policy: fleet network still refused" "never attachable" pi-worker-a run --network pi-agents_default alpine true
