@@ -324,6 +324,11 @@ rewrite_volume_spec() {
 			if [[ "$src" == "$prefix"* ]]; then
 				printf '%s' "$spec"          # already ours: unchanged
 			else
+				# NOT the volume the caller named: Docker will create an empty
+				# one under the agent's scope. Silent substitution is the worst
+				# failure mode here (a skill reading "its" fixtures gets an empty
+				# directory and no error), so it is announced.
+				echo "[guard] volume '$src' → '${prefix}${src}' (agent scope: a different volume, created empty if absent)" >&2
 				printf '%s%s:%s' "$prefix" "$src" "$rest"
 			fi ;;
 	esac
@@ -351,6 +356,7 @@ rewrite_mount_spec() {
 			[[ "$src" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] \
 				|| refuse "volume source '$src' must be a plain volume name"
 			if [[ "$src" == "$prefix"* ]]; then printf '%s' "$spec"; return 0; fi
+			echo "[guard] volume '$src' → '${prefix}${src}' (agent scope: a different volume, created empty if absent)" >&2
 			for part in "${parts[@]}"; do
 				case "$part" in
 					source=*) kept+=("source=${prefix}${src}") ;;

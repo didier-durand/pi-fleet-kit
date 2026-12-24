@@ -431,6 +431,42 @@ calls, and it may only remove what it created.**
 | `volumes:` / `networks:` declared in the file | `docker network create pi-<agent>-<name>` (own prefix) or a network the policy names | nothing is created implicitly |
 | `depends_on`, healthchecks, profiles | not expressible | the skill must poll explicitly |
 
+### Where the mapping is NOT mechanical — three cases from a live lab
+
+`pi-testing-2` translated a real compose-based lab skill and hit three places where
+the table above is wrong if applied mechanically. They are in the doc because they
+were found empirically, not by reading.
+
+**1. `up -d` of a service with a static address is not `run -d`.** The lab's strix
+service declares `networks.lab.ipv4_address: 10.200.4.45`, and the lab's nftables
+ruleset binds the bridge by name (`iifname labbr2`). A fresh container on
+`--network pentest-lab-2` cannot take that address (the running container holds it),
+gets an IPAM address under a different name, and is therefore a **different network
+citizen** than the one the rules were written for. Mechanically possible,
+semantically wrong. The honest mapping: **the lab owns that container** — a skill
+attaches to it (`exec`) or the operator pre-provisions it.
+
+**2. `compose run --rm` maps to `exec`, not to `run`.** For the same reason. The
+corollary of "may only remove what it created" is **"may only exec into what the lab
+created"**.
+
+**3. Declared volumes are not addressable by the name the file uses.** Compose
+prefixes with the project name (`strix-runs` → `pentest-lab-2_strix-runs`), and the
+guard prefixes again for the agent (`→ pi-<agent>-pentest-lab-2_strix-runs`), which
+Docker then **creates empty**. The observed shape was `rc=0` and an empty directory:
+no error, wrong data — the worst failure mode for a skill that "reads its fixtures
+from a declared volume". The guard now announces every rewrite:
+
+```text
+[guard] volume 'pentest-lab-2_strix-runs' → 'pi-testing-2-pentest-lab-2_strix-runs'
+        (agent scope: a different volume, created empty if absent)
+```
+
+so the substitution is visible in the record instead of being inferred from an empty
+listing. Reading a lab's volume is **not** supported today: `VOLUMES` is not granted
+on any proxy, and a grant would need the same policy treatment as containers and
+networks before it could be safe.
+
 Three consequences a skill author must accept:
 
 1. **No implicit resources.** A compose file creates networks and volumes as a side

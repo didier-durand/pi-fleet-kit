@@ -48,6 +48,8 @@ run_case() {
 	out="$(PI_AGENT_ID="$agent" DOCKER_HOST="$host" PI_REAL_DOCKER="$STUB_DIR/docker" \
 		PI_DIND_TEAM="${TEAM:-}" bash "$GUARD" "$@" 2>&1)"
 	rc=$?
+	# audit lines ([guard] …) are expected output, not the result
+	out="$(printf '%s\n' "$out" | grep -v '^\[guard\] ' || true)"
 	ok=1
 	case "$expect" in
 		exec)   { [[ $rc -eq 0 && "$out" == EXEC* ]]; } || ok=0 ;;
@@ -360,6 +362,35 @@ TEAM=1 run_hp "team grant: restart allowed"                                     
 # --- inspect -f: the short form must be a value flag, not a target ----------
 TEAM=1 run_hp "inspect -f: template is not a target"      exec   pi-testing-1 inspect -f '{{.State.Status}}' pi-testing-1-x
 TEAM=1 run_hp "inspect --format: template is not a target" exec   pi-testing-1 inspect --format '{{.State.Status}}' pi-testing-1-x
+
+# --- a rewritten volume name is a DIFFERENT volume: it must be announced -----
+# pi-testing-2 mounted a lab volume read-only, got rc=0 and an EMPTY directory:
+# the guard had prefixed the name, Docker created a fresh empty volume, and
+# nothing said so. Silent substitution is the worst failure mode here.
+vol_audit() {  # vol_audit <name> <expect-substring> <args…>
+	local name="$1" expect="$2"; shift 2
+	local out
+	out="$(PI_AGENT_ID=pi-worker-a DOCKER_HOST="tcp://pi-docker-proxy-workers:2375" \
+		PI_REAL_DOCKER="$STUB_DIR/docker" PI_HOST_AGENTS_ROOT=/host/pi-agents \
+		PI_GUARD_POLICY_DIR="$POLICY_DIR" PI_PROXY_GRANT=CONTAINERS,EXEC,IMAGES,POST \
+		PI_FLEET_REGISTRY="$REPO_DIR/fleet/agent-registry.md" \
+		bash "$GUARD" "$@" 2>&1)"
+	if [[ "$out" == *"$expect"* ]]; then
+		printf '  ok   %s\n' "$name"; pass=$((pass + 1))
+	else
+		printf '  FAIL %s\n       expected %s, got %s\n' "$name" "$expect" "${out//$'\n'/ | }"
+		fail=$((fail + 1))
+	fi
+}
+vol_audit "foreign volume: rewrite is announced" \
+	"[guard] volume 'pentest-lab-2_strix-runs' → 'pi-worker-a-pentest-lab-2_strix-runs'" \
+	run --rm -v pentest-lab-2_strix-runs:/r:ro alpine ls /r
+vol_audit "foreign volume via --mount: also announced" \
+	"[guard] volume 'pentest-lab-2_strix-runs' →" \
+	run --rm --mount type=volume,source=pentest-lab-2_strix-runs,target=/r alpine ls /r
+vol_audit "own volume: no rewrite, no noise" \
+	"-v pi-worker-a-data:/d" \
+	run --rm -v pi-worker-a-data:/d alpine ls /d
 
 # --- the FLAG must not change the decision (pi-testing-2's observation) -----
 # Their endpoint refused 'inspect -f <fmt> <container>' while plain 'inspect
