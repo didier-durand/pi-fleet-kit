@@ -39,19 +39,17 @@ agent session, including unrelated work — the proposal's own reason for not
 auto-discovering it. Here: `PI_NUDGE_MINUTES` unset means **no schedule**, and the
 feature costs nothing until an agent or an order asks for it.
 
-### 2. Lane: `followUp` by default, `steer` only on request
+### 2. Lane: always `followUp` — and no knob for it
 
 The proposal uses `steer` because `sendUserMessage()` without `deliverAs` is rejected
-while streaming. True — but the fleet reserves **`steer` for priority** ("one
-outstanding priority, for stop/blocker/decision"). A nudge is none of those, so it
-must not compete with an order for that lane:
+while streaming. True, but it does not apply here: **a tick only fires when the agent
+is idle** (see *Behaviour*), and the fleet reserves `steer` for priority — "one
+outstanding priority, for stop/blocker/decision". A check-in is none of those.
 
-| `PI_NUDGE_LANE` | Delivery | When |
-|---|---|---|
-| `followUp` (default) | queued, runs after the current turn | a check-in, a poll, a reminder |
-| `steer` | interleaved into the running turn | a schedule that must not wait |
-
-Both are accepted while streaming; only the *urgency* differs.
+So the delivery is `followUp` unconditionally, and there is **no lane setting**: with
+the busy-skip unconditional, a lane knob would have nothing to choose between. The
+`followUp` is not for queueing — it is for the race where the agent becomes busy
+between the idle check and the send: the message is then queued instead of rejected.
 
 ### 3. The schedule is persisted, not in-memory
 
@@ -67,6 +65,11 @@ So the schedule lives in the agent's exchange dir, next to the mailbox state:
 
 Loaded at `session_start`, written on every start/stop/tick. A restart resumes the
 cadence with its counters intact — and the file is the audit record.
+
+**Persistence needs the exchange dir.** With `PI_MAILBOX` unset the extension still
+loads but has no directory to write to; a schedule then runs **in memory** and says so
+once (`nudge: not persisted — no exchange dir`). The cadence works, the survival does
+not, and the difference is visible rather than silent.
 
 ### 4. The tool is gated by env at load time
 
@@ -102,22 +105,54 @@ Env only, per agent, from compose — the fleet's convention.
 | `PI_NUDGE_MINUTES` | interval in minutes (≥ 0.1 = 6 s) | **unset = off** |
 | `PI_NUDGE_TEXT` | the prompt text | a built-in check-in |
 | `PI_NUDGE_MAX_TICKS` | hard cap per schedule (1–500) | 20 |
-| `PI_NUDGE_LANE` | `followUp` \| `steer` | `followUp` |
-| `PI_NUDGE_WHEN_BUSY` | fire mid-turn instead of skipping | `0` |
 | `PI_NUDGE_TOOL` | register the model-callable `nudge` tool | `0` |
 
 ## Behaviour
 
-- **Skip while busy** (default): a tick that lands mid-turn is counted as *skipped*,
-  not queued — otherwise a 2-minute interval against a 10-minute turn produces a burst
-  of nudges at settle time. `agent_start` / `agent_settled` maintain the state.
+- **Skip while busy, with no opt-out**: a tick that lands mid-turn is counted as
+  *skipped*, not queued. A 2-minute interval against a 10-minute turn would otherwise
+  produce a burst of nudges at settle time, and there is no legitimate schedule that
+  wants that — so the knob the proposal offered (`--nudge-when-busy`) is **not**
+  carried over. One fewer way to misconfigure.
 - **Hard tick budget**: at `max_ticks` the schedule stops itself and records why. Every
   tick is a paid model call; an unbounded self-scheduled loop is a bill.
 - **One schedule per session**: starting a second replaces the first (and says so).
 - **`unref()` the timer** so a headless `pi -p` run still exits promptly, and
-  `clearInterval` on `session_shutdown`.
+  `clearInterval` on `session_shutdown` — which **keeps** `.nudge.json`, because the
+  next session resumes from it. Only `/pi-trigger nudge off` (or the tool's
+  `action=stop`) removes it: stopping and shutting down are different events.
+- **Delivery is `followUp`, always** — never `steer`, so a nudge cannot occupy the
+  priority lane or interleave into a turn.
+- **A nudge never preempts a delivered request.** A request already handed to the turn
+  is ahead of any nudge in the same lane; a nudge queued as `followUp` waits behind it.
+  Ordering is the harness's, and the design does not try to outrank it.
 - **Visible state**: the footer widget gains `nudge: every 2m 3/20 · 1 skipped`, and
   each tick is a `prompt-trigger-nudge` custom message in the transcript.
+
+## What the agent sees
+
+A tick is self-identifying, like the mailbox header — the model must be able to tell a
+nudge from an order, and the transcript must show the cadence without a lookup:
+
+```text
+[prompt-trigger nudge #3/20 · every 2m · 12:34:56Z] <PI_NUDGE_TEXT>
+```
+
+The default text is a check-in: *"Check-in: report anything that needs the operator's
+attention, then continue."* — deliberately short, because it is paid for on every tick.
+
+## The tool (when `PI_NUDGE_TOOL=1`)
+
+```text
+nudge(action: "now" | "start" | "stop" | "status",
+      minutes?: number,     # >= 0.1
+      text?: string,
+      max_ticks?: number)   # 1..500
+```
+
+Validation lives in `execute()`, not in the schema: TypeBox refinements are not
+applied to tool arguments (the proposal found this the hard way). Every start and stop
+appends a session entry with the reason, so a model-started schedule is auditable.
 
 ## Operator surface
 
@@ -140,18 +175,34 @@ not applied to tool arguments.
 | skip while busy | a tick during a turn increments *skipped*, delivers nothing |
 | tick budget | at `max_ticks` the schedule stops and records the reason |
 | persistence | a new session loads `.nudge.json` and resumes with its counters |
-| lane | `followUp` by default; `steer` when configured |
+| delivery | every tick is sent as `followUp`, never `steer` |
 | tool gating | the tool is registered only with `PI_NUDGE_TOOL=1` |
 | no envelope | a tick writes no inbox file and expects no reply |
+| priority lane untouched | a `followUp` nudge leaves the priority lane free |
+| off removes the file | `nudge off` deletes `.nudge.json`; a shutdown does not |
 | floor | `minutes < 0.1` is refused, not clamped silently |
+
+## Where this lands
+
+- `prompt-trigger` **0.8.0** (new feature, minor bump), with **R17** in
+  `extensions/prompt-trigger/docs/SPECS.md`: *a self-triggered prompt on an interval —
+  persisted, capped, idle-only, delivered as `followUp`, never an envelope.*
+- One new module (`src/nudge.ts`) so the scheduler is testable without the Pi runtime,
+  the same shape as `src/reply-dedupe.ts`.
+- No compose change: the feature is off unless an agent's env sets `PI_NUDGE_MINUTES`.
 
 ## Open questions for review
 
 1. **Should the schedule survive a *different* agent?** `.nudge.json` is per exchange
    dir, so it is per agent by construction. If a work order moves between workers, the
    cadence does not follow — correct, or should the order carry it?
-2. **Should a nudge be able to *stop itself*?** The tool can (`action=stop`), but a
-   prompt that says "stop if nothing changed" has no mechanism to act on it. Out of
-   scope, or the missing half of the feature?
-3. **`PI_NUDGE_WHEN_BUSY=1`** makes the burst the proposal warns about *possible*. Keep
-   it as an escape hatch, or refuse it as a footgun?
+2. ~~Should a nudge be able to *stop itself*?~~ **Answered by the tool gate**: an agent
+   can stop its own schedule only when `PI_NUDGE_TOOL=1`, because a slash command is
+   not model-callable. So "stop if nothing changed" is available exactly where the
+   operator enabled self-scheduling — the two capabilities are the same decision, and
+   that is the right coupling.
+3. ~~Keep `PI_NUDGE_WHEN_BUSY` as an escape hatch?~~ **Refused as a footgun** (see
+   *Behaviour*): the only thing it enables is the burst the proposal itself warns
+   about. Removing it also removed the reason for a lane setting — a tick that fires
+   mid-turn is the only case where `steer` would mean anything, so both knobs went
+   together.
