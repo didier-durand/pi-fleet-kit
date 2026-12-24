@@ -109,10 +109,15 @@ file_mtime() {
 # tab. Warp exposes no API to enumerate its tabs, so exclusion + debounce is
 # the only reliable equivalent of "a tab with this name already exists".
 # mkdir is atomic and portable (macOS has no flock(1)).
-HB_DIR="${PI_HEARTBEAT_DIR:-${PI_FLEET_KIT_HOME:-$HOME}/.pi-agent-fleet}"
+# shellcheck source=warp/fleet_claim.sh
+. "$WARP_DIR/fleet_claim.sh"
+# ONE state directory, derived from this file's location (fleet_state_dir), so a
+# Dock launch and a shell launch cannot end up with separate locks/heartbeats.
+HB_DIR="$(fleet_state_dir)"
 LOCK_DIR="$HB_DIR/launch.lock"
 LOCK_MAX_AGE=180          # a lock older than this is stale (killed launcher)
 LAUNCH_DEBOUNCE="${PI_LAUNCH_DEBOUNCE:-90}"   # seconds a just-opened tab counts as "launching"
+FC_DEBOUNCE="$LAUNCH_DEBOUNCE"
 
 acquire_launch_lock() {
   local waited=0 pid age mtime
@@ -152,13 +157,12 @@ acquire_launch_lock() {
 # A tab opened moments ago has no container yet: without this, any click in
 # that window opens a duplicate tab. The marker is per agent and refreshed on
 # every open.
-launch_marker() { echo "$HB_DIR/.launched.$1"; }
-recently_launched() {
-  local f
-  f="$(launch_marker "$1")"
-  [[ -f "$f" ]] || return 1
-  (( $(date +%s) - $(file_mtime "$f") < LAUNCH_DEBOUNCE ))
-}
+launch_marker() { fc_debounce_file "$HB_DIR" "$1"; }
+recently_launched() { fc_debounce_live "$HB_DIR" "$1"; }
+# A tab that is INSIDE agent_run.sh right now (image pull, workspace clone,
+# credential refresh) has no container and no heartbeat yet: the claim is the only
+# evidence, and without it a restart opens a second tab for the same agent.
+being_launched() { fc_claim_live "$HB_DIR" "$1"; }
 
 known_agent() {
   local n="$1" a
@@ -282,6 +286,8 @@ if (( REORDER )); then
   echo "tabs will resume them via --continue)."
   for agent in "${agents[@]}"; do
     "$WARP_DIR/agent_run.sh" --stop "$agent"
+    # the containers are gone on purpose, so the "just opened" markers must go too
+    fc_forget "$HB_DIR" "$agent"
   done
 fi
 
@@ -302,6 +308,7 @@ worker_group_wanted() {
     for a in "${agents[@]}"; do [[ "$a" == "$w" ]] && requested=1; done
     (( requested )) || continue
     agent_running "$w" && return 1
+    being_launched "$w" && return 1
     recently_launched "$w" && return 1
   done
   return 0
@@ -374,6 +381,11 @@ for agent in "${agents[@]}"; do
     skipped=$((skipped + 1))
     continue
   fi
+  if being_launched "$agent"; then
+    echo "  skipped:  $agent (a tab is launching it right now — $(fc_claim_owner "$HB_DIR" "$agent"))"
+    skipped=$((skipped + 1))
+    continue
+  fi
   if recently_launched "$agent"; then
     echo "  skipped:  $agent (a tab was opened <${LAUNCH_DEBOUNCE}s ago — still booting)"
     skipped=$((skipped + 1))
@@ -407,6 +419,7 @@ if (( GROUP_PENDING )); then
     echo "  falling back to individual worker tabs:"
     for agent in "${WORKERS[@]}"; do
       agent_running "$agent" && continue
+      being_launched "$agent" && { echo "  skipped:  $agent (a tab is launching it right now)"; continue; }
       uri="warp://tab_config/${agent//-/_}"
       if open_uri "$uri"; then
         echo "  started:  $agent  ($uri)"
@@ -422,6 +435,7 @@ if (( GROUP_PENDING )); then
 fi
 
 echo
+echo "Launch state: $HB_DIR (shared by every launcher for this checkout)"
 if (( REORDER )); then
   echo
   echo "Reorder done. New tabs are in compose.yml order at the end of the bar —"

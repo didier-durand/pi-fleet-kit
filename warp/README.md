@@ -47,17 +47,32 @@ cannot race two copies into existence — Docker rejects the duplicate name.
 Docker is looked up beyond `PATH` (Docker Desktop install locations) so the
 check also works from Automator launchers with a minimal `PATH`.
 
-**One tab per agent, even on a double click.** Warp exposes no API to
-enumerate its open tabs, so "is a tab with this name already open?" is
-answered indirectly, with three layers: the launcher skips an agent whose
-container is up (`agent_run.sh --check`); it skips an agent whose tab was
-opened less than `PI_LAUNCH_DEBOUNCE` seconds ago (default 90 — a tab that
-is still booting has no container yet, and used to get a duplicate tab,
-whose `agent_run.sh` then failed on the duplicate container name); and the
-whole pass runs under an exclusive launch lock (`~/.pi-agent-fleet/launch.lock`,
-mkdir-based because macOS has no `flock`, stale after 180s or when its
-owner PID is gone). The Dock app adds its own guard: re-entrant clicks and
-clicks within 30s are ignored.
+**One tab per agent, even on a double click or a shell restart.** Warp exposes
+no API to enumerate its open tabs, so "is a tab for this agent already open?" is
+answered with four pieces of evidence, all in `warp/fleet_claim.sh`:
+
+| Evidence | Covers | Lifetime |
+|---|---|---|
+| **launch claim** `launching.<agent>/` | a tab that is *inside* `agent_run.sh` but has no container yet — image pull, workspace clone, credential refresh | from the script's start to `exec docker` (taken with `mkdir`, which is atomic; macOS has no `flock`) |
+| **heartbeat** `heartbeat.<agent>` | the tab's docker client is alive | written at launch, refreshed every 5s, removed when the tab dies |
+| **container** | the durable fact — `docker compose run --name <agent>` | until it is stopped |
+| **debounce** `.launched.<agent>` | a tab opened moments ago (default 90s, `PI_LAUNCH_DEBOUNCE`) | one launch |
+
+The claim is the layer that was missing: two tabs opening at once both saw "no
+container yet" and both launched, so one died on the duplicate container name
+(red tabs). `agent_run.sh` now takes the claim **before** it heals or launches and
+releases it at `exec`, when the heartbeat takes over — so an agent is never
+unowned between the two mechanisms. The whole pass additionally runs under an
+exclusive launch lock, and the Dock app ignores re-entrant clicks and clicks
+within 30s.
+
+**The state directory is one directory per checkout: `<repo>/.pi-agent-fleet`**
+(override: `PI_HEARTBEAT_DIR`). It is derived from the script's own location,
+*not* from `$HOME` or `PI_FLEET_KIT_HOME` — those differ between a Dock launch and
+a shell launch, and when they did, the two contexts kept separate locks and
+heartbeats, never saw each other, and each opened a full set of tabs: twice the
+tabs, half of them failing on the duplicate container name. `agents_start.sh`
+prints the directory it uses at the end of every run.
 
 **Tab groups need a Launch Configuration.** Warp's Tab Configs cannot create
 tab groups (open feature requests #15252 / #16871), so `launch_configs/workers.yaml`

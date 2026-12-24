@@ -32,6 +32,8 @@ on:
       - "utils/list-agents.sh"
       - "utils/check-compose-consistency.sh"
       - "utils/check-model-allowlist.sh"
+      - "warp/**"
+      - "tests/warp-claim.test.sh"
       - "extensions/whitelist-models/**"
       - "utils/check-skill-graph.sh"
       - "utils/check-skill-versions.sh"
@@ -56,6 +58,8 @@ on:
       - "utils/list-agents.sh"
       - "utils/check-compose-consistency.sh"
       - "utils/check-model-allowlist.sh"
+      - "warp/**"
+      - "tests/warp-claim.test.sh"
       - "extensions/whitelist-models/**"
       - "utils/check-skill-graph.sh"
       - "utils/check-skill-versions.sh"
@@ -118,6 +122,13 @@ jobs:
 
       - name: run-task bundle tests
         run: bash tests/run-bundle.test.sh
+
+      # The Warp launcher opens one tab per agent, and Warp exposes no API to ask
+      # "is a tab with this name already open?" — the claims in warp/fleet_claim.sh
+      # are the substitute. They are pure filesystem + PIDs, so they are testable
+      # without docker or Warp (no daemon, no macOS).
+      - name: Warp launch-claim tests
+        run: bash tests/warp-claim.test.sh
 
       # Final-state invariant, enforced only where it is checkable: on a push to
       # main every skill's header version must have its tag, and a tag pointing
