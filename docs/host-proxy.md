@@ -214,8 +214,13 @@ the session (stderr), never into the exchange dir:
 
 ```text
 [guard] exec pi-worker-a → pentest-lab-1: nmap -sV 10.0.0.5
-[guard] cp   pi-worker-a ← pentest-lab-1:/root/loot.json → /pi-agents/pi-worker-a/runs/…/03-artifacts/
+[guard] cp   pi-worker-a ← pentest-lab-1:/root/loot.json → /Users/me/pi-agents/pi-worker-a/loot.json
+[guard] cp   pi-worker-a → pentest-lab-1:/tmp/payload.sh ← /Users/me/pi-agents/pi-worker-a/payload.sh
 ```
+
+The arrow on `cp` is the direction: **← out of the container**, **→ into it**. Data
+leaving a lab and data entering it are different events in an audit, and a
+direction-agnostic `←→` (the first version) told a reader nothing.
 
 ## Three proxies, three grants
 

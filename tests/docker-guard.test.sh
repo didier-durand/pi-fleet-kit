@@ -345,6 +345,29 @@ HP_GRANT=CONTAINERS,EXEC,IMAGES,POST TEAM=1 run_hp "pool grant: restart refused"
 TEAM=1 run_hp "team grant: start allowed"                                        exec pi-testing-1 start pi-testing-1-x
 TEAM=1 run_hp "team grant: restart allowed"                                      exec pi-testing-1 restart pi-testing-1-x
 
+# --- the cp audit line carries the DIRECTION (data out vs data in) ----------
+cp_audit() {  # cp_audit <name> <expect-substring> <args…>
+	local name="$1" expect="$2"; shift 2
+	local out
+	out="$(PI_AGENT_ID=pi-worker-a DOCKER_HOST="tcp://pi-docker-proxy-workers:2375" \
+		PI_REAL_DOCKER="$STUB_DIR/docker" PI_HOST_AGENTS_ROOT=/host/pi-agents \
+		PI_GUARD_EXEC_ALLOW=pentest-lab-* PI_PROXY_GRANT=CONTAINERS,EXEC,IMAGES,POST \
+		PI_FLEET_REGISTRY="$REPO_DIR/fleet/agent-registry.md" \
+		bash "$GUARD" "$@" 2>&1)"
+	if [[ "$out" == *"$expect"* ]]; then
+		printf '  ok   %s\n' "$name"; pass=$((pass + 1))
+	else
+		printf '  FAIL %s\n       expected %s, got %s\n' "$name" "$expect" "${out//$'\n'/ | }"
+		fail=$((fail + 1))
+	fi
+}
+cp_audit "audit: extraction shows ← container → host" \
+	"[guard] cp   pi-worker-a ← pentest-lab-1:/etc/hostname → /host/pi-agents/pi-worker-a/x" \
+	cp pentest-lab-1:/etc/hostname /workspace/x
+cp_audit "audit: injection shows → container ← host" \
+	"[guard] cp   pi-worker-a → pentest-lab-1:/tmp/p ← /host/pi-agents/pi-worker-a/p" \
+	cp /workspace/p pentest-lab-1:/tmp/p
+
 # --- read verbs honour the allowlist; mutating verbs do not ------------------
 HP_ALLOW=pentest-lab-* TEAM=1 run_hp "inspect a lab container (allowlist)"   exec pi-worker-a inspect pentest-lab-1
 HP_ALLOW=pentest-lab-* TEAM=1 run_hp "logs a lab container (allowlist)"      exec pi-worker-a logs --tail 5 pentest-lab-1

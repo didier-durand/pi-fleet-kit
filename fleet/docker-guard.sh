@@ -600,7 +600,13 @@ case "$verb" in
 			in_ws "$local_side" || refuse "cp: local path '$local_side' resolves outside your workspace ($ws)"
 		fi
 		[[ -n "$tgt" ]] && target_ok "$tgt"
-		echo "[guard] cp   $agent ←→ $tgt" >&2
+		# the direction is the audit's whole point: data OUT of a container is a
+		# different event from data INTO it
+		if [[ "$src" == *:* ]]; then
+			echo "[guard] cp   $agent ← $tgt:${src#*:} → ${local_side}" >&2
+		else
+			echo "[guard] cp   $agent → $tgt:${dst#*:} ← ${local_side}" >&2
+		fi
 		out=("${args[@]}") ;;
 
 	top|port)
