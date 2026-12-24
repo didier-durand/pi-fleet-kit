@@ -196,6 +196,27 @@ plus two end-to-end cases in `tests/mailbox.test.ts`.
 
 # Changelog
 
+## [0.9.0] - 2026-12-24 — `/reload` as a mail directive
+
+A fleet-wide refresh channel, which the API allows but does not make obvious.
+
+- **`/reload` directive** (mail body, or a trigger file): consumed, **never injected as a
+  prompt**, zero model calls. Reloads extensions, skills, prompts, themes and context files —
+  the way to pick up an edited skill's new `description` without reopening the tab.
+- **A `request` is answered by the extension itself**, immediately: waiting for a turn that
+  will never happen is how a request turns into a false timeout. `reply`/`error`-typed
+  envelopes fire the reload without a reply.
+- **Deferred while running** — Pi cannot reload mid-turn — and **coalesced**: a second
+  request while one is pending is dropped with a notice, not queued.
+- **`/pi-trigger reload`** command: the reload itself. Terminal by contract (`ctx.reload()`
+  tears the runtime down; code after the `await` would run from the pre-reload version).
+- Dispatch uses `pi.sendUserMessage("/pi-trigger reload", { expandPromptTemplates: true })`
+  because only *extension* commands are dispatched from an injected message — the built-in
+  `/reload` cannot be reached that way.
+- 129 tests, 4 of them new: the directive is not a prompt, the request is answered without a
+  model call, the reload waits for `agent_settled` and coalesces, and the command reloads
+  once and returns.
+
 ## [0.8.1] - 2026-12-24
 
 - **Footer carries `nudge: N`** — the number of ACTIVE schedules, always shown, so a

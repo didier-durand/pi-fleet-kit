@@ -85,6 +85,7 @@ function activate(opts: { nudgeTool?: boolean } = {}): Harness {
 		registerCommand: (name: string, def: { description: string; handler: (args: string, ctx: unknown) => Promise<void> }) => { commands[name] = def; },
 	};
 	const widgets: Array<{ key: string; lines: string[] }> = [];
+	let reloads = 0;
 	const tools: Array<{ name: string }> = [];
 	const flags: Record<string, unknown> = {};
 	const ctx = {
@@ -92,6 +93,7 @@ function activate(opts: { nudgeTool?: boolean } = {}): Harness {
 		notified,
 		ui: { notify: (msg: string, _level?: string) => notified.push(msg), setWidget: (key: string, lines: string[]) => { widgets.push({ key, lines }); } },
 		newSession: (o: Record<string, unknown>) => { newSessions.push(o); return Promise.resolve(); },
+		reload: () => { reloads++; return Promise.resolve(); },
 		// the branch: one user entry + one assistant entry — the reply body
 		sessionManager: { getBranch: () => [
 			{ type: "message", message: { role: "user", content: [{ type: "text", text: "the question" }] } },
@@ -99,7 +101,11 @@ function activate(opts: { nudgeTool?: boolean } = {}): Harness {
 		] },
 	};
 	activatePromptTrigger(pi as never);
-	return { pi: pi as never, commands, sent, notified, newSessions, appended, handlers, ctx: ctx as never, widgets, tools };
+	return {
+		pi: pi as never, commands, sent, notified, newSessions, appended, handlers,
+		ctx: ctx as never, widgets, tools,
+		reloads: () => reloads,
+	};
 }
 
 // the two-tick lifecycle: mailbox envelopes are consumed on the FIRST tick
@@ -838,6 +844,119 @@ test("the nudge tool is registered only when PI_NUDGE_TOOL=1", { timeout: 10000 
 		assert.deepEqual(on.tools.map((x) => x.name), ["nudge"], "the capability registers the tool");
 	} finally {
 		delete process.env.PI_NUDGE_TOOL;
+		delete process.env.PI_TRIGGER_DIR;
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+});
+
+// --- R18: /reload is a directive, not a prompt ------------------------------
+
+test("/reload is consumed as a directive: never injected, dispatched when idle", { timeout: 10000 }, async (t) => {
+	t.mock.timers.enable({ apis: ["setInterval"] });
+	const { root, dirA, dirB } = makeFleet();
+	process.env.PI_TRIGGER_DIR = dirB;
+	const h = activate();
+	try {
+		await h.handlers.session_start(null, h.ctx);
+		fs.mkdirSync(path.join(dirA, "inbox"), { recursive: true });   // send.sh creates it
+		const env = envelope("pi-b", "/reload", { type: "request" });
+		fs.writeFileSync(path.join(dirB, "inbox", `${env.id}.json`), JSON.stringify(env));
+		await runTicks(t, 1);
+
+		assert.equal(
+			h.sent.filter((x) => x.text === "/reload").length,
+			0,
+			"the directive never reaches the model as a prompt",
+		);
+		const dispatched = h.sent.find((x) => x.text === "/pi-trigger reload");
+		assert.ok(dispatched, `dispatched our own command: ${JSON.stringify(h.sent)}`);
+		assert.deepEqual(
+			dispatched?.opts,
+			{ expandPromptTemplates: true },
+			"dispatch needs expandPromptTemplates — otherwise it is plain user text",
+		);
+		assert.ok(
+			fs.existsSync(path.join(dirB, "processed", `${env.id}.json`)),
+			"the memo is processed, not left behind",
+		);
+	} finally {
+		await h.handlers.session_shutdown();
+		delete process.env.PI_TRIGGER_DIR;
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test("a /reload REQUEST is answered by the extension, with no model call", { timeout: 10000 }, async (t) => {
+	t.mock.timers.enable({ apis: ["setInterval"] });
+	const { root, dirA, dirB } = makeFleet();
+	process.env.PI_TRIGGER_DIR = dirB;
+	const h = activate();
+	try {
+		await h.handlers.session_start(null, h.ctx);
+		fs.mkdirSync(path.join(dirA, "inbox"), { recursive: true });   // send.sh creates it
+		const env = envelope("pi-b", "/reload", { type: "request" });
+		fs.writeFileSync(path.join(dirB, "inbox", `${env.id}.json`), JSON.stringify(env));
+		await runTicks(t, 1);
+
+		// the reply is written immediately: waiting for a turn that will never happen
+		// is how a request times out into a false failure
+		const replies = fs.readdirSync(path.join(dirA, "inbox")).filter((f) => f.endsWith(".json"));
+		assert.equal(replies.length, 1, `one reply in the sender's inbox: ${replies.join(",")}`);
+		const body = JSON.parse(fs.readFileSync(path.join(dirA, "inbox", replies[0]), "utf8"));
+		assert.equal(body.type, "reply");
+		assert.match(String(body.body), /reload requested/);
+		assert.equal(body.correlation_id, env.id);
+	} finally {
+		await h.handlers.session_shutdown();
+		delete process.env.PI_TRIGGER_DIR;
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test("a reload waits for the agent to settle, and coalesces", { timeout: 10000 }, async (t) => {
+	t.mock.timers.enable({ apis: ["setInterval"] });
+	const { root, dirB } = makeFleet();
+	process.env.PI_TRIGGER_DIR = dirB;
+	const h = activate();
+	try {
+		await h.handlers.session_start(null, h.ctx);
+		await h.handlers.agent_start({}, h.ctx);      // a turn is running
+		for (const id of ["msg-r1", "msg-r2"]) {
+			const env = envelope("pi-b", "/reload", { id });
+			fs.writeFileSync(path.join(dirB, "inbox", `${id}.json`), JSON.stringify(env));
+			await runTicks(t, 1);
+		}
+		assert.equal(
+			h.sent.filter((x) => x.text === "/pi-trigger reload").length,
+			0,
+			"Pi cannot reload while the agent runs, so nothing is dispatched yet",
+		);
+		await h.handlers.agent_settled({}, h.ctx);
+		assert.equal(
+			h.sent.filter((x) => x.text === "/pi-trigger reload").length,
+			1,
+			"exactly one dispatch: the second request was coalesced, not queued",
+		);
+	} finally {
+		await h.handlers.session_shutdown();
+		delete process.env.PI_TRIGGER_DIR;
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test("/pi-trigger reload calls ctx.reload() and is terminal", { timeout: 10000 }, async (t) => {
+	const { root } = makeFleet();
+	process.env.PI_TRIGGER_DIR = "/nonexistent-trigger-dir";
+	const h = activate();
+	try {
+		await h.commands["pi-trigger"].handler("reload", h.ctx);
+		assert.equal(h.reloads(), 1, "the command is the only thing that may reload");
+		assert.equal(
+			h.appended.filter((x) => (x.data as { event?: string })?.event === "reload").length,
+			0,
+			"no work after the reload: the handler returns immediately",
+		);
+	} finally {
 		delete process.env.PI_TRIGGER_DIR;
 		fs.rmSync(root, { recursive: true, force: true });
 	}

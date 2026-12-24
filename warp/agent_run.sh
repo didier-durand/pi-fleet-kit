@@ -48,7 +48,12 @@ COMPOSE_FILE="${PI_COMPOSE_FILE:-$WARP_DIR/../compose.yml}"
 # Fleet root: the repo (pi-fleet-kit/), workspaces (pi-agents/), exchange
 # dirs (pi-exchange/) and the signing key (.ssh/) all live under it.
 FLEET_ROOT="${PI_FLEET_KIT_HOME:-$HOME}"
-HB_DIR="${PI_HEARTBEAT_DIR:-$FLEET_ROOT/.pi-agent-fleet}"
+# shellcheck source=warp/fleet_claim.sh
+. "$WARP_DIR/fleet_claim.sh"
+# ONE state directory for every launcher of this checkout (see fleet_claim.sh):
+# deriving it from $FLEET_ROOT/$HOME let a shell launch and a Dock launch keep
+# separate claims, which is how two full sets of tabs used to appear.
+HB_DIR="$(fleet_state_dir)"
 FRESH_SECS=20   # claim needs a heartbeat touched within this window
                 # (the tab's watcher refreshes every 5s; wide enough to
                 # survive brief system stalls/sleep, tight enough to kill
@@ -248,11 +253,23 @@ if (( STOP_ONLY )); then
   done
   named_exists && { "$DOCKER" rm -f "$agent" >/dev/null 2>&1 || true; }
   rm -f "$hb" 2>/dev/null || true
+  fc_forget "$HB_DIR" "$agent"
   exit 0
 fi
 
-# Launch path: heal only THIS agent's unclaimed containers. Other agents'
-# containers are never touched from here.
+# Launch path. Claim the agent BEFORE touching anything: two tabs opening at once
+# both pass the "is a container up?" check (there is none yet) and both heal and
+# launch, so one of them dies on the duplicate container name. The claim is the
+# single-flight primitive; it covers the window the heartbeat cannot see.
+if ! fc_claim_take "$HB_DIR" "$agent"; then
+  echo "'$agent' is already being launched by another tab ($(fc_claim_owner "$HB_DIR" "$agent")) — leaving it alone."
+  echo "If that tab is gone, remove the stale claim: rm -rf '$HB_DIR/launching.$agent'"
+  exit 0
+fi
+trap 'fc_claim_release "$HB_DIR" "$agent"' EXIT INT TERM
+
+# Heal only THIS agent's unclaimed containers. Other agents' containers are never
+# touched from here.
 heal_unclaimed
 
 if agent_up; then
@@ -376,4 +393,8 @@ echo "$parent" > "$hb"   # also sets mtime: claim valid immediately
   done
 ) &
 
+# hand-over: the heartbeat (written above) owns the agent from here on, so the
+# claim is released without a gap
+fc_claim_release "$HB_DIR" "$agent"
+trap - EXIT INT TERM
 exec "$DOCKER" compose -f "$COMPOSE_FILE" run --rm --name "$agent" --label "$FLEET_LABEL" "$agent"
