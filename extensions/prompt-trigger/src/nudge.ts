@@ -1,0 +1,208 @@
+/**
+ * nudge.ts — a self-triggered prompt on an interval (docs/nudge.md, SPECS R17).
+ *
+ * The idea comes from `pi-personal`'s standalone `interval-nudge` extension: a
+ * `setInterval` OUTSIDE the agent loop injects a message when it fires, so the editor
+ * stays live — a `sleep` in a bash call would occupy the turn for the whole interval.
+ *
+ * What changed when it moved into prompt-trigger, and why:
+ *   - OFF unless PI_NUDGE_MINUTES is set (fleet-wide a default interval would fire in
+ *     every session, including unrelated work);
+ *   - delivered as `followUp`, never `steer` (steer is the fleet's priority lane, and
+ *     a tick only fires when idle anyway — so there is no lane knob to get wrong);
+ *   - the schedule is PERSISTED next to the mailbox state, because a session can be
+ *     recreated at any time and a cadence that silently disappears is a trap;
+ *   - no envelope, no correlation, no reply: a nudge is a prompt the agent sends
+ *     itself, and it must never look like a mailbox request.
+ *
+ * Pure logic only — no Pi API, no timers, no clock of its own — so it can be tested
+ * without a runtime, the same shape as reply-dedupe.ts.
+ */
+import * as fs from "node:fs";
+import * as path from "node:path";
+
+export const NUDGE_MIN_MINUTES = 0.1; // 6 s: below this it is a spin loop
+export const NUDGE_MAX_TICKS_CAP = 500;
+export const NUDGE_DEFAULT_MAX_TICKS = 20;
+export const NUDGE_DEFAULT_TEXT =
+	"Check-in: report anything that needs the operator's attention, then continue.";
+
+export interface NudgeConfig {
+	/** Default cadence. `null` means "no schedule" — the tool may still be enabled, so
+	 *  an agent can schedule ITSELF without the operator imposing an interval. */
+	minutes: number | null;
+	text: string;
+	maxTicks: number;
+	toolEnabled: boolean;
+}
+
+export interface NudgeState {
+	/** Stable id, so a schedule can be stopped by name (`n1`, `n2`, …). */
+	id: string;
+	minutes: number;
+	text: string;
+	maxTicks: number;
+	ticks: number;
+	skipped: number;
+	startedAt: number;
+	/** Absolute time of the next tick — the scheduler compares it to `now`. */
+	nextAt: number;
+}
+
+/** Several schedules may coexist (a 5-minute poll AND a 30-minute check-in), each
+ *  firing on its own cadence. The cap is what keeps "piling up" from becoming an
+ *  unbounded bill: every tick is a paid model call. */
+export const NUDGE_MAX_SCHEDULES = 4;
+
+const num = (raw: string | undefined): number | null => {
+	if (raw === undefined || raw.trim() === "") return null;
+	const n = Number(raw);
+	return Number.isFinite(n) ? n : null;
+};
+
+/**
+ * Read the configuration from the environment. Returns null when the feature is off —
+ * which is the default, and the only state that costs nothing.
+ *
+ * TWO INDEPENDENT DECISIONS, which the first version wrongly entangled:
+ *   PI_NUDGE_MINUTES  → a default cadence (null = none)
+ *   PI_NUDGE_TOOL=1   → the model may schedule itself
+ * An operator who wants the capability without imposing a cadence sets only the
+ * second; the first version returned null in that case, so the tool was never
+ * registered and the capability was unreachable.
+ */
+export function nudgeConfigFromEnv(env: NodeJS.ProcessEnv = process.env): NudgeConfig | null {
+	const rawMinutes = num(env.PI_NUDGE_MINUTES);
+	const toolEnabled = env.PI_NUDGE_TOOL === "1";
+	if (rawMinutes === null && !toolEnabled) return null; // nothing requested
+	if (rawMinutes !== null && rawMinutes < NUDGE_MIN_MINUTES) return null; // refused, not clamped
+	const maxRaw = num(env.PI_NUDGE_MAX_TICKS);
+	const maxTicks = maxRaw === null ? NUDGE_DEFAULT_MAX_TICKS : Math.min(Math.floor(maxRaw), NUDGE_MAX_TICKS_CAP);
+	if (maxTicks < 1) return null;
+	const text = (env.PI_NUDGE_TEXT ?? "").trim() || NUDGE_DEFAULT_TEXT;
+	return { minutes: rawMinutes, text, maxTicks, toolEnabled };
+}
+
+/** The prompt a tick delivers: self-identifying, like the mailbox header. */
+export function nudgePrompt(state: NudgeState, tick: number, nowMs: number): string {
+	const stamp = new Date(nowMs).toISOString().slice(11, 19);
+	const every = state.minutes < 1 ? `${Math.round(state.minutes * 60)}s` : `${state.minutes}m`;
+	const id = state.id !== "" ? ` ${state.id}` : "";
+	const since = new Date(state.startedAt).toISOString().slice(11, 16);
+	return `[prompt-trigger nudge${id} #${tick}/${state.maxTicks} · every ${every} · since ${since}Z · ${stamp}Z] ${state.text}`;
+}
+
+const statePath = (exchangeDir: string) => path.join(exchangeDir, ".nudge.json");
+
+/** Load the persisted schedules. Returns [] when absent or unreadable (fail-open: a
+ *  broken file must not prevent the agent from working, it only loses the cadence).
+ *  Accepts the single-object form written by 0.8.0 and wraps it. */
+export function loadNudgeStates(exchangeDir: string): NudgeState[] {
+	try {
+		const raw = fs.readFileSync(statePath(exchangeDir), "utf8");
+		const parsed = JSON.parse(raw) as unknown;
+		const list = Array.isArray(parsed) ? parsed : [parsed];
+		return list.map((x) => normalise(x)).filter((x): x is NudgeState => x !== null);
+	} catch {
+		return [];
+	}
+}
+
+function normalise(input: unknown): NudgeState | null {
+	try {
+		const s = input as Partial<NudgeState>;
+		if (
+			typeof s.minutes !== "number" || s.minutes < NUDGE_MIN_MINUTES ||
+			typeof s.maxTicks !== "number" || s.maxTicks < 1 ||
+			typeof s.ticks !== "number" || typeof s.skipped !== "number"
+		) {
+			return null;
+		}
+		const startedAt = typeof s.startedAt === "number" ? s.startedAt : Date.now();
+		return {
+			id: typeof s.id === "string" && s.id !== "" ? s.id : "n1",
+			minutes: s.minutes,
+			text: typeof s.text === "string" && s.text !== "" ? s.text : NUDGE_DEFAULT_TEXT,
+			maxTicks: Math.min(s.maxTicks, NUDGE_MAX_TICKS_CAP),
+			ticks: s.ticks,
+			skipped: s.skipped,
+			startedAt,
+			nextAt: typeof s.nextAt === "number" ? s.nextAt : startedAt + s.minutes * 60_000,
+		};
+	} catch {
+		return null;
+	}
+}
+
+/** Persist the schedule. Best effort: without an exchange dir the cadence still runs,
+ *  it just does not survive the session — and the caller says so once. */
+export function saveNudgeStates(exchangeDir: string, states: NudgeState[]): boolean {
+	try {
+		fs.mkdirSync(exchangeDir, { recursive: true });
+		const tmp = `${statePath(exchangeDir)}.tmp-${process.pid}`;
+		fs.writeFileSync(tmp, JSON.stringify(states, null, 2) + "\n");
+		fs.renameSync(tmp, statePath(exchangeDir));
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+/** Remove the persisted schedule — `nudge off`, not a shutdown (docs/nudge.md). */
+export function clearNudgeStates(exchangeDir: string): void {
+	try {
+		fs.unlinkSync(statePath(exchangeDir));
+	} catch {
+		/* already gone */
+	}
+}
+
+const every = (minutes: number) => (minutes < 1 ? `${Math.round(minutes * 60)}s` : `${minutes}m`);
+
+/** One schedule, one line: `n1 every 5m 3/10 · 1 skipped`. */
+export function scheduleLine(s: NudgeState): string {
+	const skipped = s.skipped > 0 ? ` · ${s.skipped} skipped` : "";
+	return `${s.id} every ${every(s.minutes)} ${s.ticks}/${s.maxTicks}${skipped}`;
+}
+
+/** The footer line: every schedule and its counters, visible without a lookup. */
+export function nudgeStatusLine(states: NudgeState[]): string {
+	if (states.length === 0) return "nudge: off";
+	return `nudge: ${states.map(scheduleLine).join(" · ")}`;
+}
+
+/** Which schedules are due at `nowMs`. Pure, so the scheduler's timing is testable
+ *  without a real clock. */
+export function dueSchedules(states: NudgeState[], nowMs: number): NudgeState[] {
+	return states.filter((s) => s.nextAt <= nowMs);
+}
+
+/** Advance a schedule after a tick: count it, and either budget it out or set the
+ *  next due time. Returns null when the schedule is finished. */
+export function advanceSchedule(s: NudgeState, nowMs: number): NudgeState | null {
+	const ticks = s.ticks + 1;
+	if (ticks >= s.maxTicks) return null;
+	return { ...s, ticks, nextAt: nowMs + s.minutes * 60_000 };
+}
+
+/** A new schedule, with the next id free in the list (`n1`, `n2`, …). */
+export function newSchedule(
+	states: NudgeState[],
+	minutes: number,
+	text: string,
+	maxTicks: number,
+	nowMs: number,
+): NudgeState {
+	let n = 1;
+	while (states.some((s) => s.id === `n${n}`)) n += 1;
+	return {
+		id: `n${n}`,
+		minutes,
+		text,
+		maxTicks: Math.min(Math.max(1, Math.floor(maxTicks)), NUDGE_MAX_TICKS_CAP),
+		ticks: 0,
+		skipped: 0,
+		startedAt: nowMs,
+		nextAt: nowMs + minutes * 60_000,
+	};
+}

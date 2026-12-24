@@ -414,6 +414,34 @@ turn, so every doubtful case sends. (Defect and rationale:
   younger than the window — pruning a young marker opens the gap between the
   check and the write that the window exists to close.
 
+### R17 — Nudge: a self-triggered prompt on an interval
+
+A session may prompt **itself** on a schedule, without occupying a turn. Design and
+rationale: `docs/nudge.md`.
+
+- **Off by default.** `PI_NUDGE_MINUTES` unset ⇒ no schedule. A sub-floor interval
+  (`< 0.1` min) is **refused**, never clamped.
+- **Idle-only, no opt-out.** A tick that lands mid-turn increments *skipped* and
+  delivers nothing: a short interval against a long turn would otherwise burst at
+  settle time.
+- **Delivery is `followUp`, never `steer`.** `steer` is reserved for priority; a tick
+  only fires when idle, so there is no lane setting.
+- **Hard tick budget** (`PI_NUDGE_MAX_TICKS`, default 20, cap 500). At the budget the
+  schedule stops itself and records why: every tick is a paid model call.
+- **Persisted** in `<exchange>/.nudge.json` with its counters, loaded at
+  `session_start`. Without an exchange dir the cadence runs in memory and says so once.
+  `session_shutdown` clears the timer and **keeps** the file; only `nudge off` removes
+  it.
+- **Not a mailbox message**: no envelope, no `correlation_id`, no reply expected. The
+  tick is a `prompt-trigger-nudge` custom message that identifies itself
+  (`[prompt-trigger nudge #n/N · every Xm · HH:MM:SSZ] <text>`).
+- **Model-callable tool** (`nudge`) registered only when `PI_NUDGE_TOOL=1`; arguments
+  validated in `execute()`, because TypeBox refinements are not applied to tool args.
+  `action: stop` takes `id` to stop ONE schedule (all when omitted) — the id is a
+  parameter, never overloaded onto `text`.
+- **Operator surface**: `/pi-trigger nudge [status|on <minutes> [text]|off|now]` and a
+  footer widget line.
+
 ## Explicit non-goals
 
 - **Watching (inotify/FSEvents)** — the extension polls on a timer, not
@@ -472,3 +500,4 @@ turn, so every doubtful case sends. (Defect and rationale:
 | 1.4.1 | 2026-11-30 | Didier Durand | the dialog end to end: normative walkthrough of the round trip (send → catch → settle → re-catch) with the writer/asymmetry table; level-1 summary corrected — reply/error envelopes are built by the extension (R12), not `send.sh` |
 | 1.5.0 | 2026-12-01 | Didier Durand | self-identifying deliveries: the delivered prompt carries a mailbox header line (id, sender, correlated-reply recipe); multi-turn tasks specified — first-turn auto-reply is a status, the final report is a --type=reply correlated envelope (shipped v0.4.5) |
 | 1.6.0 | 2026-12-23 | Didier Durand | R16 specified and shipped in v0.7.0: fail-open duplicate-reply suppression (marker written after the send, bounded `PI_REPLY_DEDUPE_WINDOW`, errors and requests never deduped, receiver skips the *injection* but keeps the bookkeeping) — fixes the defect in `docs/duplicate-replies.md` |
+| 1.7.0 | 2026-12-24 | Didier Durand | R17 specified and shipped in v0.8.0: nudge — a self-triggered prompt on an interval, persisted, capped, idle-only, delivered as followUp, never an envelope (integrates pi-personal's interval-nudge proposal as a feature of this extension rather than a second one) |

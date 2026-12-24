@@ -1,3 +1,39 @@
+## [0.8.0] - 2026-12-24 — nudge: a self-triggered prompt on an interval
+
+Integrates `pi-personal`'s proposed `interval-nudge` extension as a feature of this
+one, instead of shipping a second extension beside it (design: `docs/nudge.md`).
+
+A `sleep` in a bash call occupies the turn for the whole interval; a timer **outside**
+the agent loop injects a message when it fires and the editor stays live.
+
+**Six decisions change the proposal where this fleet's constraints bite:**
+
+- **off by default** — `PI_NUDGE_MINUTES` unset means no schedule (fleet-wide a default
+  interval would fire in every session, including unrelated work);
+- **`followUp`, never `steer`, and no lane knob** — `steer` is the fleet's priority
+  lane, and a tick only fires when idle, so a lane setting would have nothing to choose
+  between;
+- **the schedule is persisted** (`<exchange>/.nudge.json`) — a session can be recreated
+  at any time, and a cadence that silently disappears is a trap; without an exchange
+  dir it runs in memory and says so once;
+- **the model-callable tool is gated by env at load time** (`PI_NUDGE_TOOL=1`) — the
+  fleet configures by env, which sidesteps the flag-default problem the proposal hit;
+- **namespaced `customType`** (`prompt-trigger-nudge`);
+- **a nudge is not a mailbox message** — no envelope, no correlation, no reply.
+
+Idle-only with no opt-out: a tick mid-turn is counted as *skipped*, never queued (a
+2-minute interval against a 10-minute turn would burst at settle time). Hard tick
+budget (default 20, cap 500) because every tick is a paid model call. `unref()` on the
+timer so `pi -p` still exits; `session_shutdown` clears the timer but **keeps** the
+file — only `nudge off` removes it.
+
+Operator surface: `/pi-trigger nudge [status|on <minutes> [text]|off|now]`, plus the
+footer widget line. Tool (when enabled): `nudge(action: now|start|stop|status, …)` with
+validation in `execute()` (TypeBox refinements are not applied to tool arguments).
+
+10 unit tests for the pure module (`src/nudge.ts`) and one integration test for the
+scheduler: idle fires, busy skips, the budget stops, and the persisted counters match.
+
 ## [0.7.1] - 2026-12-24 — dedupe notices no longer corrupt the TUI input line
 
 The 0.7.0 dedupe notices were written with `console.error`, which in the TUI lands
