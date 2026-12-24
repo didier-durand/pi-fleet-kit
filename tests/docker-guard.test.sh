@@ -33,6 +33,8 @@ POLICY_DIR="$(mktemp -d)"
 printf '# labs the operator authorises\npentest-lab-*\n' > "$POLICY_DIR/pi-worker-a.allow"
 printf 'pentest-lab-*\n' > "$POLICY_DIR/pi-testing-1.allow"
 printf 'pentest-lab-*\n' > "$POLICY_DIR/pi-testing-2.allow"
+printf '# lab networks this agent may attach to\npentest-lab-*\n' > "$POLICY_DIR/pi-worker-a.networks"
+printf 'pentest-lab-*\n' > "$POLICY_DIR/pi-testing-1.networks"
 trap 'rm -rf "$STUB_DIR" "$POLICY_DIR"' EXIT
 
 pass=0
@@ -303,7 +305,7 @@ TEAM=1 run_hp "bind: peer workspace refused"               "outside your workspa
 TEAM=1 run_hp "bind: /etc refused"                         "outside your workspace" pi-testing-1 run -v /etc:/src alpine ls
 TEAM=1 run_hp "bind: docker.sock refused"                  "outside your workspace" pi-testing-1 run -v /var/run/docker.sock:/s alpine ls
 TEAM=1 run_hp "network host refused"                       "not allowed" pi-testing-1 run --network host alpine true
-TEAM=1 run_hp "fleet network refused"                      "not yours" pi-testing-1 run --network pi-fleet-kit_default alpine true
+TEAM=1 run_hp "fleet network refused"                      "never attachable" pi-testing-1 run --network pi-fleet-kit_default alpine true
 TEAM=1 run_hp "own network allowed"                        exec   pi-testing-1 run --network pi-testing-1-lab alpine true
 TEAM=1 run_hp "privileged refused"                         "not allowed" pi-testing-1 run --privileged alpine true
 TEAM=1 run_hp "cap-add refused"                            "not allowed" pi-testing-1 run --cap-add NET_ADMIN alpine true
@@ -354,6 +356,15 @@ HP_GRANT=CONTAINERS,EXEC,IMAGES,POST TEAM=1 run_hp "pool grant: stop refused"   
 HP_GRANT=CONTAINERS,EXEC,IMAGES,POST TEAM=1 run_hp "pool grant: restart refused" "needs ALLOW_RESTARTS=1" pi-worker-a restart pi-worker-a-x
 TEAM=1 run_hp "team grant: start allowed"                                        exec pi-testing-1 start pi-testing-1-x
 TEAM=1 run_hp "team grant: restart allowed"                                      exec pi-testing-1 restart pi-testing-1-x
+
+# --- network policy: the same file-based control as containers --------------
+TEAM=1 run_hp "network policy: lab network allowed"        exec   pi-worker-a run --network pentest-lab-2 alpine true
+TEAM=1 run_hp "network policy: fleet network still refused" "never attachable" pi-worker-a run --network pi-agents_default alpine true
+TEAM=1 run_hp "network policy: dind network refused"        "never attachable" pi-worker-a run --network dind-1-net alpine true
+TEAM=1 run_hp "network policy: own network allowed"         exec   pi-worker-a run --network pi-worker-a-lab alpine true
+TEAM=1 run_hp "network policy: bridge allowed"              exec   pi-worker-a run --network bridge alpine true
+EMPTY_NET="$(mktemp -d)"; cp "$POLICY_DIR/pi-worker-a.allow" "$EMPTY_NET/"
+HP_POLICY="$EMPTY_NET" TEAM=1 run_hp "network policy: no file → lab network refused" "is refused" pi-worker-a run --network pentest-lab-2 alpine true
 
 # --- the guard must not depend on the CWD ------------------------------------
 # The first allowlist implementation expanded ${PI_GUARD_EXEC_ALLOW} unquoted in a

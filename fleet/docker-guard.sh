@@ -178,6 +178,36 @@ is_protected() {
 #   ${PI_GUARD_POLICY_DIR:-/fleet-policy}/<agent>.allow    one pattern per line
 # Missing file ⇒ no foreign exec at all. A security control with no policy is not
 # a control, so this fails closed rather than falling back to something writable.
+# Networks get the SAME treatment as containers: an operator policy file the agent
+# cannot write. Without it the rule was identity-based (bridge/none/pi-<agent>-*),
+# so an agent commissioned to run a fresh container on a lab network could not —
+# reported by pi-developer-2 as a structural gap, and it is one.
+#   ${PI_GUARD_POLICY_DIR:-/fleet-policy}/<agent>.networks   one pattern per line
+# The fleet's own networks are refused whatever the file says: attaching to them is
+# how a lab container would reach the agents.
+network_patterns() {
+	local f="${PI_GUARD_POLICY_DIR:-/fleet-policy}/${agent}.networks"
+	[[ -r "$f" ]] || return 1
+	awk '!/^[[:space:]]*#/ && NF {print}' "$f"
+}
+
+network_allowed() {  # network_allowed <name> → 0 if attachable
+	local n="$1" pat
+	# floor: the fleet's plumbing is never a target, policy or not
+	case "$n" in
+		pi-agents_*|pi-fleet-kit_*|dind-*|proxy-*|pi-dind-*|pi-docker-proxy-*) return 1 ;;
+	esac
+	case "$n" in
+		bridge|none|"${prefix}"*) return 0 ;;
+	esac
+	while IFS= read -r pat; do
+		[[ -n "$pat" ]] || continue
+		# shellcheck disable=SC2254
+		case "$n" in $pat) return 0 ;; esac
+	done < <(network_patterns || true)
+	return 1
+}
+
 allow_patterns() {
 	local f="${PI_GUARD_POLICY_DIR:-/fleet-policy}/${agent}.allow"
 	[[ -r "$f" ]] || return 1
@@ -358,17 +388,11 @@ deny_profile_flags() {
 				;;
 			--net|--network)
 				val="${args[$((i + 1))]:-}"
-				case "$val" in
-					bridge|none|"${prefix}"*) : ;;
-					*) refuse "--network '$val' is refused — only bridge, none, or ${prefix}* (a fleet network is not yours)" ;;
-				esac
+				network_allowed "$val" || refuse "--network '$val' is refused — allowed: bridge, none, ${prefix}*, or a pattern in ${PI_GUARD_POLICY_DIR:-/fleet-policy}/${agent}.networks (the fleet's own networks are never attachable, docs/host-proxy.md)"
 				i=$((i + 2)); continue ;;
 			--net=*|--network=*)
 				val="${a#*=}"
-				case "$val" in
-					bridge|none|"${prefix}"*) : ;;
-					*) refuse "--network '$val' is refused — only bridge, none, or ${prefix}* (a fleet network is not yours)" ;;
-				esac
+				network_allowed "$val" || refuse "--network '$val' is refused — allowed: bridge, none, ${prefix}*, or a pattern in ${PI_GUARD_POLICY_DIR:-/fleet-policy}/${agent}.networks (the fleet's own networks are never attachable, docs/host-proxy.md)"
 				;;
 		esac
 		i=$((i + 1))
