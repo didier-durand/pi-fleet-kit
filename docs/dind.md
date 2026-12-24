@@ -122,6 +122,16 @@ was not wired to* — still holds exactly, because the wiring is per-daemon netw
 membership. A team that needs its container work to stay inside its own daemon
 dispatches to its own home workers.
 
+## The exception: a host-daemon profile
+
+DinD cannot see the host engine's containers, so a task that must `exec` into (or
+extract files from) a container the agent did not create — a pentest lab, for
+instance — cannot be served by this design. That case has its own, narrower
+profile: a per-team **socket proxy** in front of the host daemon, with a
+read-only mode and an explicit exec allowlist.
+[host-proxy.md](host-proxy.md) is the spec. Nothing in this document changes for
+the agents that stay on DinD, which is all of them by default.
+
 ## Worked example — pi-testing-1
 
 ```bash
