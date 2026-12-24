@@ -13,7 +13,7 @@ description: >
 
 # Run live tests
 
-Skill version: 1.3.0 (semver — matches tag skill-run-live-tests-1.3.0)
+Skill version: 1.4.0 (semver — matches tag skill-run-live-tests-1.4.0)
 Author: Didier Durand
 Date: 2026-12-14
 
@@ -227,6 +227,16 @@ completeness.
 - **Never test against shared state** — your own workspace, ports, dirs.
 - **Never put secrets or real credentials in fixtures**; use stubs and
   say so.
+- **A check that cannot distinguish "no" from "cannot check" must emit
+  neither.** Three outcomes, never two: *pass*, *fail*, *unknown* — and
+  `unknown` is never reported as `pass`. Four instances of this class surfaced in
+  one fleet task: an exec path with no container exit code (the verdict became a
+  guess), a policy file that could not be read reported as "grant revoked", a
+  volume probe returning `rc=0` with an empty listing while the real data sat in
+  another namespace, and a findings total never cross-checked against the JSON it
+  summarised. Each looked like success. When you write a check, ask what it prints
+  when it *cannot* run — if the answer is the same as when it passes, the check is
+  decoration.
 - **Never close your own findings** — the author closes after fixing; you
   verify the fix and say whether it holds.
 

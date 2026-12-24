@@ -431,6 +431,38 @@ calls, and it may only remove what it created.**
 | `volumes:` / `networks:` declared in the file | `docker network create pi-<agent>-<name>` (own prefix) or a network the policy names | nothing is created implicitly |
 | `depends_on`, healthchecks, profiles | not expressible | the skill must poll explicitly |
 
+### The rule that outranks the table: three outcomes, never two
+
+A guard check has three possible answers — **allowed**, **refused**, and **could not
+be checked** — and the third must never be reported as either of the first two. Four
+instances of the opposite surfaced in a single fleet task:
+
+| Check | What it did | Why it was dangerous |
+|---|---|---|
+| exec-reuse path | had no container exit code | "the exit code is the verdict" silently became a guess |
+| policy file unreadable | reported as *grant revoked* | a mount hiccup looked like a permission change (fixed: retried, then reported as a fault) |
+| named-volume probe | `rc=0` with an **empty** listing | wrong namespace reported as "empty" — a tool that answers "empty" when it means "wrong volume" will be believed |
+| findings total in a summary | never cross-checked against the JSON | the summary could disagree with its own evidence |
+
+So: when you add a check here, write down what it prints when it **cannot run**. If
+that output is the same as when it passes, the check is decoration.
+
+### When the container already exists and is idle
+
+"Fresh container" is not implementable fleet-wide until the networks policy names the
+lab network for that agent, so the common case is an **existing, idle** container. The
+adapter must say so explicitly, or every dispatch rediscovers exec-reuse and invents
+its own locking:
+
+1. **Check the container's state and idleness** — `docker inspect -f
+   '{{.State.Status}}'` and a process probe (`pgrep -af <tool>`), both through the
+   policy grant.
+2. **Take a lock the next dispatch can see** — a file in the run directory
+   (`runs/<date>-<slug>/.lock`) plus a marker inside the container, because two
+   agents can reach the same lab container and neither can see the other's session.
+3. **Record the reuse as a deviation** in the report (`Deviations:` line), with who
+   authorised it. Reuse is legitimate; silent reuse is how two scans collide.
+
 ### Where the mapping is NOT mechanical — three cases from a live lab
 
 `pi-testing-2` translated a real compose-based lab skill and hit three places where
