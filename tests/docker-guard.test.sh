@@ -66,6 +66,9 @@ run_hp() {
 	ok=1
 	case "$expect" in
 		exec)   { [[ $rc -eq 0 && "$out" == EXEC* ]]; } || ok=0 ;;
+		EXEC*)
+			# shellcheck disable=SC2053
+			{ [[ $rc -eq 0 && "$out" == $expect ]]; } || ok=0 ;;
 		refuse) { [[ $rc -ne 0 && "$out" == refusing:* ]]; } || ok=0 ;;
 		*)      { [[ $rc -ne 0 && "$out" == *"$expect"* ]]; } || ok=0 ;;
 	esac
@@ -269,6 +272,12 @@ TEAM=1 run_hp "pid host refused"                           "not allowed" pi-test
 TEAM=1 run_hp "restart always refused"                     "host persistence" pi-testing-1 run --restart always alpine true
 TEAM=1 run_hp "restart no allowed"                         exec   pi-testing-1 run --restart no alpine true
 
+# --- the documented rewrite: /workspace == the host workspace ---------------
+TEAM=1 run_hp "bind: /workspace rewritten to the host path"  "EXEC run --name pi-testing-1-*-v /host/pi-agents/pi-testing-1:/src alpine ls /src" pi-testing-1 run -v /workspace:/src alpine ls /src
+TEAM=1 run_hp "bind: /workspace/sub rewritten"               "EXEC run --name pi-testing-1-*-v /host/pi-agents/pi-testing-1/runs:/r alpine ls /r" pi-testing-1 run -v /workspace/runs:/r alpine ls /r
+TEAM=1 run_hp "bind: /workspace/../etc still refused"        "must not contain" pi-testing-1 run -v /workspace/../etc:/s alpine ls
+HP_ALLOW=pentest-lab-* TEAM=1 run_hp "cp: /workspace dest rewritten" exec pi-testing-1 cp pentest-lab-1:/x /workspace/03-artifacts/x
+
 # --- exec / cp targets ------------------------------------------------------
 TEAM=1 run_hp "exec: own container"                        exec   pi-testing-1 exec pi-testing-1-x true
 TEAM=1 run_hp "exec: peer agent refused"                   "fleet infrastructure" pi-testing-1 exec pi-review-1 true
@@ -281,6 +290,13 @@ HP_ALLOW=pentest-lab-* TEAM=1 run_hp "cp: extract into workspace"      exec   pi
 HP_ALLOW=pentest-lab-* TEAM=1 run_hp "cp: extract outside workspace refused" "resolves outside your workspace" pi-testing-1 cp pentest-lab-1:/etc/passwd /etc/passwd
 HP_ALLOW=pentest-lab-* TEAM=1 run_hp "cp: stdout allowed"              exec   pi-testing-1 cp pentest-lab-1:/x -
 HP_ROOT= TEAM=1 run_hp "cp: host root unset refuses"          "PI_HOST_AGENTS_ROOT is unset" pi-testing-1 cp pentest-lab-1:/x /tmp/x
+
+# --- the proxy's grant is the ceiling (BUILD=0, VOLUMES=0, no SYSTEM) ------
+TEAM=1 run_hp "build refused: proxy has BUILD=0"           "BUILD=0" pi-testing-1 build -t x .
+TEAM=1 run_hp "volume refused: proxy has VOLUMES=0"        "VOLUMES=0" pi-testing-1 volume create v
+TEAM=1 run_hp "system prune refused"                       "not exposed" pi-testing-1 system prune -f
+TEAM=1 run_hp "swarm refused"                              "not exposed" pi-testing-1 swarm init
+TEAM=1 run_hp "plugin refused"                             "not exposed" pi-testing-1 plugin install x
 
 # --- dind profile keeps its contract ---------------------------------------
 TEAM=1 run_case "dind: cp is not available"                "only available in the host-proxy profile" pi-testing-1 tcp://pi-dind-1:2375 cp a b

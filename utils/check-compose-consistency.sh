@@ -42,6 +42,8 @@ VIOLATIONS="$(awk -v COUNTS=/tmp/.consistency-counts '
     tg_x[svc] = 0; tg_own[svc] = 0; tg_bare[svc] = 0; tg_foreign[svc] = 0
     skills_m[svc] = ""; skills_f[svc] = ""
     dind_net[svc] = 0; proxy_net[svc] = 0
+    proxy_wired[svc] = 0; host_root[svc] = 0; dind_marker[svc] = 0
+    proxy_svc[svc] = 0
   }
   sec == "volumes" && /^  [a-z0-9-]+-home:$/ {
     line = $1; sub(/:$/, "", line); declared[line] = 1
@@ -64,6 +66,12 @@ VIOLATIONS="$(awk -v COUNTS=/tmp/.consistency-counts '
     # dind daemon and a proxy would let it choose its own profile
     if (line ~ /^ *- dind-[0-9]+-net/) dind_net[svc]++
     if (line ~ /^ *- proxy-[0-9]+-net/) proxy_net[svc]++
+    if (line ~ /DOCKER_HOST=tcp:\/\/pi-docker-proxy-/) proxy_wired[svc]++
+    if (line ~ /^ *- CONTAINERS=1/) proxy_svc[svc]++
+    if (line ~ /^ *- (SECRETS|SWARM|SYSTEM|PLUGINS|AUTH)=1/) proxy_danger[svc]++
+    if (line ~ /^ *- BUILD=1/) proxy_build[svc]++
+    if (line ~ /PI_HOST_AGENTS_ROOT=/) host_root[svc]++
+    if (line ~ /- PI_DIND=1/) dind_marker[svc]++
     rest = line
     while (match(rest, /--skill", "\/repo-skills\/[a-z0-9-]+"/)) {
       s = substr(rest, RSTART, RLENGTH)
@@ -92,6 +100,14 @@ VIOLATIONS="$(awk -v COUNTS=/tmp/.consistency-counts '
     v = 0
     for (k = 1; k <= n; k++) {
       svc = order[k]
+      # the docker proxies are not agents (no workspace) but their grant is a
+      # security surface: check it before the agent-only gate
+      if (svc ~ /^pi-docker-proxy-/) {
+        if (proxy_danger[svc] > 0) { print svc ": proxy grants a security-critical API section (SECRETS/SWARM/SYSTEM/PLUGINS/AUTH) - docs/host-proxy.md keeps those at 0"; v++ }
+        if (proxy_build[svc] > 0) { print svc ": proxy grants BUILD=1 but the guard refuses docker build in this profile - the two must agree (docs/host-proxy.md)"; v++ }
+        if (proxy_svc[svc] == 0) { print svc ": proxy declares no CONTAINERS=1 - a proxy that exposes nothing is a misconfiguration"; v++ }
+        continue
+      }
       if (ws[svc] == 0) continue   # not an agent (infra has no workspace)
       norm = toupper(svc); gsub(/-/, "_", norm)   # per-service: pi-personal -> PI_PERSONAL
       total++
@@ -105,6 +121,8 @@ VIOLATIONS="$(awk -v COUNTS=/tmp/.consistency-counts '
       if (tg_bare[svc] > 0) { print svc ": bare \"- TELEGRAM_BOT_TOKEN\" passthrough is forbidden - map it from TELEGRAM_BOT_TOKEN_" norm " (docs/telegram-bridge.md)"; v++ }
       if (tg_own[svc] > 0 && tg_x[svc] == 0) { print svc ": maps a Telegram token but declares no x-telegram profile"; v++ }
       if (tg_foreign[svc] > 0) { print svc ": maps TELEGRAM_BOT_TOKEN from another agent variable - cross-wiring two agents onto one bot (docs/telegram-bridge.md)"; v++ }
+      if (proxy_wired[svc] > 0 && host_root[svc] == 0) { print svc ": is wired to a docker proxy but declares no PI_HOST_AGENTS_ROOT - the guard cannot resolve host paths and will refuse every bind (docs/host-proxy.md)"; v++ }
+      if (proxy_wired[svc] > 0 && dind_marker[svc] > 0) { print svc ": is wired to a docker proxy but still claims PI_DIND=1 - a capability marker that lies is worse than none"; v++ }
       if (dind_net[svc] > 0 && proxy_net[svc] > 0) { print svc ": is on BOTH a dind network and a proxy network - it could pick its own guard profile by choosing DOCKER_HOST (docs/host-proxy.md)"; v++ }
     }
     print total + 0 > COUNTS

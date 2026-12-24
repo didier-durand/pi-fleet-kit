@@ -199,6 +199,23 @@ target_ok() {
 #   <dest>                    anonymous volume  → allowed as-is
 #   <name>:<dest>[:opts]      named volume      → prefixed pi-<agent>-<name>
 #   /abs/path:<dest>[:opts]   bind             → own workspace only, no '..'
+# rewrite_own_workspace <path> — "/workspace" (the agent's own view) and
+# "$ws" (the host path) mean the same directory. Translating the first into the
+# second is the one documented rewrite of this profile: an agent should not have
+# to know where its workspace lives on the host to mount it.
+rewrite_own_workspace() {
+	local p="$1"
+	if [[ "$profile" == "host-proxy" && -n "$ws" ]]; then
+		case "$p" in
+			/workspace)   printf '%s' "$ws" ;;
+			/workspace/*) printf '%s/%s' "$ws" "${p#/workspace/}" ;;
+			*)            printf '%s' "$p" ;;
+		esac
+	else
+		printf '%s' "$p"
+	fi
+}
+
 rewrite_volume_spec() {
 	local spec="$1" src rest
 	case "$spec" in
@@ -211,9 +228,11 @@ rewrite_volume_spec() {
 			case "/${src}/" in
 				*/../*) refuse "mount source '$src' must not contain '..'" ;;
 			esac
+			src="$(rewrite_own_workspace "$src")"
 			[[ "$src" == "$ws" || "$src" == "$ws/"* ]] \
 				|| refuse "mount source '$src' is outside your workspace ($ws) — a peer's files are not yours to read"
-			printf '%s' "$spec"
+			# print the REWRITTEN spec: /workspace is this agent's host workspace
+			printf '%s:%s' "$src" "$rest"
 			return 0 ;;
 		*)
 			# a plain volume name; anything else (relative path, './x') is a
@@ -406,6 +425,22 @@ prefix_tag() {
 	[[ "$t" == "$prefix"* ]] && printf '%s' "$t" || printf '%s%s' "$prefix" "$t"
 }
 
+# --- the proxy's grant is the ceiling ----------------------------------------
+# The socket proxy exposes a fixed set of API sections (docs/host-proxy.md). A verb
+# the proxy does not expose would come back as an HTML 403 from HAProxy — useless
+# to an agent — so the guard refuses it first and names the flag that would have
+# to be raised. Keeping this list in step with compose is the checker's job.
+if [[ "$profile" == "host-proxy" ]]; then
+	case "$verb" in
+		build)
+			refuse "docker build is not exposed by this profile's proxy (BUILD=0, docs/host-proxy.md) — build on the host or ask the operator to raise it" ;;
+		volume)
+			refuse "docker volume is not exposed by this profile's proxy (VOLUMES=0, docs/host-proxy.md)" ;;
+		prune|system|swarm|node|service|stack|plugin|secret|config|context|trust|manifest)
+			refuse "docker $verb is not exposed by this profile's proxy (docs/host-proxy.md)" ;;
+	esac
+fi
+
 # --- read-only profile --------------------------------------------------------
 # The proxy (POST=0) is the enforcement; this exists so the refusal is a sentence
 # rather than a 403 from an HTTP proxy.
@@ -501,6 +536,7 @@ case "$verb" in
 		esac
 		# `-` means stdout: nothing lands on the host
 		if [[ "$local_side" != "-" ]]; then
+			local_side="$(rewrite_own_workspace "$local_side")"
 			in_ws "$local_side" || refuse "cp: local path '$local_side' resolves outside your workspace ($ws)"
 		fi
 		[[ -n "$tgt" ]] && target_ok "$tgt"

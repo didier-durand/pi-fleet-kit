@@ -209,6 +209,33 @@ the session (stderr), never into the exchange dir:
 [guard] cp   pi-worker-a ← pentest-lab-1:/root/loot.json → /pi-agents/pi-worker-a/runs/…/03-artifacts/
 ```
 
+## The proxy's grant is the ceiling
+
+The proxy exposes API **sections**, and that is the command filtering this profile
+relies on. A verb whose section is not granted comes back as an HTML 403 from
+HAProxy — useless to an agent — so the guard refuses it first and names the flag:
+
+| Docker verb | Proxy flag | Write profile |
+|---|---|---|
+| `ps`, `inspect`, `logs`, `export`, `run`, `create`, `rm`, `cp` | `CONTAINERS` (+ `POST`) | **1** |
+| `exec` | `EXEC` | **1** |
+| `images`, `pull` | `IMAGES` | **1** |
+| `network create/ls` | `NETWORKS` | **1** |
+| `start`, `stop`, `restart`, `kill` | `ALLOW_START`, `ALLOW_STOP`, `ALLOW_RESTARTS` | **1** |
+| `version`, `info` | `VERSION`, `INFO` | **1** |
+| `build` | `BUILD` | **0** — the guard refuses it, with the flag named |
+| `volume` | `VOLUMES` | **0** — a lab run needs no named volume |
+| `system prune`, `swarm`, `service`, `node`, `plugin`, `secret`, `config` | `SYSTEM`, `SWARM`, `SERVICES`, `NODES`, `PLUGINS`, `SECRETS`, `CONFIGS` | **0** — never |
+| `auth`, `session`, `grpc`, `distribution`, `commit` | `AUTH`, `SESSION`, `GRPC`, `DISTRIBUTION`, `COMMIT` | **0** |
+
+Two consequences worth stating:
+
+- **`POST=1` alone is not the grant.** It only turns on the mutating verbs *inside
+  the sections already granted*; `BUILD=0` still means no build, whatever POST says.
+- **The two sides must agree.** `utils/check-compose-consistency.sh` fails if a
+  proxy grants a security-critical section, grants `BUILD=1` while the guard
+  refuses `build`, or declares no `CONTAINERS=1` at all.
+
 ## Compose wiring
 
 ```yaml
