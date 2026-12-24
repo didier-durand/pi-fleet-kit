@@ -216,6 +216,10 @@ network_allowed() {  # network_allowed <name> → 0 if attachable
 allow_patterns() {
 	local f="${PI_GUARD_POLICY_DIR:-/fleet-policy}/${agent}.allow" out
 	[[ -e "$f" ]] || return 1
+	# readable regular file? Decided here, not by awk's exit code: gawk skips a
+	# directory with status 0 while mawk fails, so trusting awk made the fault
+	# path platform-dependent (CI caught it).
+	[[ -f "$f" && -r "$f" ]] || return 2
 	[[ -s "$f" ]] || return 0            # empty file: a policy with no patterns
 	out="$(awk '!/^[[:space:]]*#/ && NF {print}' "$f" 2>/dev/null)" || return 2
 	printf '%s\n' "$out"
