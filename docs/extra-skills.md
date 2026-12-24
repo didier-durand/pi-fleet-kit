@@ -291,13 +291,53 @@ the file on disk. The only thing that gets *cached* is the advertisement: each s
 content. It is required for anything that changes *which* paths exist. Re-running it anyway
 is harmless (idempotent, atomic — R19) and keeps the header's `commit:` honest.
 
-**There is no fleet-wide "reload everything" channel, and the spec does not invent one.**
-`/reload` is an interactive command; the mailbox injects *text* into a session and does not
-execute commands (the extension's own injection path bypasses command processing, which is
-why `/new` had to be implemented explicitly). The supported routes are: `/reload` in each
-tab you care about, or `agents_start.sh -R` to recreate every container — which is a
-heavier hammer than most content edits deserve. That asymmetry is deliberate: the common
-case (fix a skill's instructions) needs nothing at all.
+**A mailbox-driven reload is possible, and this is the channel to build** (§7.3). Today it
+does not exist: `/reload` is an interactive command, and a mail body of `/reload` arrives as
+*text* — prompt-trigger treats an unknown `/xxx` first line as a prompt, and Pi dispatches
+commands only for typed or RPC input, or for `sendUserMessage(..., { expandPromptTemplates:
+true })` **and then only extension commands**.
+
+### 7.3 Fleet-wide refresh: the `/reload` mail directive
+
+The extension API allows it, with three constraints that decide the shape:
+
+| Constraint | Consequence |
+|---|---|
+| `ctx.reload()` exists only on `ExtensionCommandContext` — command handlers | an event handler (the mailbox tick) cannot call it directly |
+| tools get `ExtensionToolContext`; **Pi cannot reload while the agent is running** | the reload must be deferred until the turn ends |
+| command dispatch from an injected message needs `expandPromptTemplates: true` and a **registered extension command** | the trigger must be our own command, not a built-in name |
+
+The pattern the Pi docs prescribe (and ship as `examples/extensions/reload-runtime.ts`):
+
+```text
+mail first line  /reload
+      ↓            prompt-trigger: record the request, inject nothing, return
+      ↓
+agent_settled       pi.sendUserMessage("/pi-trigger reload", { expandPromptTemplates: true })
+      ↓
+/pi-trigger reload  handler: await ctx.reload(); return;      // terminal, per the docs
+```
+
+which makes a fleet-wide refresh one loop:
+
+```bash
+for a in $(utils/list-agents.sh); do extensions/prompt-trigger/send.sh "$a" "/reload" --type=request; done
+```
+
+Costs that must be stated with the feature, not discovered afterwards:
+
+- `ctx.reload()` emits `session_shutdown` for the current runtime, then `session_start` with
+  `reason: "reload"` — **prompt-trigger restarts itself**: mail counters reset, dedupe
+  markers reset, in-flight state is gone. Nudge schedules survive because they are persisted
+  (`<exchange>/.nudge.json`); that is why they were persisted.
+- Code after `await ctx.reload()` runs from the **pre-reload** version: the handler must be
+  terminal (`return` immediately).
+- A reload storm is possible if several agents are told at once, and each reload re-reads
+  every mount. One request per agent, coalesced: a second `/reload` directive arriving while
+  one is pending is dropped with a notice, not queued.
+
+Prerequisite: `prompt-trigger` ≥ 0.9.0. Until then the routes are `/reload` per tab, or
+`agents_start.sh -R`.
 
 ## 8. Idempotence and the header
 
@@ -357,6 +397,7 @@ No docker is needed for either suite: one reads YAML shape, the other a fixture 
 | 11 | a stale overlay (R moved or a skill deleted after `apply.sh` ran) had no row: Docker Desktop refuses the mount loudly, Linux creates an empty dir and the agent silently loses its skills — the exact silent-loss class this fleet keeps closing; the header example did not add up | C8 (`--verify-sources`, host-only) added; exit-code convention stated once; example corrected |
 | 12 | the design was never checked against the interactive loop the operator actually uses: **close a tab, reopen it**. It holds up (the container is recreated per open, so the overlay is re-read then), but two consequences were missing: a torn read during generation, and R being *live* content that a `git checkout` mutates under a running agent | §7b added ("the tab is the unit of application", with the claim/close/reopen interactions); R19 (atomic write, F15) and R20 (live content, not a snapshot) added |
 | 13 | "I updated a skill — now what?" had no answer: the spec said content is live (R20) but never separated *content* from *advertisement* from *mount set*, and treated every `--check` mismatch as "regenerate", which would nag on each content commit | §7.2 added (the refresh matrix, and the honest "no fleet-wide reload channel" limitation); §8's `--check` split into **structural** (exit 2) vs **provenance** (exit 0 + note) |
+| 14 | the spec asserted "there is no fleet-wide reload channel" — true of today's code, **false of the API**: `ctx.reload()` exists, the Pi docs ship a deferred-tool pattern, and `expandPromptTemplates: true` dispatches a registered extension command. The claim would have ossified a limitation that a 20-line directive removes | §7.3 added (directive → `agent_settled` → `/pi-trigger reload` → `ctx.reload()`), with its costs: the extension restarts itself, counters reset, the handler must be terminal, and storms must be coalesced. §7.2's "no channel" paragraph replaced by the pointer |
 
 ## 12. What this repo must change — once
 
