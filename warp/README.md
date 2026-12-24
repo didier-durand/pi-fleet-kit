@@ -269,6 +269,33 @@ Newly added files appear in the `+` menu automatically — no restart needed.
 - Tip: right-click any tab in Warp and choose **Save as new config** to
   capture its current state as a new `.toml`.
 
+### Tab order is fixed, and it is a property of the fleet
+
+Warp can only **append** tabs, so the tab order IS the order the launcher opens them
+in. `agents_start.sh` therefore has a single ordered list, `FLEET_ORDER`:
+
+```text
+pi-fleet-kit
+pi-developer-1  pi-coding-1  pi-review-1      ← team 1, in the order you read it
+pi-developer-2  pi-coding-2  pi-review-2      ← team 2, same order
+pi-research     pi-personal
+pi-testing-1    pi-testing-2
+pi-worker-a … pi-worker-d                     ← the pool, last (own group, own window)
+```
+
+Consequences worth knowing:
+
+- **A requested subset keeps its normal slots.** `agents_start.sh pi-review-1
+  pi-coding-1` opens `pi-coding-1` first — the layout belongs to the fleet, not to
+  the command line that asked for it.
+- **`--order` shows what a call would do**, and touches nothing (no lock, no markers,
+  no containers): `agents_start.sh --order pi-review-1 pi-coding-1`.
+- **Only `-R` can restore the order** once tabs are out of sequence, because Warp
+  cannot move an existing tab. Opening a missing agent appends it at the end.
+- `tests/fleet-order.test.sh` pins the order *and* guards the drift that matters: the
+  list must contain exactly the agents `compose.yml` defines, so adding an agent
+  without giving it a slot is a test failure rather than a silently unknown name.
+
 ### Order is the placement rule
 
 `warp://launch` creates a **new window** and focuses it; every `warp://tab_config`

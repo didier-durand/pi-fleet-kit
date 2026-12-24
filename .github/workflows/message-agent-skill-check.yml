@@ -134,6 +134,12 @@ jobs:
       - name: Warp launch-claim tests
         run: bash tests/warp-claim.test.sh
 
+      # Tab order is the launcher's product: Warp can only append, so the order the
+      # script opens in IS the layout. Pinned here, with a drift guard against
+      # compose.yml (an agent without a slot would be an unknown name at launch).
+      - name: Fleet tab-order tests
+        run: bash tests/fleet-order.test.sh
+
       # The external skills overlay is a capability channel: it may add read-only
       # skill mounts and nothing else (docs/extra-skills.md §4). Its shape is
       # checkable without the external repo, and the reference apply.sh is

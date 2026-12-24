@@ -39,6 +39,14 @@
 #         offers no way to reposition them, so this is the only way to
 #         restore the canonical order once tabs were opened out of order.
 #         Sessions are preserved on disk: --continue resumes them.
+#   --order
+#         print the tab order this call WOULD use and exit — no tabs, no
+#         containers, no lock. The order is canonical (see FLEET_ORDER below), so
+#         a requested subset keeps its normal slots:
+#           agents_start.sh --order pi-review-1 pi-coding-1
+#           pi-coding-1
+#           pi-review-1
+#
 #   -G    open the worker tabs FLAT, outside their group. By default the four
 #         pi-worker-* tabs are opened as ONE TAB GROUP ("Pi workers"): Warp's
 #         launch configurations are the only artifact that creates groups, and
@@ -52,12 +60,43 @@
 set -euo pipefail
 
 WARP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ALL_AGENTS=(pi-fleet-kit pi-developer-1 pi-developer-2 pi-coding-1 pi-coding-2 pi-review-1 pi-review-2 pi-research pi-personal pi-testing-1 pi-testing-2 pi-worker-a pi-worker-b pi-worker-c pi-worker-d)
+# FLEET_ORDER is the TAB ORDER, and the single source of truth for "which agents
+# exist". Tabs can only be appended in Warp, so this list is what -R reproduces:
+#   the fleet-kit itself, then each team in the order you read it
+#   (developer → coding → review), team 1 before team 2, then the solo agents,
+#   then the testing agents, and the worker pool last (it opens as its own group
+#   in its own window — see below).
+# This mirrors the operator's working layout. It is one line to change.
+FLEET_ORDER=(
+  pi-fleet-kit
+  pi-developer-1
+  pi-coding-1
+  pi-review-1
+  pi-developer-2
+  pi-coding-2
+  pi-review-2
+  pi-research
+  pi-personal
+  pi-testing-1
+  pi-testing-2
+  pi-worker-a
+  pi-worker-b
+  pi-worker-c
+  pi-worker-d
+)
+ALL_AGENTS=("${FLEET_ORDER[@]}")
 
 NEW_WINDOW=0
 NO_INSTALL=0
 REORDER=0
 FLAT_GROUP=0
+PRINT_ORDER=0
+_keep=()
+for _arg in "$@"; do
+  if [[ "$_arg" == "--order" ]]; then PRINT_ORDER=1; else _keep+=("$_arg"); fi
+done
+set -- ${_keep[@]+"${_keep[@]}"}
+unset _arg _keep
 
 # The worker pool is a TAB GROUP, not four loose tabs: Warp has no URI to put a
 # single tab into a group (issue #16256), and a `group:` key in a Tab Config is
@@ -164,6 +203,19 @@ recently_launched() { fc_debounce_live "$HB_DIR" "$1"; }
 # evidence, and without it a restart opens a second tab for the same agent.
 being_launched() { fc_claim_live "$HB_DIR" "$1"; }
 
+# Canonical order, always: a requested subset occupies its normal slots, so
+# `agents_start.sh pi-review-1 pi-coding-1` opens coding-1 first — the layout is a
+# property of the fleet, not of the command line that asked for it.
+sort_by_fleet_order() {
+  local out=() want a
+  for a in "${FLEET_ORDER[@]}"; do
+    for want in "$@"; do
+      [[ "$a" == "$want" ]] && out+=("$a")
+    done
+  done
+  printf '%s\n' "${out[@]}"
+}
+
 known_agent() {
   local n="$1" a
   for a in "${ALL_AGENTS[@]}"; do [[ "$a" == "$n" ]] && return 0; done
@@ -172,6 +224,7 @@ known_agent() {
 agents=()
 if (( $# )); then
   for arg in "$@"; do
+    [[ "$arg" == "--order" ]] && continue
     name="${arg//_/-}"
     if ! known_agent "$name"; then
       echo "error: unknown agent '$arg' (expected one of: ${ALL_AGENTS[*]})" >&2
@@ -181,6 +234,21 @@ if (( $# )); then
   done
 else
   agents=("${ALL_AGENTS[@]}")
+fi
+
+# canonical order for every path (subset or full fleet)
+if (( ${#agents[@]} )); then
+  _ordered="$(sort_by_fleet_order "${agents[@]}")"
+  agents=()
+  while IFS= read -r _a; do
+    [[ -n "$_a" ]] && agents+=("$_a")
+  done <<< "$_ordered"
+  unset _a _ordered
+fi
+
+if (( PRINT_ORDER )); then
+  printf '%s\n' "${agents[@]}"
+  exit 0
 fi
 
 # --- Platform helpers -------------------------------------------------------
