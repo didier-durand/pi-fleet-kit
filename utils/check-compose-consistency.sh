@@ -41,6 +41,9 @@ VIOLATIONS="$(awk -v COUNTS=/tmp/.consistency-counts '
     mailbox[svc] = 0; trigger[svc] = 0
     tg_x[svc] = 0; tg_own[svc] = 0; tg_bare[svc] = 0; tg_foreign[svc] = 0
     skills_m[svc] = ""; skills_f[svc] = ""
+    dind_net[svc] = 0; proxy_net[svc] = 0
+    proxy_wired[svc] = 0; host_root[svc] = 0; dind_marker[svc] = 0
+    proxy_svc[svc] = 0; proxy_target[svc] = ""; grant_decl[svc] = ""
   }
   sec == "volumes" && /^  [a-z0-9-]+-home:$/ {
     line = $1; sub(/:$/, "", line); declared[line] = 1
@@ -58,6 +61,25 @@ VIOLATIONS="$(awk -v COUNTS=/tmp/.consistency-counts '
     if (line ~ ("TELEGRAM_BOT_TOKEN_" norm)) tg_own[svc]++
     if (line ~ /- TELEGRAM_BOT_TOKEN$/) tg_bare[svc]++
     if (line ~ /TELEGRAM_BOT_TOKEN_PI_/ && line !~ ("TELEGRAM_BOT_TOKEN_" norm)) tg_foreign[svc]++
+    # network membership is the CAPABILITY (docs/host-proxy.md): the guard derives
+    # its profile from DOCKER_HOST, which the agent controls, so reaching both a
+    # dind daemon and a proxy would let it choose its own profile
+    if (line ~ /^ *- dind-[0-9]+-net/) dind_net[svc]++
+    if (line ~ /^ *- proxy-([0-9]+|workers)-net/) proxy_net[svc]++
+    if (line ~ /DOCKER_HOST=tcp:\/\/pi-docker-proxy-/) proxy_wired[svc]++
+    if (line ~ /^ *- CONTAINERS=1/) proxy_svc[svc]++
+    if (svc ~ /^pi-docker-proxy-/ && line ~ /^ *- [A-Z_]+=1/) {
+      k = line; sub(/^ *- /, "", k); sub(/=1.*/, "", k)
+      pgrant[svc] = (pgrant[svc] == "" ? k : pgrant[svc] "|" k)
+    }
+    if (line ~ /DOCKER_HOST=tcp:\/\/pi-docker-proxy-/) {
+      t = line; sub(/.*pi-docker-proxy-/, "", t); sub(/:.*/, "", t); proxy_target[svc] = t
+    }
+    if (line ~ /^ *- PI_PROXY_GRANT=/) { g = line; sub(/^ *- PI_PROXY_GRANT=/, "", g); grant_decl[svc] = g }
+    if (line ~ /^ *- (SECRETS|SWARM|SYSTEM|PLUGINS|AUTH)=1/) proxy_danger[svc]++
+    if (line ~ /^ *- BUILD=1/) proxy_build[svc]++
+    if (line ~ /PI_HOST_AGENTS_ROOT=/) host_root[svc]++
+    if (line ~ /- PI_DIND=1/) dind_marker[svc]++
     rest = line
     while (match(rest, /--skill", "\/repo-skills\/[a-z0-9-]+"/)) {
       s = substr(rest, RSTART, RLENGTH)
@@ -86,6 +108,16 @@ VIOLATIONS="$(awk -v COUNTS=/tmp/.consistency-counts '
     v = 0
     for (k = 1; k <= n; k++) {
       svc = order[k]
+      # the docker proxies are not agents (no workspace) but their grant is a
+      # security surface: check it before the agent-only gate
+      if (svc ~ /^pi-docker-proxy-/) {
+        # record the grant for the agents pointing at this proxy
+        proxy_of[svc] = ""
+        if (proxy_danger[svc] > 0) { print svc ": proxy grants a security-critical API section (SECRETS/SWARM/SYSTEM/PLUGINS/AUTH) - docs/host-proxy.md keeps those at 0"; v++ }
+        if (proxy_build[svc] > 0) { print svc ": proxy grants BUILD=1 but the guard refuses docker build in this profile - the two must agree (docs/host-proxy.md)"; v++ }
+        if (proxy_svc[svc] == 0) { print svc ": proxy declares no CONTAINERS=1 - a proxy that exposes nothing is a misconfiguration"; v++ }
+        continue
+      }
       if (ws[svc] == 0) continue   # not an agent (infra has no workspace)
       norm = toupper(svc); gsub(/-/, "_", norm)   # per-service: pi-personal -> PI_PERSONAL
       total++
@@ -99,6 +131,39 @@ VIOLATIONS="$(awk -v COUNTS=/tmp/.consistency-counts '
       if (tg_bare[svc] > 0) { print svc ": bare \"- TELEGRAM_BOT_TOKEN\" passthrough is forbidden - map it from TELEGRAM_BOT_TOKEN_" norm " (docs/telegram-bridge.md)"; v++ }
       if (tg_own[svc] > 0 && tg_x[svc] == 0) { print svc ": maps a Telegram token but declares no x-telegram profile"; v++ }
       if (tg_foreign[svc] > 0) { print svc ": maps TELEGRAM_BOT_TOKEN from another agent variable - cross-wiring two agents onto one bot (docs/telegram-bridge.md)"; v++ }
+      if (proxy_wired[svc] > 0) {
+        want = proxy_target[svc]
+        # the agent must be on the network of the proxy it points at
+        if (want == "workers") {
+          if (proxy_net[svc] == 0) { print svc ": points at the worker-pool proxy but is not on proxy-workers-net"; v++ }
+        } else if (want ~ /^[0-9]+$/) {
+          if (proxy_net[svc] == 0) { print svc ": points at pi-docker-proxy-" want " but is not on proxy-" want "-net"; v++ }
+        }
+        if (grant_decl[svc] == "") { print svc ": is wired to a proxy but declares no PI_PROXY_GRANT - the guard would refuse every verb (docs/host-proxy.md)"; v++ }
+      }
+      if (proxy_wired[svc] > 0 && host_root[svc] == 0) { print svc ": is wired to a docker proxy but declares no PI_HOST_AGENTS_ROOT - the guard cannot resolve host paths and will refuse every bind (docs/host-proxy.md)"; v++ }
+      if (proxy_wired[svc] > 0 && dind_marker[svc] > 0) { print svc ": is wired to a docker proxy but still claims PI_DIND=1 - a capability marker that lies is worse than none"; v++ }
+      if (dind_net[svc] > 0 && proxy_net[svc] > 0) { print svc ": is on BOTH a dind network and a proxy network - it could pick its own guard profile by choosing DOCKER_HOST (docs/host-proxy.md)"; v++ }
+    }
+    # second pass: the declared grant must equal the real grant of the proxy —
+    # otherwise the guard refuses verbs the proxy would allow (or believes it may
+    # do things the proxy will 403)
+    for (k = 1; k <= n; k++) {
+      svc = order[k]
+      if (proxy_wired[svc] == 0 || grant_decl[svc] == "") continue
+      pname = "pi-docker-proxy-" proxy_target[svc]
+      if (!(pname in pgrant)) { print svc ": points at " pname ", which is not a service in this compose file"; v++; continue }
+      real = ""
+      m = split(pgrant[pname], pa, "|")
+      for (i = 1; i <= m; i++) {
+        if (pa[i] == "PING" || pa[i] == "VERSION" || pa[i] == "EVENTS" || pa[i] == "INFO") continue
+        real = (real == "" ? pa[i] : real "|" pa[i])
+      }
+      decl = grant_decl[svc]; gsub(/,/, "|", decl)   # compose uses commas
+      if (sorted(decl) != sorted(real)) {
+        print svc ": PI_PROXY_GRANT (" sorted(decl) ") != actual grant of " pname " (" sorted(real) ") - the guard and the proxy must agree (docs/host-proxy.md)"
+        v++
+      }
     }
     print total + 0 > COUNTS
     print v + 0 > COUNTS

@@ -1,6 +1,10 @@
 # The host-daemon profile: reaching the host engine through a socket proxy
 
-**Status:** spec — not implemented. Implementation follows this document.
+**Status:** **implemented** — `fleet/docker-guard.sh` (profile + verbs + allowlist),
+`tests/docker-guard.test.sh` (36 new cases, 76 `dind` cases unchanged),
+`utils/check-compose-consistency.sh` (the dual-network assertion). The fleet wiring
+(proxy service per team) is the rollout step below: it changes what an agent can
+reach, so it is a deliberate compose edit, not a default.
 **Supersedes nothing:** the per-team DinD design ([dind.md](dind.md)) stays the
 default for every agent. This adds a second, narrower profile.
 
@@ -204,6 +208,59 @@ the session (stderr), never into the exchange dir:
 [guard] exec pi-worker-a → pentest-lab-1: nmap -sV 10.0.0.5
 [guard] cp   pi-worker-a ← pentest-lab-1:/root/loot.json → /pi-agents/pi-worker-a/runs/…/03-artifacts/
 ```
+
+## Three proxies, three grants
+
+The worker pool is **team-independent** — it takes orders from any team — so it
+must not sit behind a team's proxy: that would tie pool capacity to a team and let
+a team's grant leak into pool work. Each proxy therefore carries its own grant, and
+the guard reads the one its agent declares:
+
+| Proxy | Clients | Grant | Why different |
+|---|---|---|---|
+| `pi-docker-proxy-1` | `pi-testing-1` | `CONTAINERS EXEC IMAGES NETWORKS POST ALLOW_START ALLOW_STOP ALLOW_RESTARTS` | a tester manages long-lived lab containers and their network |
+| `pi-docker-proxy-2` | `pi-testing-2` | same | same, team 2 |
+| `pi-docker-proxy-workers` | the four `pi-worker-*` | `CONTAINERS EXEC IMAGES POST` | a worker creates and removes its own containers; it does not manage networks or long-lived containers |
+
+The guard enforces the declared grant (`PI_PROXY_GRANT`) verb by verb, and
+`utils/check-compose-consistency.sh` fails when the declaration and the proxy's
+actual `=1` sections disagree — a mismatch is either a guard that refuses what the
+proxy allows, or one that believes it may do what the proxy will 403.
+
+The team rule is symmetric: a **team** agent may only use its team's proxy, and a
+**team-independent** agent (the pool) may only use the shared one. A worker on a
+team proxy would tie pool capacity to a team; a team agent on the pool proxy would
+inherit a grant its team never agreed to.
+
+## The proxy's grant is the ceiling
+
+The proxy exposes API **sections**, and that is the command filtering this profile
+relies on. A verb whose section is not granted comes back as an HTML 403 from
+HAProxy — useless to an agent — so the guard refuses it first and names the flag:
+
+| Docker verb | Proxy flag | Write profile |
+|---|---|---|
+| `ps`, `inspect`, `logs`, `export`, `run`, `create`, `rm`, `cp` | `CONTAINERS` (+ `POST`) | **1** |
+| `exec` | `EXEC` | **1** |
+| `images`, `pull` | `IMAGES` | **1** |
+| `network create/ls` | `NETWORKS` | **1** |
+| `start` | `CONTAINERS` + `ALLOW_START` | team proxies only |
+| `stop` | `CONTAINERS` + `ALLOW_STOP` | team proxies only |
+| `restart` | `CONTAINERS` + `ALLOW_RESTARTS` | team proxies only |
+| `kill`, `pause`, `unpause` | — | **not exposed by the guard at all** (no verb dispatch) |
+| `version`, `info` | `VERSION`, `INFO` | **1** |
+| `build` | `BUILD` | **0** — the guard refuses it, with the flag named |
+| `volume` | `VOLUMES` | **0** — a lab run needs no named volume |
+| `system prune`, `swarm`, `service`, `node`, `plugin`, `secret`, `config` | `SYSTEM`, `SWARM`, `SERVICES`, `NODES`, `PLUGINS`, `SECRETS`, `CONFIGS` | **0** — never |
+| `auth`, `session`, `grpc`, `distribution`, `commit` | `AUTH`, `SESSION`, `GRPC`, `DISTRIBUTION`, `COMMIT` | **0** |
+
+Two consequences worth stating:
+
+- **`POST=1` alone is not the grant.** It only turns on the mutating verbs *inside
+  the sections already granted*; `BUILD=0` still means no build, whatever POST says.
+- **The two sides must agree.** `utils/check-compose-consistency.sh` fails if a
+  proxy grants a security-critical section, grants `BUILD=1` while the guard
+  refuses `build`, or declares no `CONTAINERS=1` at all.
 
 ## Compose wiring
 

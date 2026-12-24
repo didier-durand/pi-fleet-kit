@@ -122,15 +122,27 @@ was not wired to* — still holds exactly, because the wiring is per-daemon netw
 membership. A team that needs its container work to stay inside its own daemon
 dispatches to its own home workers.
 
-## The exception: a host-daemon profile
+## Status: the six Docker-capable agents now use the host-daemon profile
 
-DinD cannot see the host engine's containers, so a task that must `exec` into (or
-extract files from) a container the agent did not create — a pentest lab, for
-instance — cannot be served by this design. That case has its own, narrower
-profile: a per-team **socket proxy** in front of the host daemon, with a
-read-only mode and an explicit exec allowlist.
-[host-proxy.md](host-proxy.md) is the spec. Nothing in this document changes for
-the agents that stay on DinD, which is all of them by default.
+As of 2026-12-24 the six agents that can run containers are wired to a **socket
+proxy** in front of the host engine, in **write mode**: the two testers to their
+team's proxy, and the four `pi-worker-*` to a pool proxy of their own (they are
+team-independent, so a team's proxy would tie pool capacity to that team), because the pentest
+workflow must `exec` into and copy files from lab containers that a per-team
+daemon cannot see. [host-proxy.md](host-proxy.md) is the spec and the flag table.
+
+The design below is still the reference for what the guard enforces and why the
+boundary is the network; the two per-team daemons remain in compose behind
+`profiles: ["dind"]` as the documented rollback path:
+
+```bash
+docker compose --profile dind up -d pi-dind-1     # then re-wire the agents' DOCKER_HOST
+```
+
+What changed in the security posture, stated without decoration: those six agents
+can now create, exec into and remove containers **on the host engine**. The proxy's
+API-section filter and the guard's attachment matrix are the only limits, and the
+guard is client-side. The nine agents without a Docker endpoint are unaffected.
 
 ## Worked example — pi-testing-1
 
