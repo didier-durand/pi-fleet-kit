@@ -39,6 +39,7 @@
 # above, and injecting -p is not validation), and anything unparseable fails
 # closed. Read verbs (ps, images, version, info, pull) pass through.
 set -euo pipefail
+set -f   # no pathname expansion: a pattern must never be expanded against the CWD
 
 REAL_DOCKER="${PI_REAL_DOCKER:-/usr/bin/docker}"
 

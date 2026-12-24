@@ -355,6 +355,34 @@ HP_GRANT=CONTAINERS,EXEC,IMAGES,POST TEAM=1 run_hp "pool grant: restart refused"
 TEAM=1 run_hp "team grant: start allowed"                                        exec pi-testing-1 start pi-testing-1-x
 TEAM=1 run_hp "team grant: restart allowed"                                      exec pi-testing-1 restart pi-testing-1-x
 
+# --- the guard must not depend on the CWD ------------------------------------
+# The first allowlist implementation expanded ${PI_GUARD_EXEC_ALLOW} unquoted in a
+# for-list, so a file in the agent's workspace whose name matched the pattern
+# replaced the pattern itself: 'pentest-lab-*' became 'pentest-lab-readonly-…'
+# and every lab container was refused. Reproduced from a real blocked run.
+cwd_decoy() {  # cwd_decoy <name> <expect-substring|exec> <args…>
+	local name="$1" expect="$2"; shift 2
+	local d out rc
+	d="$(mktemp -d)"; : >"$d/pentest-lab-readonly-reissue-064655"
+	out="$( cd "$d" && PI_AGENT_ID=pi-worker-a DOCKER_HOST="tcp://pi-docker-proxy-workers:2375" \
+		PI_REAL_DOCKER="$STUB_DIR/docker" PI_HOST_AGENTS_ROOT=/host/pi-agents \
+		PI_GUARD_POLICY_DIR="$POLICY_DIR" PI_PROXY_GRANT=CONTAINERS,EXEC,IMAGES,POST \
+		PI_FLEET_REGISTRY="$REPO_DIR/fleet/agent-registry.md" \
+		bash "$GUARD" "$@" 2>&1 )"
+	rc=$?
+	rm -rf "$d"
+	out="$(printf '%s\n' "$out" | grep -v '^\[guard\] ' || true)"
+	if [[ "$expect" == "exec" ]]; then
+		{ [[ $rc -eq 0 && "$out" == EXEC* ]]; } && { printf '  ok   %s\n' "$name"; pass=$((pass + 1)); return; }
+	else
+		{ [[ $rc -ne 0 && "$out" == *"$expect"* ]]; } && { printf '  ok   %s\n' "$name"; pass=$((pass + 1)); return; }
+	fi
+	printf '  FAIL %s\n       expected %s, got rc=%s out=%s\n' "$name" "$expect" "$rc" "${out//$'\n'/ | }"
+	fail=$((fail + 1))
+}
+cwd_decoy "CWD decoy does not shadow the allowlist" exec exec pentest-lab-2-strix id
+cwd_decoy "CWD decoy does not weaken the floor"     "fleet infrastructure" exec pi-review-1 id
+
 # --- the cp audit line carries the DIRECTION (data out vs data in) ----------
 cp_audit() {  # cp_audit <name> <expect-substring> <args…>
 	local name="$1" expect="$2"; shift 2
