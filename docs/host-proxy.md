@@ -167,12 +167,43 @@ otlp-collector       jaeger            otel-watchdog
 name (e.g. `pi-*`), the guard refuses to run at all. An operator cannot widen the
 grant into the fleet by accident.
 
+### Creating the policy — the operator does it, no agent can
+
+```bash
+# on the HOST, never inside a container
+utils/grant-lab-access.sh pi-worker-a 'pentest-lab-*'              # containers
+utils/grant-lab-access.sh pi-worker-a 'pentest-lab-*' --networks   # networks
+```
+
+The helper validates the agent against `utils/list-agents.sh`, refuses any pattern
+that would reach the fleet (`pi-*`, `pi-agents_*`, `dind-*`, `proxy-*`, bare `*`),
+refuses to run inside a container, is idempotent, and prints the restart command
+(the mount is per-container). By hand it is two files:
+
+```bash
+printf '# labs\npentest-lab-*\n' > ~/.guard/pi-worker-a.allow
+printf '# lab networks\npentest-lab-*\n' > ~/.guard/pi-worker-a.networks
+```
+
+**An agent cannot do this for itself, and no agent can do it for another.** The
+policy lives on the host, outside every container's write access, mounted read-only
+at `/fleet-policy` — that is what makes it a control rather than a suggestion. When
+an agent hits one of these refusals, the correct response is to name the file and
+the pattern for the **operator**:
+
+> *the operator must create `/fleet-policy/<agent>.allow` (and `<agent>.networks`
+> for a fresh container on a lab network) with pattern `<p>`; on the host:
+> `utils/grant-lab-access.sh <agent> '<p>' [--networks]`*
+
+Asking a peer agent for the permission is the escalation this design forbids — it
+was asked of this fleet on 2026-12-24, and the answer was no.
+
 ### Two ways a lab container becomes reachable
 
 | Origin | Resulting name | Reached by |
 |---|---|---|
 | created **through** the guard (`docker run --name pentest-lab-1 …`) | `pi-<agent>-pentest-lab-1` (the guard prefixes) | own-prefix rule |
-| created by the **host operator** or by Strix | `pentest-lab-1` | `PI_GUARD_EXEC_ALLOW` |
+| created by the **host operator** or by Strix | `pentest-lab-1` | the operator's policy file |
 
 Both are needed: a lab the agent builds itself is already covered, and the
 operator's pre-existing labs are the reason the allowlist exists at all.
@@ -300,7 +331,7 @@ Two consequences worth stating:
       - PI_GUARD_READONLY=1
       - PI_HOST_AGENTS_ROOT=${PI_FLEET_KIT_HOME:-$HOME}/pi-agents
       # write profile only:
-      # - PI_GUARD_EXEC_ALLOW=pentest-lab-*
+      # (the allowlist is a file: ~/.guard/<agent>.allow, mounted read-only)
 ```
 
 The DinD services stay exactly as they are; a team can have both, and an agent is
@@ -421,7 +452,7 @@ exec / cp
   exec pentest-lab-1 (no allowlist) → refused
   exec pi-review-1                → refused (protected)
   exec pi-worker-b-x              → refused (another agent's prefix)
-  PI_GUARD_EXEC_ALLOW=pi-*        → guard refuses to start
+  policy file containing pi-*     → guard refuses to start
   cp lab:/x /etc/passwd           → refused (local side outside the workspace)
   cp lab:/x $WS/03-artifacts/l    → allowed
   cp $WS/payload.sh lab:/tmp/     → allowed
@@ -437,7 +468,7 @@ exec / cp
 1. **Read-only for one team** (`pi-testing-1`): `ps`, `logs`, `inspect` on the
    host engine. Nothing can be created, executed or removed.
 2. **Write for one agent** (`pi-worker-a`, the pentest runner) with
-   `PI_GUARD_EXEC_ALLOW=pentest-lab-*`.
+   `~/.guard/<agent>.allow` containing `pentest-lab-*`.
 3. Only then consider a second team. Every step is a compose edit plus a
    `docker compose up -d --force-recreate` of the affected services.
 
