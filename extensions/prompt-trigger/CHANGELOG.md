@@ -196,6 +196,16 @@ plus two end-to-end cases in `tests/mailbox.test.ts`.
 
 # Changelog
 
+## [0.8.1] - 2026-12-24
+
+- **Footer carries `nudge: N`** — the number of ACTIVE schedules, always shown, so a
+  glance answers "is anything scheduled?". The per-schedule counters (ticks/budget) are
+  one command away in `/pi-trigger nudge`; the footer is not a table.
+- **The test harnesses declare their environment.** They inherited the shell's, and every
+  fleet agent now carries `PI_NUDGE_TOOL=1`: that registered a tool the older mock did not
+  define, so 64 tests failed locally while CI stayed green. Env is now explicit, the mock
+  accepts tool/flag registration, and the gate is asserted in both directions.
+
 ## [0.2.0] - 2026-11-26
 
 The mailbox protocol (SPECS v1.1.0, R9–R12): the prompt bridge becomes

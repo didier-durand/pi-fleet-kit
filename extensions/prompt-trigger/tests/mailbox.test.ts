@@ -59,15 +59,23 @@ interface Harness {
 	ctx: Record<string, unknown>;
 }
 
-function activate(): Harness {
+function activate(opts: { nudgeTool?: boolean } = {}): Harness {
 	const sent: Array<{ text: string; opts?: unknown }> = [];
 	const notified: string[] = [];
 	const newSessions: Array<Record<string, unknown>> = [];
 	const appended: Array<{ type: string; data: unknown }> = [];
 	const handlers: Record<string, (e?: unknown, c?: unknown) => Promise<void>> = {};
 	const commands: Record<string, { description: string; handler: (args: string, ctx: unknown) => Promise<void> }> = {};
+	// never inherit the fleet's env: PI_NUDGE_TOOL=1 registers a tool this mock
+	// must accept, and every fleet agent carries that variable. A test that wants
+	// the capability asks for it explicitly.
+	if (opts.nudgeTool === true) process.env.PI_NUDGE_TOOL = "1";
+	else delete process.env.PI_NUDGE_TOOL;
 	const pi = {
 		on: (event: string, handler: unknown) => { handlers[event] = handler as never; },
+		registerTool: (def: { name: string }) => { tools.push(def); return () => {}; },
+		registerFlag: (name: string, opts: unknown) => { flags[name] = opts; },
+		getFlag: (name: string) => flags[name],
 		sendUserMessage: (text: string, opts?: unknown) => { sent.push({ text, opts }); },
 		// the nudge path uses sendMessage({customType, content}, {deliverAs, triggerTurn})
 		sendMessage: (msg: { content?: unknown }, opts?: unknown) => {
@@ -77,6 +85,8 @@ function activate(): Harness {
 		registerCommand: (name: string, def: { description: string; handler: (args: string, ctx: unknown) => Promise<void> }) => { commands[name] = def; },
 	};
 	const widgets: Array<{ key: string; lines: string[] }> = [];
+	const tools: Array<{ name: string }> = [];
+	const flags: Record<string, unknown> = {};
 	const ctx = {
 		hasUI: true,
 		notified,
@@ -89,7 +99,7 @@ function activate(): Harness {
 		] },
 	};
 	activatePromptTrigger(pi as never);
-	return { pi: pi as never, commands, sent, notified, newSessions, appended, handlers, ctx: ctx as never, widgets };
+	return { pi: pi as never, commands, sent, notified, newSessions, appended, handlers, ctx: ctx as never, widgets, tools };
 }
 
 // the two-tick lifecycle: mailbox envelopes are consumed on the FIRST tick
@@ -811,6 +821,28 @@ test("an attachments/ dir without an envelope is inert (orphan discipline, R14)"
 	}
 });
 
+// --- the tool gate: PI_NUDGE_TOOL is a capability, not a config detail ------
+
+test("the nudge tool is registered only when PI_NUDGE_TOOL=1", { timeout: 10000 }, async (t) => {
+	// The regression this exists for: the gate was verified by reading the code, so
+	// an inherited PI_NUDGE_TOOL=1 in the shell registered a tool the older harness
+	// did not define and every test in that file failed. The gate is asserted here
+	// in both directions, with the env set explicitly rather than inherited.
+	const { root } = makeFleet();
+	process.env.PI_TRIGGER_DIR = "/nonexistent-trigger-dir";
+	try {
+		const off = activate();
+		assert.deepEqual(off.tools.map((x) => x.name), [], "no tool without the capability");
+
+		const on = activate({ nudgeTool: true });
+		assert.deepEqual(on.tools.map((x) => x.name), ["nudge"], "the capability registers the tool");
+	} finally {
+		delete process.env.PI_NUDGE_TOOL;
+		delete process.env.PI_TRIGGER_DIR;
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+});
+
 // --- footer status: sent / received / failed counters ------------------------
 
 test("footer status counts: sent (bash results), received (deliveries), failed (malformed)", { timeout: 10000 }, async (t) => {
@@ -823,7 +855,11 @@ test("footer status counts: sent (bash results), received (deliveries), failed (
 		fs.mkdirSync(path.join(dirA, "inbox"), { recursive: true });
 		// the permanent widget appears at session start, zeroed
 		const last = () => { const w = h.widgets.filter((x) => x.key === "pi-trigger").at(-1); return (w?.lines ?? []).join("\n"); };
-		assert.match(last(), /pi-trigger: sent: 0 · received: 0 · failed: 0/, `zeroed at start: ${last()}`);
+		assert.match(
+			last(),
+			/pi-trigger: sent: 0 · received: 0 · failed: 0 · nudge: 0\x1b\[0m$/,
+			`zeroed at start, nudge included: ${last()}`,
+		);
 
 		// SENT: a bash tool result carrying send.sh's success line
 		await h.handlers.tool_execution_end({ type: "tool_execution_end", toolName: "bash", result: "sent: /exchange/pi-b/inbox/msg-1-2.json (from=pi-a to=pi-b type=request id=msg-1-2)", isError: false });
@@ -843,7 +879,7 @@ test("footer status counts: sent (bash results), received (deliveries), failed (
 		await runTicks(t, 1);
 		assert.match(last(), /failed: 1/, `malformed counted: ${last()}`);
 		assert.ok(fs.existsSync(path.join(dirB, "failed", "msg-bad.json")), "the malformed envelope is in failed/");
-		assert.match(last(), /pi-trigger: sent: 1 · received: 1 · failed: 1/, `final state: ${last()}`);
+		assert.match(last(), /pi-trigger: sent: 1 · received: 1 · failed: 1 · nudge: 0\x1b\[0m$/, `final state: ${last()}`);
 	} finally {
 		await h.handlers.session_shutdown();
 		delete process.env.PI_TRIGGER_DIR;

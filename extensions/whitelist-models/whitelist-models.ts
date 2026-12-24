@@ -241,7 +241,10 @@ export default function (pi: ExtensionAPI) {
 			return;
 		}
 
-		setStatus(ctx, `[${policy.mode}] ${policy.allow.length} pattern(s)`);
+		// "model patterns", not "patterns": the footer shows the text without the key,
+		// so the line must say what it counts on its own.
+		const n = policy.allow.length;
+		setStatus(ctx, `models [${policy.mode}] ${n} model pattern${n === 1 ? "" : "s"}`);
 		await guard(ctx, ctx.model, undefined, "startup");
 	});
 

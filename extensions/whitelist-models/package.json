@@ -1,7 +1,7 @@
 {
   "name": "pi-whitelist-models",
   "description": "Restrict a Pi session to an allowlist of models: any model change outside the list is reverted, recorded, and reported",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "keywords": [
     "pi-package",
     "pi",

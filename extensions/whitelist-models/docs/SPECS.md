@@ -53,7 +53,7 @@ is usually a typo.
 **R10 — Commands.** `/whitelist-models [status|check <ref>|reload]`. `check` uses the same
 `ModelRef` construction and the same matcher as enforcement, so it cannot disagree.
 
-**R11 — UI.** Status line `[mode] N pattern(s)` while the policy is active, cleared on
+**R11 — UI.** Status line `models [mode] N model patterns` while the policy is active, cleared on
 `session_shutdown`; notifications only when `ctx.hasUI` (RPC and print modes stay silent).
 
 **R12 — Performance.** Compiled patterns are cached per pattern string; a violation checks

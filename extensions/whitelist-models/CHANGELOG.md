@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.0.1] - 2026-12-24
+
+- **Status line says what it counts.** `[enforce] 3 pattern(s)` became
+  `models [enforce] 3 model patterns`: the footer renders the text without the status key,
+  so the line has to be self-describing — and "patterns" alone did not say *of what*.
+
 ## [1.0.0] - 2026-12-24 — whitelist-models
 
 First release, derived from `pi-personal`'s *Model Pin* proposal (`msg-1798105020942-39894`)

@@ -103,7 +103,7 @@ The extension renders its own footer widget (`pi-trigger`, permanent, the same
 dim grey as the core footer) once the mailbox bridge is active:
 
 ```
-pi-trigger: sent: 3 · received: 5 · failed: 1
+pi-trigger: sent: 3 · received: 5 · failed: 1 · nudge: 1
 ```
 
 - `sent` — outgoing envelopes confirmed by `send.sh` output (observed on the
@@ -111,6 +111,9 @@ pi-trigger: sent: 3 · received: 5 · failed: 1
 - `received` — envelopes delivered as prompts (requests AND replies)
 - `failed` — envelopes THIS receiver moved to `failed/` (malformed envelope,
   delivery failed after max attempts, sender unreachable, no answer produced)
+- `nudge` — how many nudge schedules are **active** right now (`0` when none);
+  ticks and budget per schedule are in `/pi-trigger nudge`
+- `dupes` — replies suppressed as duplicates, shown only once non-zero
 
 The counters are per agent and per session (zeroed at session start).
 
