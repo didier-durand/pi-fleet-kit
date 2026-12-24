@@ -364,10 +364,10 @@ open_worker_group() {
   return 1
 }
 
-if (( GROUP_PENDING )); then
-  open_worker_group || GROUP_PENDING=0
-fi
-
+# ORDER MATTERS AND IS THE WHOLE FIX: `warp://launch` creates a NEW WINDOW and
+# focuses it, and every `warp://tab_config` after it opens a tab in the ACTIVE
+# window. Opening the group first therefore pulled every non-worker agent into the
+# workers window. Non-workers first (main window), the group last (its own window).
 for agent in "${agents[@]}"; do
   if agent_running "$agent"; then
     echo "  skipped:  $agent (already running in an open tab)"
@@ -379,9 +379,9 @@ for agent in "${agents[@]}"; do
     skipped=$((skipped + 1))
     continue
   fi
-  # covered by the group that was just opened
-  if (( GROUP_DONE )) && [[ "$agent" == pi-worker-* ]]; then
-    echo "  covered:  $agent (part of the \"$LAUNCH_CONFIG_NAME\" group)"
+  # the pool is opened as ONE group after this loop (see the order note above)
+  if (( GROUP_PENDING )) && [[ "$agent" == pi-worker-* ]]; then
+    echo "  deferred: $agent (opened with the \"$LAUNCH_CONFIG_NAME\" group at the end)"
     skipped=$((skipped + 1))
     continue
   fi
@@ -400,6 +400,27 @@ for agent in "${agents[@]}"; do
   fi
 done
 
+# --- the pool, last: its own window, its own group --------------------------
+if (( GROUP_PENDING )); then
+  if ! open_worker_group; then
+    GROUP_PENDING=0
+    echo "  falling back to individual worker tabs:"
+    for agent in "${WORKERS[@]}"; do
+      agent_running "$agent" && continue
+      uri="warp://tab_config/${agent//-/_}"
+      if open_uri "$uri"; then
+        echo "  started:  $agent  ($uri)"
+        mkdir -p "$HB_DIR" 2>/dev/null || true
+        touch "$(launch_marker "$agent")" 2>/dev/null || true
+        opened=$((opened + 1))
+        sleep 0.7
+      else
+        echo "  FAILED:  $agent" >&2
+      fi
+    done
+  fi
+fi
+
 echo
 if (( REORDER )); then
   echo
@@ -412,6 +433,9 @@ else
   echo "Done: $opened started, $skipped skipped (already running)."
   if (( GROUP_DONE )); then
     echo "The worker pool is grouped (\"$LAUNCH_CONFIG_NAME\") in its own window."
+    echo "Placement: every other agent opened in the ACTIVE window; the pool opened"
+    echo "           last, in a NEW window — opening it first would have pulled the"
+    echo "           rest of the fleet into the workers window."
   elif (( GROUP_FAILED )); then
     echo "WARNING: the worker tabs are FLAT — no launch URI resolved \"$LAUNCH_CONFIG_NAME\"."
     echo "         Group them with: Command Palette → Launch Configuration →"

@@ -254,6 +254,19 @@ Newly added files appear in the `+` menu automatically — no restart needed.
 - Tip: right-click any tab in Warp and choose **Save as new config** to
   capture its current state as a new `.toml`.
 
+### Order is the placement rule
+
+`warp://launch` creates a **new window** and focuses it; every `warp://tab_config`
+after it opens a tab in the **active** window. So the launcher opens every
+non-worker agent **first** (they land in the main window) and the pool **last** (its
+own window, its own group). Opening the group first — which the launcher used to do —
+pulled the whole fleet into the workers window, and that is why agents ended up in
+the wrong group on restart.
+
+The one case the launcher cannot control: a **second** pass with the pool already up
+and a non-worker missing. That tab opens in whatever window is active, and if that is
+the workers window it must be dragged back. The summary says where each kind went.
+
 ## The fleet launcher opens the pool as a group
 
 `agents_start.sh` (and therefore the Dock app built by `build_fleet_app.sh`,
