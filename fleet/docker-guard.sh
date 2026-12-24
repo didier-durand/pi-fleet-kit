@@ -7,6 +7,21 @@
 # read-only into EVERY agent at /fleet: any agent that ever gets a DOCKER_HOST
 # therefore also gets the guard.
 #
+# TWO PROFILES, derived from DOCKER_HOST (docs/host-proxy.md):
+#
+#   dind        tcp://pi-dind-<team>:2375        — a per-team daemon the agent's
+#                                                  team owns; the default
+#   host-proxy  tcp://pi-docker-proxy-<team>:2375 — a filtered proxy in front of
+#                                                  the HOST engine, for tasks that
+#                                                  must reach containers the agent
+#                                                  did not create (pentest labs)
+#
+# The profile is legibility, not a grant: DOCKER_HOST is an env var inside the
+# agent's own container, so the real boundary is which endpoint the container can
+# reach (network membership). The host-proxy profile adds `cp`, `top`, `port`,
+# `tag`, `network`, `volume`, a read-only mode, host-path resolution and the
+# exec/cp allowlist; the dind profile is unchanged.
+#
 # THE POLICY — one decision per thing a container can attach to:
 #
 #   path        bind sources must be the agent's OWN workspace, no '..'
@@ -36,9 +51,18 @@ agent="${PI_AGENT_ID:-}"
 [[ -n "$agent" ]] || refuse "PI_AGENT_ID is unset — cannot tell which agent is calling. It is exported by the entrypoint for the agent's own shell; from a host \`docker exec\`, pass it: docker exec -e PI_AGENT_ID=<agent> <container> docker …"
 [[ -n "${DOCKER_HOST:-}" ]] || refuse "this agent is not wired to a daemon (DOCKER_HOST is unset)"
 
-[[ "$DOCKER_HOST" =~ ^tcp://pi-dind-([0-9]+):2375$ ]] \
-	|| refuse "DOCKER_HOST must be tcp://pi-dind-<team>:2375 (got ${DOCKER_HOST})"
-daemon_team="${BASH_REMATCH[1]}"
+# Profile, derived from the endpoint — never from a knob the agent could set to
+# grant itself more (docs/host-proxy.md §"The profile is not a capability
+# boundary"). The grant is network membership; this is legibility.
+if [[ "$DOCKER_HOST" =~ ^tcp://pi-dind-([0-9]+):2375$ ]]; then
+	profile="dind"
+	daemon_team="${BASH_REMATCH[1]}"
+elif [[ "$DOCKER_HOST" =~ ^tcp://pi-docker-proxy-([0-9]+):2375$ ]]; then
+	profile="host-proxy"
+	daemon_team="${BASH_REMATCH[1]}"
+else
+	refuse "DOCKER_HOST must be tcp://pi-dind-<team>:2375 or tcp://pi-docker-proxy-<team>:2375 (got ${DOCKER_HOST})"
+fi
 
 # Home team: declared explicitly when the name does not carry it (the worker
 # pool: pi-worker-a..d), otherwise inferred from a numeric suffix. A suffix-less
@@ -56,7 +80,14 @@ if [[ -n "$my_team" && "$my_team" != "$daemon_team" ]]; then
 fi
 
 prefix="${agent}-"
-ws="/pi-agents/${agent}"
+if [[ "$profile" == "dind" ]]; then
+	ws="/pi-agents/${agent}"
+else
+	# host paths: the daemon resolves bind sources on the HOST, so the root must
+	# be declared. Empty here means "cannot resolve" and every bind/cp refuses.
+	ws=""
+	[[ -n "${PI_HOST_AGENTS_ROOT:-}" ]] && ws="${PI_HOST_AGENTS_ROOT%/}/${agent}"
+fi
 verb="${1:-}"
 [[ -n "$verb" ]] || refuse "usage: docker <verb> [args…]"
 shift
@@ -64,6 +95,100 @@ args=("$@")
 out=()
 
 # --- helpers ------------------------------------------------------------------
+
+# resolve_path <abs-path> — resolve symlinks component by component, without
+# requiring the path to exist (the equivalent of `realpath -m`, which BSD lacks).
+# A textual prefix check is defeated by `ln -s /etc $WS/out`, so every path that
+# is compared against the workspace is resolved first (docs/host-proxy.md).
+resolve_path() {
+	local p="$1" out="" comp tgt hops=0
+	[[ "$p" == /* ]] || return 1
+	local IFS=/
+	for comp in $p; do
+		case "$comp" in
+			''|.) continue ;;
+			..) out="${out%/*}"; continue ;;
+		esac
+		out="$out/$comp"
+		while [[ -L "$out" ]]; do
+			hops=$((hops + 1))
+			(( hops > 8 )) && return 1          # symlink loop / absurd chain
+			tgt="$(readlink "$out")" || return 1
+			case "$tgt" in
+				/*) out="$tgt" ;;
+				*)  out="${out%/*}/$tgt" ;;
+			esac
+		done
+	done
+	unset IFS
+	printf '%s' "${out:-/}"
+}
+
+# require_ws — the profile cannot resolve host paths without the root
+require_ws() {
+	[[ -n "$ws" ]] || refuse "PI_HOST_AGENTS_ROOT is unset — the host-proxy profile cannot resolve host paths (docs/host-proxy.md)"
+}
+
+# in_ws <path> — resolved containment test against the resolved workspace
+in_ws() {
+	local rp rws
+	require_ws
+	rp="$(resolve_path "$1")" || return 1
+	rws="$(resolve_path "$ws")" || return 1
+	[[ "$rp" == "$rws" || "$rp" == "$rws/"* ]]
+}
+
+# --- the protected floor: names no allowlist may ever reach -------------------
+# Agent ids come from the generated registry (mounted at /fleet); the plumbing is
+# listed literally. Read once, used by exec/cp target validation.
+protected_names() {
+	{
+		[[ -r /fleet/agent-registry.md ]] &&
+			awk -F'|' '/^\| pi-/{gsub(/ /, "", $2); print $2}' /fleet/agent-registry.md
+		printf '%s\n' pi-dind-1 pi-dind-2 pi-docker-proxy-1 pi-docker-proxy-2 \
+			otlp-collector jaeger otel-watchdog
+	} 2>/dev/null | sort -u
+}
+
+is_protected() {
+	local n="$1" p
+	while IFS= read -r p; do
+		[[ -n "$p" && "$n" == "$p" ]] && return 0
+	done < <(protected_names)
+	return 1
+}
+
+# validate the allowlist at startup: a pattern that can match a protected name
+# would widen the grant into the fleet — refuse to run at all
+validate_exec_allow() {
+	local pat p
+	[[ -n "${PI_GUARD_EXEC_ALLOW:-}" ]] || return 0
+	local IFS=,
+	for pat in $PI_GUARD_EXEC_ALLOW; do
+		[[ -n "$pat" ]] || continue
+		while IFS= read -r p; do
+			# shellcheck disable=SC2254  # glob match is the point
+			case "$p" in $pat) refuse "PI_GUARD_EXEC_ALLOW pattern '$pat' matches the fleet container '$p' — refusing to start" ;; esac
+		done < <(protected_names)
+	done
+	unset IFS
+}
+validate_exec_allow
+
+# target_ok <name> — own prefix, or the operator's allowlist, never protected
+target_ok() {
+	local n="$1" pat
+	is_protected "$n" && refuse "$n is fleet infrastructure — not a target"
+	case "$n" in "$prefix"*) return 0 ;; esac
+	local IFS=,
+	for pat in ${PI_GUARD_EXEC_ALLOW:-}; do
+		[[ -n "$pat" ]] || continue
+		# shellcheck disable=SC2254
+		case "$n" in $pat) return 0 ;; esac
+	done
+	unset IFS
+	refuse "$n is not yours and not in PI_GUARD_EXEC_ALLOW"
+}
 
 # rewrite_volume_spec <spec> → prints the (possibly prefixed) spec, or refuses.
 #   <dest>                    anonymous volume  → allowed as-is
@@ -172,9 +297,62 @@ rewrite_mounts() {
 	done
 }
 
+# deny_profile_flags — rules that exist only in the host-proxy profile
+deny_profile_flags() {
+	[[ "$profile" == "host-proxy" ]] || return 0
+	local i=0 a val
+	while (( i < ${#args[@]} )); do
+		a="${args[$i]}"
+		[[ "$a" == "--" ]] && return 0
+		case "$a" in
+			--restart|--restart=*)
+				val="${a#--restart=}"
+				[[ "$a" == "--restart" ]] && val="${args[$((i + 1))]:-}"
+				[[ "$val" == "no" ]] || refuse "--restart '$val' is refused on the host engine — a container that outlives the agent is host persistence"
+				;;
+			--net|--network)
+				val="${args[$((i + 1))]:-}"
+				case "$val" in
+					bridge|none|"${prefix}"*) : ;;
+					*) refuse "--network '$val' is refused — only bridge, none, or ${prefix}* (a fleet network is not yours)" ;;
+				esac
+				i=$((i + 2)); continue ;;
+			--net=*|--network=*)
+				val="${a#*=}"
+				case "$val" in
+					bridge|none|"${prefix}"*) : ;;
+					*) refuse "--network '$val' is refused — only bridge, none, or ${prefix}* (a fleet network is not yours)" ;;
+				esac
+				;;
+		esac
+		i=$((i + 1))
+	done
+}
+
 # deny_dangerous_flags — namespace, device and capability attachments
 deny_dangerous_flags() {
-	local a
+	local a i=0 val
+	# The `=` form and the two-token form are the same flag. This loop used to
+	# match only the `=` form, so `--pid host` slipped through while `--pid=host`
+	# was refused — found by the host-proxy tests, and it was true of the dind
+	# profile as well.
+	while (( i < ${#args[@]} )); do
+		a="${args[$i]}"
+		[[ "$a" == "--" ]] && return 0
+		case "$a" in
+			--pid|--ipc|--uts|--userns|--cgroupns|--device|--cap-add|--security-opt|--volumes-from|--runtime|--link|--net|--network)
+				val="${args[$((i + 1))]:-}"
+				case "$a" in
+					--net|--network)
+						[[ "$val" == "host" || "$val" == container:* ]] \
+							&& refuse "$verb: '$a $val' is not allowed in a fleet container" ;;
+					*)
+						refuse "$verb: '$a $val' is not allowed in a fleet container" ;;
+				esac
+				i=$((i + 2)); continue ;;
+		esac
+		i=$((i + 1))
+	done
 	for a in "${args[@]}"; do
 		[[ "$a" == "--" ]] && return 0
 		case "$a" in
@@ -223,6 +401,16 @@ prefix_tag() {
 	[[ "$t" == "$prefix"* ]] && printf '%s' "$t" || printf '%s%s' "$prefix" "$t"
 }
 
+# --- read-only profile --------------------------------------------------------
+# The proxy (POST=0) is the enforcement; this exists so the refusal is a sentence
+# rather than a 403 from an HTTP proxy.
+if [[ "$profile" == "host-proxy" && "${PI_GUARD_READONLY:-0}" == "1" ]]; then
+	case "$verb" in
+		ps|images|version|info|inspect|logs|stats|top|port) : ;;
+		*) refuse "this agent's profile is read-only (proxy POST=0) — '$verb' is not available (docs/host-proxy.md)" ;;
+	esac
+fi
+
 # --- verb dispatch ------------------------------------------------------------
 
 case "$verb" in
@@ -255,6 +443,7 @@ case "$verb" in
 		done ;;
 	run|create)
 		deny_dangerous_flags
+		deny_profile_flags
 		rewrite_mounts
 		has_name=0
 		for a in "${args[@]}"; do
@@ -279,6 +468,91 @@ case "$verb" in
 		else
 			out=("--name" "${prefix}$(date +%s)-$$" "${args[@]}")
 		fi ;;
+	# --- host-proxy only -------------------------------------------------------
+	# These verbs do not exist in the dind profile: a per-team daemon has no
+	# foreign containers to exec into and no host paths to copy from, and adding
+	# them there would widen a contract that 76 cases pin down.
+	cp)
+		[[ "$profile" == "host-proxy" ]] || refuse "docker cp is only available in the host-proxy profile (docs/host-proxy.md)"
+		require_ws
+		# direction-aware: the LOCAL side must resolve inside the workspace
+		i=0; a=""; src=""; dst=""; seen=0
+		while (( i < ${#args[@]} )); do
+			a="${args[$i]}"
+			case "$a" in
+				-|*:*) : ;;                                   # '-' = stdout; paths
+				-L|--follow-link|--archive|-a) i=$((i + 1)); continue ;;
+				-*) refuse "cp: option '$a' is not allowed" ;;
+			esac
+			if (( seen == 0 )); then src="$a"; else dst="$a"; fi
+			seen=$((seen + 1))
+			i=$((i + 1))
+		done
+		(( seen == 2 )) || refuse "usage: docker cp <src> <dst>"
+		tgt=""; local_side=""
+		case "$src" in
+			*:*) tgt="${src%%:*}"; local_side="$dst" ;;   # extraction
+			*)   local_side="$src"; tgt="${dst%%:*}" ;;   # injection
+		esac
+		# `-` means stdout: nothing lands on the host
+		if [[ "$local_side" != "-" ]]; then
+			in_ws "$local_side" || refuse "cp: local path '$local_side' resolves outside your workspace ($ws)"
+		fi
+		[[ -n "$tgt" ]] && target_ok "$tgt"
+		echo "[guard] cp   $agent ←→ $tgt" >&2
+		out=("${args[@]}") ;;
+
+	top|port)
+		[[ "$profile" == "host-proxy" ]] || refuse "docker $verb is only available in the host-proxy profile"
+		value_flags=""
+		validate_targets
+		out=("${args[@]}") ;;
+
+	tag)
+		[[ "$profile" == "host-proxy" ]] || refuse "docker tag is only available in the host-proxy profile"
+		(( ${#args[@]} == 2 )) || refuse "usage: docker tag <src> <dst>"
+		out=("$(prefix_tag "${args[0]}")" "$(prefix_tag "${args[1]}")") ;;
+
+	network)
+		[[ "$profile" == "host-proxy" ]] || refuse "docker network is only available in the host-proxy profile"
+		case "${args[0]:-}" in
+			ls|inspect) out=("${args[@]}") ;;
+			create|rm)
+				# names are ours; `connect`/`disconnect` would attach a container
+				# to a fleet network — the one thing this profile must not allow
+				j=1
+				out=("${args[0]}")
+				while (( j < ${#args[@]} )); do
+					nm="${args[$j]}"
+					case "$nm" in
+						-*) out+=("$nm") ;;
+						*)  out+=("$(prefix_tag "$nm")") ;;
+					esac
+					j=$((j + 1))
+				done ;;
+			connect|disconnect)
+				refuse "docker network ${args[0]} is refused — attaching a container to a network is how a fleet network would be reached" ;;
+			*) refuse "docker network ${args[0]:-?} is not allowed" ;;
+		esac ;;
+
+	volume)
+		[[ "$profile" == "host-proxy" ]] || refuse "docker volume is only available in the host-proxy profile"
+		case "${args[0]:-}" in
+			ls|inspect) out=("${args[@]}") ;;
+			create|rm)
+				k=1
+				out=("${args[0]}")
+				while (( k < ${#args[@]} )); do
+					nm="${args[$k]}"
+					case "$nm" in
+						-*) out+=("$nm") ;;
+						*)  out+=("$(prefix_tag "$nm")") ;;
+					esac
+					k=$((k + 1))
+				done ;;
+			*) refuse "docker volume ${args[0]:-?} is not allowed" ;;
+		esac ;;
+
 	compose)
 		# A compose file declares mounts, privileges and namespaces — the exact
 		# things this guard exists to constrain. Injecting -p is not validation,
@@ -292,9 +566,30 @@ case "$verb" in
 			stats)   value_flags="--format" ;;
 			*)       value_flags="" ;;
 		esac
-		validate_targets
-		out=("${args[@]}") ;;
+		if [[ "$profile" == "host-proxy" && "$verb" == "exec" ]]; then
+			# find the target (first positional after the value-flags), then the
+			# command is everything after it
+			i=0; a=""; tgt=""; cmd=()
+			while (( i < ${#args[@]} )); do
+				a="${args[$i]}"
+				if [[ "$a" == "--" ]]; then i=$((i + 1)); continue; fi
+				if [[ "$a" == -* ]]; then
+					if [[ " $value_flags " == *" $a "* ]]; then i=$((i + 2)); else i=$((i + 1)); fi
+					continue
+				fi
+				tgt="$a"; cmd=("${args[@]:$((i + 1))}"); break
+			done
+			[[ -n "$tgt" ]] || refuse "exec: a target is required"
+			target_ok "$tgt"
+			echo "[guard] exec $agent → $tgt: ${cmd[*]:-}" >&2
+			out=("${args[@]}")
+		else
+			validate_targets
+			out=("${args[@]}")
+		fi ;;
 	ps|images|version|info|pull)
+		# listing verbs are unfiltered (a deliberate disclosure, docs/host-proxy.md);
+		# `pull` takes an image, not a container
 		out=("${args[@]}") ;;
 	*)
 		refuse "docker verb '$verb' is not allowed through the guard" ;;

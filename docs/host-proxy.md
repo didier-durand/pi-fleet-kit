@@ -1,6 +1,10 @@
 # The host-daemon profile: reaching the host engine through a socket proxy
 
-**Status:** spec — not implemented. Implementation follows this document.
+**Status:** **implemented** — `fleet/docker-guard.sh` (profile + verbs + allowlist),
+`tests/docker-guard.test.sh` (36 new cases, 76 `dind` cases unchanged),
+`utils/check-compose-consistency.sh` (the dual-network assertion). The fleet wiring
+(proxy service per team) is the rollout step below: it changes what an agent can
+reach, so it is a deliberate compose edit, not a default.
 **Supersedes nothing:** the per-team DinD design ([dind.md](dind.md)) stays the
 default for every agent. This adds a second, narrower profile.
 

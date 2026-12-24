@@ -41,6 +41,7 @@ VIOLATIONS="$(awk -v COUNTS=/tmp/.consistency-counts '
     mailbox[svc] = 0; trigger[svc] = 0
     tg_x[svc] = 0; tg_own[svc] = 0; tg_bare[svc] = 0; tg_foreign[svc] = 0
     skills_m[svc] = ""; skills_f[svc] = ""
+    dind_net[svc] = 0; proxy_net[svc] = 0
   }
   sec == "volumes" && /^  [a-z0-9-]+-home:$/ {
     line = $1; sub(/:$/, "", line); declared[line] = 1
@@ -58,6 +59,11 @@ VIOLATIONS="$(awk -v COUNTS=/tmp/.consistency-counts '
     if (line ~ ("TELEGRAM_BOT_TOKEN_" norm)) tg_own[svc]++
     if (line ~ /- TELEGRAM_BOT_TOKEN$/) tg_bare[svc]++
     if (line ~ /TELEGRAM_BOT_TOKEN_PI_/ && line !~ ("TELEGRAM_BOT_TOKEN_" norm)) tg_foreign[svc]++
+    # network membership is the CAPABILITY (docs/host-proxy.md): the guard derives
+    # its profile from DOCKER_HOST, which the agent controls, so reaching both a
+    # dind daemon and a proxy would let it choose its own profile
+    if (line ~ /^ *- dind-[0-9]+-net/) dind_net[svc]++
+    if (line ~ /^ *- proxy-[0-9]+-net/) proxy_net[svc]++
     rest = line
     while (match(rest, /--skill", "\/repo-skills\/[a-z0-9-]+"/)) {
       s = substr(rest, RSTART, RLENGTH)
@@ -99,6 +105,7 @@ VIOLATIONS="$(awk -v COUNTS=/tmp/.consistency-counts '
       if (tg_bare[svc] > 0) { print svc ": bare \"- TELEGRAM_BOT_TOKEN\" passthrough is forbidden - map it from TELEGRAM_BOT_TOKEN_" norm " (docs/telegram-bridge.md)"; v++ }
       if (tg_own[svc] > 0 && tg_x[svc] == 0) { print svc ": maps a Telegram token but declares no x-telegram profile"; v++ }
       if (tg_foreign[svc] > 0) { print svc ": maps TELEGRAM_BOT_TOKEN from another agent variable - cross-wiring two agents onto one bot (docs/telegram-bridge.md)"; v++ }
+      if (dind_net[svc] > 0 && proxy_net[svc] > 0) { print svc ": is on BOTH a dind network and a proxy network - it could pick its own guard profile by choosing DOCKER_HOST (docs/host-proxy.md)"; v++ }
     }
     print total + 0 > COUNTS
     print v + 0 > COUNTS

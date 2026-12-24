@@ -48,6 +48,34 @@ run_case() {
 	fi
 }
 
+# run_hp <name> <expect> <agent> <args…> — the host-proxy profile, with the
+# host agents root and (optionally) an exec allowlist / read-only flag
+run_hp() {
+	local name="$1" expect="$2" agent="$3"
+	shift 3
+	local out rc ok
+	out="$(PI_AGENT_ID="$agent" DOCKER_HOST="tcp://pi-docker-proxy-${TEAM:-1}:2375" \
+		PI_REAL_DOCKER="$STUB_DIR/docker" PI_DIND_TEAM="${TEAM:-}" \
+		PI_HOST_AGENTS_ROOT="${HP_ROOT-/host/pi-agents}" \
+		PI_GUARD_EXEC_ALLOW="${HP_ALLOW:-}" PI_GUARD_READONLY="${HP_RO:-0}" \
+		bash "$GUARD" "$@" 2>&1)"
+	rc=$?
+	# the audit line ([guard] exec …) is expected output, not the result
+	out="$(printf '%s\n' "$out" | grep -v '^\[guard\] ' || true)"
+	ok=1
+	case "$expect" in
+		exec)   { [[ $rc -eq 0 && "$out" == EXEC* ]]; } || ok=0 ;;
+		refuse) { [[ $rc -ne 0 && "$out" == refusing:* ]]; } || ok=0 ;;
+		*)      { [[ $rc -ne 0 && "$out" == *"$expect"* ]]; } || ok=0 ;;
+	esac
+	if (( ok )); then
+		printf '  ok   %s\n' "$name"; pass=$((pass + 1))
+	else
+		printf '  FAIL %s\n       expected %s, got rc=%s out=%s\n' "$name" "$expect" "$rc" "${out//$'\n'/ | }"
+		fail=$((fail + 1))
+	fi
+}
+
 echo "docker-guard: wiring and team boundary"
 run_case "wired, same team"                 exec  pi-testing-1 tcp://pi-dind-1:2375 ps
 run_case "cross-team daemon refused"        refuse pi-testing-2 tcp://pi-dind-1:2375 ps
@@ -208,6 +236,54 @@ identity "exec with flags"          exec -e A=b pi-testing-1-x env
 identity "rm -- own container"      rm -- pi-testing-1-x
 identity "logs with --tail"         logs --tail 50 pi-testing-1-x
 identity "build with own tag"       build -t pi-testing-1-app .
+
+echo "docker-guard: host-proxy profile (docs/host-proxy.md)"
+
+# --- profile selection ------------------------------------------------------
+TEAM=1 run_hp "proxy endpoint → host-proxy profile"        exec   pi-testing-1 ps
+TEAM=1 run_case "unix socket still refused"                "must be tcp" pi-testing-1 unix:///var/run/docker.sock ps
+TEAM=1 run_case "host.docker.internal refused"             "must be tcp" pi-testing-1 tcp://host.docker.internal:2375 ps
+
+# --- read-only profile ------------------------------------------------------
+HP_RO=1 TEAM=1 run_hp "read: ps allowed"                   exec   pi-testing-1 ps
+HP_RO=1 TEAM=1 run_hp "read: logs on own container"        exec   pi-testing-1 logs pi-testing-1-x
+HP_RO=1 TEAM=1 run_hp "read: run refused"                  "read-only" pi-testing-1 run alpine true
+HP_RO=1 TEAM=1 run_hp "read: exec refused"                 "read-only" pi-testing-1 exec pi-testing-1-x true
+HP_RO=1 TEAM=1 run_hp "read: cp refused"                   "read-only" pi-testing-1 cp pi-testing-1-x:/a /host/pi-agents/pi-testing-1/a
+HP_RO=1 TEAM=1 run_hp "read: rm refused"                   "read-only" pi-testing-1 rm pi-testing-1-x
+
+# --- write profile: attachments --------------------------------------------
+TEAM=1 run_hp "bind: own workspace allowed"                exec   pi-testing-1 run -v /host/pi-agents/pi-testing-1:/src alpine ls
+TEAM=1 run_hp "bind: peer workspace refused"               "outside your workspace" pi-testing-1 run -v /host/pi-agents/pi-coding-2:/src alpine ls
+TEAM=1 run_hp "bind: /etc refused"                         "outside your workspace" pi-testing-1 run -v /etc:/src alpine ls
+TEAM=1 run_hp "bind: docker.sock refused"                  "outside your workspace" pi-testing-1 run -v /var/run/docker.sock:/s alpine ls
+TEAM=1 run_hp "network host refused"                       "not allowed" pi-testing-1 run --network host alpine true
+TEAM=1 run_hp "fleet network refused"                      "not yours" pi-testing-1 run --network pi-fleet-kit_default alpine true
+TEAM=1 run_hp "own network allowed"                        exec   pi-testing-1 run --network pi-testing-1-lab alpine true
+TEAM=1 run_hp "privileged refused"                         "not allowed" pi-testing-1 run --privileged alpine true
+TEAM=1 run_hp "cap-add refused"                            "not allowed" pi-testing-1 run --cap-add NET_ADMIN alpine true
+TEAM=1 run_hp "device refused"                             "not allowed" pi-testing-1 run --device /dev/kvm alpine true
+TEAM=1 run_hp "security-opt refused"                       "not allowed" pi-testing-1 run --security-opt seccomp=unconfined alpine true
+TEAM=1 run_hp "pid host refused"                           "not allowed" pi-testing-1 run --pid host alpine true
+TEAM=1 run_hp "restart always refused"                     "host persistence" pi-testing-1 run --restart always alpine true
+TEAM=1 run_hp "restart no allowed"                         exec   pi-testing-1 run --restart no alpine true
+
+# --- exec / cp targets ------------------------------------------------------
+TEAM=1 run_hp "exec: own container"                        exec   pi-testing-1 exec pi-testing-1-x true
+TEAM=1 run_hp "exec: peer agent refused"                   "fleet infrastructure" pi-testing-1 exec pi-review-1 true
+TEAM=1 run_hp "exec: another agent's prefix refused"       "not yours" pi-testing-1 exec pi-worker-b-x true
+TEAM=1 run_hp "exec: lab without allowlist refused"        "not in PI_GUARD_EXEC_ALLOW" pi-testing-1 exec pentest-lab-1 true
+HP_ALLOW=pentest-lab-* TEAM=1 run_hp "exec: lab allowed by allowlist"  exec pi-testing-1 exec pentest-lab-1 true
+HP_ALLOW=pi-* TEAM=1 run_hp "allowlist matching the fleet aborts"      "matches the fleet container" pi-testing-1 ps
+HP_ALLOW=pentest-lab-* TEAM=1 run_hp "cp: extract into workspace"      exec   pi-testing-1 cp pentest-lab-1:/root/loot.json /host/pi-agents/pi-testing-1/loot.json
+HP_ALLOW=pentest-lab-* TEAM=1 run_hp "cp: extract outside workspace refused" "resolves outside your workspace" pi-testing-1 cp pentest-lab-1:/etc/passwd /etc/passwd
+HP_ALLOW=pentest-lab-* TEAM=1 run_hp "cp: stdout allowed"              exec   pi-testing-1 cp pentest-lab-1:/x -
+HP_ROOT= TEAM=1 run_hp "cp: host root unset refuses"          "PI_HOST_AGENTS_ROOT is unset" pi-testing-1 cp pentest-lab-1:/x /tmp/x
+
+# --- dind profile keeps its contract ---------------------------------------
+TEAM=1 run_case "dind: cp is not available"                "only available in the host-proxy profile" pi-testing-1 tcp://pi-dind-1:2375 cp a b
+TEAM=1 run_case "dind: network is not available"           "only available in the host-proxy profile" pi-testing-1 tcp://pi-dind-1:2375 network ls
+TEAM=1 run_case "dind: tag is not available"               "only available in the host-proxy profile" pi-testing-1 tcp://pi-dind-1:2375 tag a b
 
 printf '\ndocker-guard: %d passed, %d failed\n' "$pass" "$fail"
 (( fail == 0 ))
