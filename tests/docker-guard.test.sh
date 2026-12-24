@@ -345,6 +345,16 @@ HP_GRANT=CONTAINERS,EXEC,IMAGES,POST TEAM=1 run_hp "pool grant: restart refused"
 TEAM=1 run_hp "team grant: start allowed"                                        exec pi-testing-1 start pi-testing-1-x
 TEAM=1 run_hp "team grant: restart allowed"                                      exec pi-testing-1 restart pi-testing-1-x
 
+# --- read verbs honour the allowlist; mutating verbs do not ------------------
+HP_ALLOW=pentest-lab-* TEAM=1 run_hp "inspect a lab container (allowlist)"   exec pi-worker-a inspect pentest-lab-1
+HP_ALLOW=pentest-lab-* TEAM=1 run_hp "logs a lab container (allowlist)"      exec pi-worker-a logs --tail 5 pentest-lab-1
+HP_ALLOW=pentest-lab-* TEAM=1 run_hp "stats a lab container (allowlist)"     exec pi-worker-a stats pentest-lab-1
+HP_ALLOW=pentest-lab-* TEAM=1 run_hp "rm a lab container refused"            "never modified" pi-worker-a rm pentest-lab-1
+HP_ALLOW=pentest-lab-* TEAM=1 run_hp "stop a lab container refused"          "never modified" pi-worker-a stop pentest-lab-1
+HP_ALLOW=pentest-lab-* TEAM=1 run_hp "inspect the fleet refused"             "fleet infrastructure" pi-worker-a inspect pi-review-1
+HP_ALLOW=pentest-lab-* TEAM=1 run_hp "inspect a peer prefix refused"         "not in PI_GUARD_EXEC_ALLOW" pi-worker-a inspect pi-worker-b-x
+TEAM=1 run_hp "inspect a lab without allowlist refused"                      "not in PI_GUARD_EXEC_ALLOW" pi-worker-a inspect pentest-lab-1
+
 # --- the refusal must be actionable: proxy name, flag, remedy ---------------
 TEAM=1 run_hp "refusal names the proxy"                  "[proxy pi-docker-proxy-1]" pi-testing-1 build -t x .
 TEAM=1 run_hp "refusal names the flag to raise"          "needs BUILD=1" pi-testing-1 build -t x .

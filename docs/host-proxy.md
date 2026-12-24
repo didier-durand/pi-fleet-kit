@@ -116,8 +116,16 @@ to the proxy means removing it from `dind-N-net` and dropping its
 | `prune system swarm node plugin context` | refused | refused | refused |
 
 **Read verbs that name a container obey the target rule**, exactly like `exec`:
-`logs pi-review-1` would otherwise hand one agent another's transcript. Only the
-listing verbs (`ps`, `images`) are unfiltered, and that is a deliberate
+protected floor → own prefix → `PI_GUARD_EXEC_ALLOW`. So `inspect`, `logs`,
+`stats`, `top` and `port` work on a lab container the allowlist names, and
+`logs pi-review-1` is refused because the fleet is protected.
+
+**Mutating verbs do not.** `rm`, `stop`, `start`, `restart`, `tag` and `rmi`
+accept only the agent's own `pi-<agent>-*` containers: a worker may inspect and
+`exec` into the lab it is testing, but it may not delete or stop the operator's
+lab. The refusal says so.
+
+Only the listing verbs (`ps`, `images`) are unfiltered, and that is a deliberate
 disclosure: `ps` reveals the fleet's container names and states. An operator who
 cannot accept that disclosure turns the proxy's `CONTAINERS` section off and
 relies on `logs`/`inspect` against allowlisted names only.

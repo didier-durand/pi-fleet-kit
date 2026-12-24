@@ -402,6 +402,9 @@ deny_dangerous_flags() {
 
 # Every positional argument of a target-taking verb must be ours — not just the
 # first one (`rm -f mine peer` must not delete the peer's container).
+# targets_may_be_foreign=1 → a container named by a READ verb may come from
+# PI_GUARD_EXEC_ALLOW (inspecting the lab you are testing is the point). Mutating
+# verbs stay own-prefix only: a worker must not delete or stop the operator's lab.
 validate_targets() {
 	local i=0 a seen=0
 	while (( i < ${#args[@]} )); do
@@ -418,8 +421,12 @@ validate_targets() {
 			if [[ " $value_flags " == *" $a "* ]]; then i=$((i + 2)); else i=$((i + 1)); fi
 			continue
 		fi
-		[[ "$a" == "$prefix"* ]] \
-			|| refuse "$verb $a — only ${prefix}* (another agent's containers are off limits)"
+		if [[ "$profile" == "host-proxy" && "${targets_may_be_foreign:-0}" == "1" ]]; then
+			target_ok "$a"
+		else
+			[[ "$a" == "$prefix"* ]] \
+				|| refuse "$verb $a — only ${prefix}* (another agent's containers are off limits; a foreign container may be inspected or executed, never modified — docs/host-proxy.md)"
+		fi
 		seen=$((seen + 1))
 		# `exec CONTAINER COMMAND…`: everything after the container is the
 		# command, so stop validating (the other verbs accept many names)
@@ -599,6 +606,7 @@ case "$verb" in
 	top|port)
 		[[ "$profile" == "host-proxy" ]] || refuse "docker $verb is only available in the host-proxy profile"
 		value_flags=""
+		targets_may_be_foreign=1
 		validate_targets
 		out=("${args[@]}") ;;
 
@@ -653,6 +661,11 @@ case "$verb" in
 		# so compose is refused until a validator reads the file (docs/dind.md).
 		refuse "docker compose is not available through the guard yet — use run/build (docs/dind.md)" ;;
 	rm|rmi|exec|logs|stop|start|restart|inspect|stats)
+		# read verbs may name an allowlisted container; the rest may not
+		case "$verb" in
+			logs|inspect|stats) targets_may_be_foreign=1 ;;
+			*) targets_may_be_foreign=0 ;;
+		esac
 		case "$verb" in
 			logs)    value_flags="--tail --since --until -n" ;;
 			exec)    value_flags="-e --env -u --user -w --workdir" ;;
