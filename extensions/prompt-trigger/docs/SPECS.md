@@ -437,6 +437,8 @@ rationale: `docs/nudge.md`.
   (`[prompt-trigger nudge #n/N · every Xm · HH:MM:SSZ] <text>`).
 - **Model-callable tool** (`nudge`) registered only when `PI_NUDGE_TOOL=1`; arguments
   validated in `execute()`, because TypeBox refinements are not applied to tool args.
+  `action: stop` takes `id` to stop ONE schedule (all when omitted) — the id is a
+  parameter, never overloaded onto `text`.
 - **Operator surface**: `/pi-trigger nudge [status|on <minutes> [text]|off|now]` and a
   footer widget line.
 

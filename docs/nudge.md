@@ -173,10 +173,26 @@ attention, then continue."* — deliberately short, because it is paid for on ev
 
 ```text
 nudge(action: "now" | "start" | "stop" | "status",
-      minutes?: number,     # >= 0.1
-      text?: string,
-      max_ticks?: number)   # 1..500
+      minutes?: number,     # >= 0.1, for start
+      text?: string,        # the reason, for start
+      max_ticks?: number,   # 1..500, for start
+      id?: string)          # which schedule, for stop / now (all / first when omitted)
 ```
+
+### Stopping a schedule when the result is achieved
+
+An agent stops its own schedule with `nudge(action: "stop", id: "n2")` — **only when
+`PI_NUDGE_TOOL=1`**, because a slash command is not model-callable. Two things must
+therefore be true for self-stopping to work:
+
+1. **the operator granted the capability** (`PI_NUDGE_TOOL=1`), and
+2. **the nudge text tells the agent to stop it** — e.g. *"poll until target-1 answers,
+   then `nudge stop n2`"*. Nothing else triggers the stop: the scheduler has no notion
+   of "the goal was reached", and giving it one would mean the timer deciding what
+   success means.
+
+The id is in every tick, so the agent never has to remember it — it reads the prompt it
+is answering.
 
 Validation lives in `execute()`, not in the schema: TypeBox refinements are not
 applied to tool arguments (the proposal found this the hard way). Every start and stop

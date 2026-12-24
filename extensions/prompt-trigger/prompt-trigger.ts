@@ -884,10 +884,17 @@ export default function (pi: ExtensionAPI) {
 				minutes: Type.Optional(Type.Number()),
 				text: Type.Optional(Type.String()),
 				max_ticks: Type.Optional(Type.Number()),
+				id: Type.Optional(Type.String()),
 			}),
 			execute: async (
 				_toolCallId: string,
-				args: { action: "now" | "start" | "stop" | "status"; minutes?: number; text?: string; max_ticks?: number },
+				args: {
+					action: "now" | "start" | "stop" | "status";
+					minutes?: number;
+					text?: string;
+					max_ticks?: number;
+					id?: string;
+				},
 			) => {
 				const action = args.action;
 				const toolResult = (text: string) => ({ content: [{ type: "text" as const, text }], details: {} });
@@ -906,11 +913,11 @@ export default function (pi: ExtensionAPI) {
 				}
 				if (action === "stop") {
 					if (nudgeStates.length === 0) return toolResult("nudge: nothing to stop");
-					return toolResult(stopNudge("model stopped it", true, args.text?.trim() || undefined));
+					return toolResult(stopNudge("model stopped it", true, args.id?.trim() || undefined));
 				}
 				if (action === "now") {
 					if (nudgeStates.length === 0) return toolResult("nudge: no schedule — start one first");
-					const target = nudgeStates.find((x) => x.id === (args.text?.trim() ?? "")) ?? nudgeStates[0];
+					const target = nudgeStates.find((x) => x.id === (args.id?.trim() ?? "")) ?? nudgeStates[0];
 					fireNudge(target, "model asked");
 					return toolResult(`nudge: fired one tick (${target.id})`);
 				}
