@@ -1,0 +1,53 @@
+name: whitelist-models-unit-tests
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "extensions/whitelist-models/**"
+      - "utils/run-tests.sh"
+      - ".github/workflows/whitelist-models-unit-tests.yml"
+  pull_request:
+    paths:
+      - "extensions/whitelist-models/**"
+      - "utils/run-tests.sh"
+      - ".github/workflows/whitelist-models-unit-tests.yml"
+
+permissions:
+  contents: write # the coverage badge publish step (badges branch)
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      # Runs node --test under c8 and writes the coverage report to the job
+      # summary. No API key needed: the policy module is pure, so every test is
+      # a function call — including the lockout guard (the three fleet models
+      # must pass the allowlist the fleet ships).
+      - name: Unit tests + coverage
+        run: utils/run-tests.sh whitelist-models
+        env:
+          COVERAGE_BADGE_OUT: badge/whitelist-models.json
+          COVERAGE_BADGE_NAME: whitelist-models
+
+      # The coverage badge: a shields.io endpoint JSON with the overall
+      # statements/branches coverage, published to the orphan `badges`
+      # branch (raw.githubusercontent URL — the README badges read it via
+      # img.shields.io/endpoint). main only: PR runs must not write.
+      # keep_files keeps the OTHER extensions' badge files intact.
+      - name: Publish coverage badge
+        if: github.ref == 'refs/heads/main'
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_branch: badges
+          publish_dir: ./badge
+          keep_files: true
+          commit_message: "coverage badge: whitelist-models (run ${{ github.run_id }})"

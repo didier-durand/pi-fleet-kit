@@ -25,6 +25,8 @@ flowchart LR
     OBS_SANITY["pi-obs-check-sanity"]
     OBS_UNIT["pi-obs-unit-tests"]
     OBS_COMPLIANCE["pi-obs-otel-compliance<br/>external OTLP dataset — parser vs ground truth"]
+    WM_SANITY["whitelist-models-check-sanity"]
+    WM_UNIT["whitelist-models-unit-tests<br/>26 cases — incl. the fleet lockout guard"]
   end
 
   subgraph SKILL["📝 Skill and fleet CI — the drift guards"]

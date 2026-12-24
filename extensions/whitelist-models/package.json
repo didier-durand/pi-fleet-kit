@@ -1,0 +1,35 @@
+{
+  "name": "pi-whitelist-models",
+  "description": "Restrict a Pi session to an allowlist of models: any model change outside the list is reverted, recorded, and reported",
+  "version": "1.0.0",
+  "keywords": [
+    "pi-package",
+    "pi",
+    "policy",
+    "models"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/didier-durand/pi-fleet-kit.git",
+    "directory": "extensions/whitelist-models"
+  },
+  "files": [
+    "whitelist-models.ts",
+    "src/",
+    "README.md",
+    "CHANGELOG.md"
+  ],
+  "pi": {
+    "extensions": [
+      "./whitelist-models.ts"
+    ]
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*"
+  },
+  "scripts": {
+    "test": "node --test --experimental-test-module-mocks"
+  },
+  "type": "module"
+}

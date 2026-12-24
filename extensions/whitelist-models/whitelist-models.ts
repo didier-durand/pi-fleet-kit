@@ -1,0 +1,259 @@
+/**
+ * whitelist-models — restrict a Pi session to an allowlist of models.
+ *
+ * Enforcement is a guard, not a sandbox: on every model change that lands
+ * outside the allowlist the extension switches back and says why. It catches
+ *
+ *   - `/model provider/id`, `Ctrl+P` cycling, `pi.setModel()` from another
+ *     extension and RPC `set_model` → via the `model_select` event;
+ *   - the startup model (`--model`, `PI_MODEL`, session restore) → checked in
+ *     `session_start` against `ctx.model`.
+ *
+ * What it cannot do: stop a process that never loads this extension, or reach a
+ * provider whose credentials are present. The boundary that actually holds is
+ * credential scoping per agent (docs/whitelist-models.md §7); this is the
+ * policy layer on top — fast refusal, clear message, audit trail.
+ *
+ * Where the list lives (first hit wins — see src/policy.ts):
+ *   1. --model-allow "a,b,c"             one run
+ *   2. PI_MODEL_ALLOW                    compose.yml, per agent (the fleet channel)
+ *   3. /fleet-policy/models.allow        read-only mount, when present
+ *   4. <agent-dir>/model-pin.json        interactive convenience; NOT used when
+ *                                        PI_MODEL_PIN_REQUIRED=1 (agent-writable)
+ *
+ * Command: /whitelist-models [status | check <ref> | reload]
+ */
+
+import { existsSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import {
+	INERT,
+	type ModelRef,
+	type Policy,
+	type ReadResult,
+	isAllowed,
+	matchingPatterns,
+	refOf,
+	resolvePolicy,
+} from "./src/policy.ts";
+
+const POLICY_FILE = "/fleet-policy/models.allow";
+
+const agentDir = () => process.env.PI_CODING_AGENT_DIR?.trim() || join(homedir(), ".pi", "agent");
+
+/**
+ * `undefined` = the file is not there (a normal state). `ok: false` = it is there
+ * and unreadable, which is a problem to report and never a pattern list.
+ */
+const readIfExists = (path: string): ReadResult | undefined => {
+	if (!existsSync(path)) return undefined;
+	try {
+		return { ok: true, text: readFileSync(path, "utf8") };
+	} catch (err) {
+		return { ok: false, error: (err as Error).message };
+	}
+};
+
+export default function (pi: ExtensionAPI) {
+	let policy: Policy = INERT;
+	let applying = false;
+	let violations = 0;
+	let lastStatus = "";
+	/** Problems from the last resolve(), surfaced to the operator once per session. */
+	let problems: string[] = [];
+	let missing = false;
+
+	const notify = (ctx: any, text: string, level: "info" | "warning" | "error") => {
+		if (ctx?.hasUI) ctx.ui.notify(text, level);
+	};
+
+	const entry = (data: Record<string, unknown>) => {
+		pi.appendEntry("whitelist-models", { ...data, mode: policy.mode, at: Date.now() });
+	};
+
+	const setStatus = (ctx: any, text: string) => {
+		if (!ctx?.hasUI) return;
+		lastStatus = text;
+		ctx.ui.setStatus("whitelist-models", text);
+	};
+
+	const resolve = (): void => {
+		const agentPath = join(agentDir(), "model-pin.json");
+		const r = resolvePolicy({
+			flagAllow: pi.getFlag("model-allow") as string | undefined,
+			flagMode: pi.getFlag("model-pin-mode") as string | undefined,
+			env: process.env,
+			readPolicyFile: () => readIfExists(POLICY_FILE),
+			readAgentFile: () => readIfExists(agentPath),
+			policyFilePath: POLICY_FILE,
+			agentFilePath: agentPath,
+		});
+		policy = r.policy;
+		problems = r.problems;
+		missing = r.missing;
+		// A policy that could not be built must never be reported as "no policy":
+		// an unreadable file and an absent one are different conditions.
+		for (const problem of r.problems) {
+			entry({ event: r.missing ? "missing-policy" : "config-problem", detail: problem });
+		}
+	};
+
+	const available = (ctx: any): any[] => {
+		try {
+			const fromRegistry = ctx?.modelRegistry?.getAvailable?.();
+			if (Array.isArray(fromRegistry) && fromRegistry.length) return fromRegistry;
+		} catch {
+			/* fall through to the session scope */
+		}
+		const scoped = ctx?.scopedModels;
+		if (Array.isArray(scoped) && scoped.length) return scoped.map((s: any) => s.model).filter(Boolean);
+		return [];
+	};
+
+	const firstAllowed = (ctx: any): any | undefined => available(ctx).find((m) => isAllowed(policy.allow, m as ModelRef));
+
+	const revertTo = async (ctx: any, target: any, why: string): Promise<void> => {
+		applying = true;
+		try {
+			const ok = await pi.setModel(target);
+			entry({ event: "violation", action: ok ? "reverted" : "unreverted", to: refOf(target as ModelRef), why });
+			notify(
+				ctx,
+				ok
+					? `whitelist-models: ${why} — switched to ${refOf(target as ModelRef)}`
+					: `whitelist-models: ${why} — could not switch to ${refOf(target as ModelRef)}`,
+				ok ? "warning" : "error",
+			);
+			setStatus(ctx, `pinned ${refOf(target as ModelRef)}`);
+		} finally {
+			applying = false;
+		}
+	};
+
+	/**
+	 * The one place a violation is handled, so the audit entry can never claim a
+	 * block that did not happen: `warned`, `reverted` and `unreverted` are
+	 * distinct actions, and only the second one means the model changed.
+	 */
+	const guard = async (ctx: any, model: any, previous: any, source: string): Promise<void> => {
+		if (!policy.allow.length || !model) return;
+		if (isAllowed(policy.allow, model as ModelRef)) return;
+
+		violations += 1;
+		const ref = refOf(model as ModelRef);
+		entry({ event: "violation", action: policy.mode === "warn" ? "warned" : "pending", model: ref, source });
+
+		if (policy.mode === "warn") {
+			notify(ctx, `whitelist-models (warn): ${ref} is not allowed`, "warning");
+			return;
+		}
+
+		const target = previous && isAllowed(policy.allow, previous as ModelRef) ? previous : firstAllowed(ctx);
+		if (!target) {
+			entry({ event: "violation", action: "unreverted", model: ref, source, detail: "no allowed model is available" });
+			notify(ctx, `whitelist-models: ${ref} is not allowed and no allowed model is available`, "error");
+			return;
+		}
+		await revertTo(ctx, target, `${ref} is not allowed`);
+	};
+
+	pi.registerFlag("model-allow", {
+		description: "Comma-separated model allowlist for this run (patterns on provider/id or id)",
+		type: "string",
+		default: "",
+	});
+	pi.registerFlag("model-pin-mode", {
+		description: "warn | enforce (default enforce)",
+		type: "string",
+		default: "",
+	});
+
+	pi.registerCommand("whitelist-models", {
+		description: "Model allowlist: status | check <ref> | reload",
+		handler: async (args, ctx) => {
+			const parts = String(args ?? "").trim().split(/\s+/).filter(Boolean);
+			const sub = parts[0] ?? "status";
+
+			if (sub === "check") {
+				const ref = parts[1] ?? (ctx.model ? refOf(ctx.model as ModelRef) : "");
+				if (!ref) {
+					ctx.ui.notify("usage: /whitelist-models check <provider/modelId | model-id>", "warning");
+					return;
+				}
+				if (!policy.allow.length) {
+					ctx.ui.notify(`${ref}: allowed (no allowlist: everything is allowed)`, "info");
+					return;
+				}
+				const hits = matchingPatterns(policy.allow, ref);
+				ctx.ui.notify(
+					hits.length
+						? `${ref}: allowed by ${hits.join(", ")} (${policy.mode}, ${policy.source})`
+						: `${ref}: NOT allowed (${policy.mode}, ${policy.source})`,
+					hits.length ? "info" : "warning",
+				);
+				return;
+			}
+
+			if (sub === "reload") {
+				resolve();
+				ctx.ui.notify(
+					policy.allow.length
+						? `whitelist-models reloaded: ${policy.allow.join(", ")} (${policy.mode}, ${policy.source})`
+						: `whitelist-models reloaded: no allowlist — inactive`,
+					policy.allow.length ? "info" : "warning",
+				);
+				if (policy.allow.length && ctx.model) await guard(ctx, ctx.model, undefined, "reload");
+				return;
+			}
+
+			const current = ctx.model ? refOf(ctx.model as ModelRef) : "unknown";
+			if (!policy.allow.length) {
+				ctx.ui.notify(
+					`whitelist-models: inactive — no allowlist in --model-allow, PI_MODEL_ALLOW, ${POLICY_FILE} or ` +
+						`${join(agentDir(), "model-pin.json")} | current ${current}`,
+					"warning",
+				);
+				return;
+			}
+			const ok = isAllowed(policy.allow, ctx.model as ModelRef);
+			ctx.ui.notify(
+				`whitelist-models [${policy.mode}] from ${policy.source}: ${policy.allow.join(", ")} | ` +
+					`current ${current} ${ok ? "(allowed)" : "(NOT allowed)"} | ${violations} violation(s)`,
+				ok ? "info" : "warning",
+			);
+		},
+	});
+
+	pi.on("session_start", async (_event, ctx) => {
+		resolve();
+
+		for (const problem of problems) {
+			notify(ctx, `whitelist-models: ${problem}`, missing ? "error" : "warning");
+		}
+
+		if (!policy.allow.length) {
+			if (!problems.length) {
+				// installing the extension must not change behaviour until policy exists
+				notify(ctx, "whitelist-models: no allowlist configured — inactive", "info");
+			}
+			return;
+		}
+
+		setStatus(ctx, `[${policy.mode}] ${policy.allow.length} pattern(s)`);
+		await guard(ctx, ctx.model, undefined, "startup");
+	});
+
+	pi.on("model_select", async (event, ctx) => {
+		if (applying || !policy.allow.length) return;
+		await guard(ctx, event.model, event.previousModel, event.source);
+	});
+
+	pi.on("session_shutdown", async (_event, ctx) => {
+		// the UI outlives the session: a status left behind would claim a pin that
+		// no longer exists after /new or a shutdown.
+		if (ctx?.hasUI && lastStatus) ctx.ui.setStatus("whitelist-models", undefined);
+		lastStatus = "";
+	});
+}

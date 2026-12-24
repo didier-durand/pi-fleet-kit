@@ -31,6 +31,8 @@ on:
       - "utils/docker-shim.sh"
       - "utils/list-agents.sh"
       - "utils/check-compose-consistency.sh"
+      - "utils/check-model-allowlist.sh"
+      - "extensions/whitelist-models/**"
       - "utils/check-skill-graph.sh"
       - "utils/check-skill-versions.sh"
       - "utils/check-extension-versions.sh"
@@ -53,6 +55,8 @@ on:
       - "utils/docker-shim.sh"
       - "utils/list-agents.sh"
       - "utils/check-compose-consistency.sh"
+      - "utils/check-model-allowlist.sh"
+      - "extensions/whitelist-models/**"
       - "utils/check-skill-graph.sh"
       - "utils/check-skill-versions.sh"
       - "utils/check-extension-versions.sh"
@@ -88,6 +92,14 @@ jobs:
 
       - name: Compose identity consistency (name defined once, derived everywhere)
         run: utils/check-compose-consistency.sh
+
+      # The model allowlist is a wiring invariant, not a matcher property: every
+      # agent must load whitelist-models, require a policy, and have its OWN
+      # --model allowed by that policy. A policy that misses one fleet model
+      # takes that agent's model away at startup, and no unit test can see it.
+      # The match is evaluated by the extension's own src/policy.ts.
+      - name: Model allowlist covers every agent's own model
+        run: utils/check-model-allowlist.sh
 
       # The guard is the only path to docker for a wired agent, so its cases
       # must run on every PR — not only in dind-smoke (which needs main and a
