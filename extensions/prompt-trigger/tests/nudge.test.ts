@@ -59,6 +59,15 @@ test("the tick cap is bounded by the hard cap", () => {
 	assert.equal(nudgeConfigFromEnv({ PI_NUDGE_MINUTES: "2", PI_NUDGE_MAX_TICKS: "0" }), null);
 });
 
+test("the tool can be enabled WITHOUT a default cadence (independent decisions)", () => {
+	const cfg = nudgeConfigFromEnv({ PI_NUDGE_TOOL: "1" });
+	assert.notEqual(cfg, null, "the capability alone must be reachable");
+	assert.equal(cfg?.minutes, null, "no default schedule is imposed");
+	assert.equal(cfg?.toolEnabled, true);
+	// and a cadence alone does not enable the tool
+	assert.equal(nudgeConfigFromEnv({ PI_NUDGE_MINUTES: "2" })?.toolEnabled, false);
+});
+
 test("the tool is off unless explicitly enabled", () => {
 	assert.equal(nudgeConfigFromEnv({ PI_NUDGE_MINUTES: "2" })?.toolEnabled, false);
 	assert.equal(nudgeConfigFromEnv({ PI_NUDGE_MINUTES: "2", PI_NUDGE_TOOL: "1" })?.toolEnabled, true);

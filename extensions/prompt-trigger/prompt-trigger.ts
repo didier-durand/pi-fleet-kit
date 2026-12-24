@@ -744,7 +744,7 @@ export default function (pi: ExtensionAPI) {
 		uiCtx = ctx; // the footer widget renders from this context
 		// the nudge is independent of the mailbox: it runs whenever PI_NUDGE_MINUTES is
 		// set, and only its PERSISTENCE needs the exchange dir (docs/nudge.md)
-		if (nudgeConfig !== null) {
+		if (nudgeConfig !== null && nudgeConfig.minutes !== null) {
 			const resumed = dir ? loadNudgeState(dir) : null;
 			if (resumed !== null && resumed.ticks < resumed.maxTicks) {
 				nudgeState = resumed;

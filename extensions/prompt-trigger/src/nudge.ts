@@ -28,7 +28,9 @@ export const NUDGE_DEFAULT_TEXT =
 	"Check-in: report anything that needs the operator's attention, then continue.";
 
 export interface NudgeConfig {
-	minutes: number;
+	/** Default cadence. `null` means "no schedule" — the tool may still be enabled, so
+	 *  an agent can schedule ITSELF without the operator imposing an interval. */
+	minutes: number | null;
 	text: string;
 	maxTicks: number;
 	toolEnabled: boolean;
@@ -52,16 +54,24 @@ const num = (raw: string | undefined): number | null => {
 /**
  * Read the configuration from the environment. Returns null when the feature is off —
  * which is the default, and the only state that costs nothing.
+ *
+ * TWO INDEPENDENT DECISIONS, which the first version wrongly entangled:
+ *   PI_NUDGE_MINUTES  → a default cadence (null = none)
+ *   PI_NUDGE_TOOL=1   → the model may schedule itself
+ * An operator who wants the capability without imposing a cadence sets only the
+ * second; the first version returned null in that case, so the tool was never
+ * registered and the capability was unreachable.
  */
 export function nudgeConfigFromEnv(env: NodeJS.ProcessEnv = process.env): NudgeConfig | null {
-	const minutes = num(env.PI_NUDGE_MINUTES);
-	if (minutes === null) return null; // unset = off
-	if (minutes < NUDGE_MIN_MINUTES) return null; // refused, not clamped (docs/nudge.md)
+	const rawMinutes = num(env.PI_NUDGE_MINUTES);
+	const toolEnabled = env.PI_NUDGE_TOOL === "1";
+	if (rawMinutes === null && !toolEnabled) return null; // nothing requested
+	if (rawMinutes !== null && rawMinutes < NUDGE_MIN_MINUTES) return null; // refused, not clamped
 	const maxRaw = num(env.PI_NUDGE_MAX_TICKS);
 	const maxTicks = maxRaw === null ? NUDGE_DEFAULT_MAX_TICKS : Math.min(Math.floor(maxRaw), NUDGE_MAX_TICKS_CAP);
 	if (maxTicks < 1) return null;
 	const text = (env.PI_NUDGE_TEXT ?? "").trim() || NUDGE_DEFAULT_TEXT;
-	return { minutes, text, maxTicks, toolEnabled: env.PI_NUDGE_TOOL === "1" };
+	return { minutes: rawMinutes, text, maxTicks, toolEnabled };
 }
 
 /** The prompt a tick delivers: self-identifying, like the mailbox header. */

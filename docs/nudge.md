@@ -71,7 +71,7 @@ loads but has no directory to write to; a schedule then runs **in memory** and s
 once (`nudge: not persisted — no exchange dir`). The cadence works, the survival does
 not, and the difference is visible rather than silent.
 
-### 4. The tool is gated by env at load time
+### 4. The tool is gated by env at load time — and it is a SEPARATE decision
 
 Their open question: gating a tool on a **flag** does not work, because
 `getFlag()` returns the declared default in the factory, before CLI values are known.
@@ -84,6 +84,16 @@ unset / 0         → no tool: only the operator's /pi-trigger command can sched
 
 Default off. A model that can schedule its own future turns is a self-continuation
 capability, and it should be a decision per agent, not a default.
+
+**The capability and the default cadence are independent.** `PI_NUDGE_TOOL=1` alone
+registers the tool with **no schedule**: the operator grants the *ability*, and the
+agent decides whether and when to use it. The first implementation entangled the two —
+the tool was registered only when an interval was also configured — which made the
+capability unreachable for exactly the operator who wanted it without a cadence.
+
+How an agent calls it: once registered, `nudge` is an ordinary tool in the model's
+tool list, so the model invokes it like any other — no slash command is involved, and
+none can be (commands are not model-callable).
 
 ### 5. Namespaced `customType`
 
