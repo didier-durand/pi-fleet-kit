@@ -856,6 +856,9 @@ services:
       # Write profile: the proxy allows POST; the guard still enforces the
       # attachment matrix and the exec/cp allowlist.
       - PI_GUARD_READONLY=0
+      # The sections this agent's proxy actually grants — the guard refuses
+      # anything outside it (check-compose-consistency keeps the two in step):
+      - PI_PROXY_GRANT=CONTAINERS,EXEC,IMAGES,NETWORKS,POST,ALLOW_START,ALLOW_STOP,ALLOW_RESTARTS
       # Containers this agent may exec into / copy from, beyond its own:
       - PI_GUARD_EXEC_ALLOW=pentest-lab-*
       # Home team for the guard's boundary check (the name has no
@@ -957,6 +960,9 @@ services:
       # Write profile: the proxy allows POST; the guard still enforces the
       # attachment matrix and the exec/cp allowlist.
       - PI_GUARD_READONLY=0
+      # The sections this agent's proxy actually grants — the guard refuses
+      # anything outside it (check-compose-consistency keeps the two in step):
+      - PI_PROXY_GRANT=CONTAINERS,EXEC,IMAGES,NETWORKS,POST,ALLOW_START,ALLOW_STOP,ALLOW_RESTARTS
       # Containers this agent may exec into / copy from, beyond its own:
       - PI_GUARD_EXEC_ALLOW=pentest-lab-*
       # Home team for the guard's boundary check (the name has no
@@ -1147,27 +1153,29 @@ services:
       # Per-team DinD (docs/dind.md): this worker's HOME team daemon. The guard
       # shim (/usr/local/bin/docker) sits in PATH; the network is the boundary —
       # dind-1-net is the only route to pi-dind-1, and no other team is on it.
-      - DOCKER_HOST=tcp://pi-docker-proxy-1:2375
+      - DOCKER_HOST=tcp://pi-docker-proxy-workers:2375
       - PI_DIND=0                  # wired to the host engine through the proxy, not a per-team daemon
-      - PI_DIND_TEAM=1
-      # Host path of the agents root — the host daemon resolves bind
+            # Host path of the agents root — the host daemon resolves bind
       # sources on the HOST, not inside this container (docs/host-proxy.md):
       - PI_HOST_AGENTS_ROOT=${PI_FLEET_KIT_HOME:-$HOME}/pi-agents
       # Write profile: the proxy allows POST; the guard still enforces the
       # attachment matrix and the exec/cp allowlist.
       - PI_GUARD_READONLY=0
+      # The sections this agent's proxy actually grants — the guard refuses
+      # anything outside it (check-compose-consistency keeps the two in step):
+      - PI_PROXY_GRANT=CONTAINERS,EXEC,IMAGES,POST
       # Containers this agent may exec into / copy from, beyond its own:
       - PI_GUARD_EXEC_ALLOW=pentest-lab-*
       # Mailbox bridge: ACTIVE (the entrypoint derives /exchange/<agent id>)
       - PI_MAILBOX=1
     networks:
       - default
-      - proxy-1-net       # the only route to pi-docker-proxy-1
+      - proxy-workers-net   # the pool's own proxy: team-independent
     depends_on:
       # the team's daemon first, then the telemetry coupling (merge key:
       # the anchor is a mapping, so it is merged, not nested as a list item)
       <<: *otlp-depends
-      pi-docker-proxy-1:
+      pi-docker-proxy-workers:
         condition: service_started
 
     command:
@@ -1227,27 +1235,29 @@ services:
       # Per-team DinD (docs/dind.md): this worker's HOME team daemon. The guard
       # shim (/usr/local/bin/docker) sits in PATH; the network is the boundary —
       # dind-1-net is the only route to pi-dind-1, and no other team is on it.
-      - DOCKER_HOST=tcp://pi-docker-proxy-1:2375
+      - DOCKER_HOST=tcp://pi-docker-proxy-workers:2375
       - PI_DIND=0                  # wired to the host engine through the proxy, not a per-team daemon
-      - PI_DIND_TEAM=1
-      # Host path of the agents root — the host daemon resolves bind
+            # Host path of the agents root — the host daemon resolves bind
       # sources on the HOST, not inside this container (docs/host-proxy.md):
       - PI_HOST_AGENTS_ROOT=${PI_FLEET_KIT_HOME:-$HOME}/pi-agents
       # Write profile: the proxy allows POST; the guard still enforces the
       # attachment matrix and the exec/cp allowlist.
       - PI_GUARD_READONLY=0
+      # The sections this agent's proxy actually grants — the guard refuses
+      # anything outside it (check-compose-consistency keeps the two in step):
+      - PI_PROXY_GRANT=CONTAINERS,EXEC,IMAGES,POST
       # Containers this agent may exec into / copy from, beyond its own:
       - PI_GUARD_EXEC_ALLOW=pentest-lab-*
       # Mailbox bridge: ACTIVE (the entrypoint derives /exchange/<agent id>)
       - PI_MAILBOX=1
     networks:
       - default
-      - proxy-1-net       # the only route to pi-docker-proxy-1
+      - proxy-workers-net   # the pool's own proxy: team-independent
     depends_on:
       # the team's daemon first, then the telemetry coupling (merge key:
       # the anchor is a mapping, so it is merged, not nested as a list item)
       <<: *otlp-depends
-      pi-docker-proxy-1:
+      pi-docker-proxy-workers:
         condition: service_started
 
     command:
@@ -1307,27 +1317,29 @@ services:
       # Per-team DinD (docs/dind.md): this worker's HOME team daemon. The guard
       # shim (/usr/local/bin/docker) sits in PATH; the network is the boundary —
       # dind-2-net is the only route to pi-dind-2, and no other team is on it.
-      - DOCKER_HOST=tcp://pi-docker-proxy-2:2375
+      - DOCKER_HOST=tcp://pi-docker-proxy-workers:2375
       - PI_DIND=0                  # wired to the host engine through the proxy, not a per-team daemon
-      - PI_DIND_TEAM=2
-      # Host path of the agents root — the host daemon resolves bind
+            # Host path of the agents root — the host daemon resolves bind
       # sources on the HOST, not inside this container (docs/host-proxy.md):
       - PI_HOST_AGENTS_ROOT=${PI_FLEET_KIT_HOME:-$HOME}/pi-agents
       # Write profile: the proxy allows POST; the guard still enforces the
       # attachment matrix and the exec/cp allowlist.
       - PI_GUARD_READONLY=0
+      # The sections this agent's proxy actually grants — the guard refuses
+      # anything outside it (check-compose-consistency keeps the two in step):
+      - PI_PROXY_GRANT=CONTAINERS,EXEC,IMAGES,POST
       # Containers this agent may exec into / copy from, beyond its own:
       - PI_GUARD_EXEC_ALLOW=pentest-lab-*
       # Mailbox bridge: ACTIVE (the entrypoint derives /exchange/<agent id>)
       - PI_MAILBOX=1
     networks:
       - default
-      - proxy-2-net       # the only route to pi-docker-proxy-2
+      - proxy-workers-net   # the pool's own proxy: team-independent
     depends_on:
       # the team's daemon first, then the telemetry coupling (merge key:
       # the anchor is a mapping, so it is merged, not nested as a list item)
       <<: *otlp-depends
-      pi-docker-proxy-2:
+      pi-docker-proxy-workers:
         condition: service_started
 
     command:
@@ -1387,27 +1399,29 @@ services:
       # Per-team DinD (docs/dind.md): this worker's HOME team daemon. The guard
       # shim (/usr/local/bin/docker) sits in PATH; the network is the boundary —
       # dind-2-net is the only route to pi-dind-2, and no other team is on it.
-      - DOCKER_HOST=tcp://pi-docker-proxy-2:2375
+      - DOCKER_HOST=tcp://pi-docker-proxy-workers:2375
       - PI_DIND=0                  # wired to the host engine through the proxy, not a per-team daemon
-      - PI_DIND_TEAM=2
-      # Host path of the agents root — the host daemon resolves bind
+            # Host path of the agents root — the host daemon resolves bind
       # sources on the HOST, not inside this container (docs/host-proxy.md):
       - PI_HOST_AGENTS_ROOT=${PI_FLEET_KIT_HOME:-$HOME}/pi-agents
       # Write profile: the proxy allows POST; the guard still enforces the
       # attachment matrix and the exec/cp allowlist.
       - PI_GUARD_READONLY=0
+      # The sections this agent's proxy actually grants — the guard refuses
+      # anything outside it (check-compose-consistency keeps the two in step):
+      - PI_PROXY_GRANT=CONTAINERS,EXEC,IMAGES,POST
       # Containers this agent may exec into / copy from, beyond its own:
       - PI_GUARD_EXEC_ALLOW=pentest-lab-*
       # Mailbox bridge: ACTIVE (the entrypoint derives /exchange/<agent id>)
       - PI_MAILBOX=1
     networks:
       - default
-      - proxy-2-net       # the only route to pi-docker-proxy-2
+      - proxy-workers-net   # the pool's own proxy: team-independent
     depends_on:
       # the team's daemon first, then the telemetry coupling (merge key:
       # the anchor is a mapping, so it is merged, not nested as a list item)
       <<: *otlp-depends
-      pi-docker-proxy-2:
+      pi-docker-proxy-workers:
         condition: service_started
 
     command:
@@ -1529,6 +1543,51 @@ services:
   # Opt-in only (docker compose --profile dind …): no agent is wired to a
   # per-team daemon any more, and a running engine with no clients is pure cost.
   # Kept as the documented rollback path (docs/dind.md).
+  # The worker pool's own proxy: the workers take orders from ANY team, so they
+  # must not sit behind a team's proxy (that would tie their capacity to a team
+  # and let a team's grant leak into pool work). A separate proxy also lets the
+  # pool carry a DIFFERENT grant — here a narrower one than the team proxies:
+  # no NETWORKS (the default bridge is enough for a lab run) and no
+  # ALLOW_START/STOP/RESTARTS (a worker creates and removes its own containers;
+  # it does not manage long-lived ones).
+  pi-docker-proxy-workers:
+    image: tecnativa/docker-socket-proxy@sha256:2cfd6b651b35e7721f16a1c7920e2892ba1d24f534c66395881e3777b6335774
+    container_name: pi-docker-proxy-workers
+    restart: unless-stopped
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    environment:
+      # granted — the pool's ceiling
+      - CONTAINERS=1
+      - EXEC=1
+      - IMAGES=1
+      - POST=1
+      - INFO=1
+      - VERSION=1
+      - PING=1
+      # withheld — narrower than the team proxies, on purpose
+      - NETWORKS=0
+      - ALLOW_START=0
+      - ALLOW_STOP=0
+      - ALLOW_RESTARTS=0
+      - BUILD=0
+      - VOLUMES=0
+      - COMMIT=0
+      - CONFIGS=0
+      - SECRETS=0
+      - SWARM=0
+      - SERVICES=0
+      - NODES=0
+      - TASKS=0
+      - PLUGINS=0
+      - SYSTEM=0
+      - AUTH=0
+      - SESSION=0
+      - GRPC=0
+      - DISTRIBUTION=0
+    networks:
+      - proxy-workers-net
+
   pi-dind-1:
     profiles: ["dind"]
     container_name: pi-dind-1
@@ -1568,6 +1627,7 @@ networks:
   # nothing else. dind-* stay declared for the opt-in daemons.
   proxy-1-net:
   proxy-2-net:
+  proxy-workers-net:
   dind-1-net:
   dind-2-net:
 

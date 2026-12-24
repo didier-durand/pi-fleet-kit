@@ -58,6 +58,7 @@ run_hp() {
 		PI_REAL_DOCKER="$STUB_DIR/docker" PI_DIND_TEAM="${TEAM:-}" \
 		PI_HOST_AGENTS_ROOT="${HP_ROOT-/host/pi-agents}" \
 		PI_GUARD_EXEC_ALLOW="${HP_ALLOW:-}" PI_GUARD_READONLY="${HP_RO:-0}" \
+		PI_PROXY_GRANT="${HP_GRANT-CONTAINERS,EXEC,IMAGES,NETWORKS,POST,ALLOW_START,ALLOW_STOP,ALLOW_RESTARTS}" \
 		PI_FLEET_REGISTRY="${HP_REGISTRY:-$REPO_DIR/fleet/agent-registry.md}" \
 		bash "$GUARD" "$@" 2>&1)"
 	rc=$?
@@ -241,6 +242,30 @@ identity "rm -- own container"      rm -- pi-testing-1-x
 identity "logs with --tail"         logs --tail 50 pi-testing-1-x
 identity "build with own tag"       build -t pi-testing-1-app .
 
+# run_pool <name> <expect> <agent> <args…> — the shared worker-pool proxy
+run_pool() {
+	local name="$1" expect="$2" agent="$3"
+	shift 3
+	local out rc ok
+	out="$(PI_AGENT_ID="$agent" DOCKER_HOST="tcp://pi-docker-proxy-workers:2375" \
+		PI_REAL_DOCKER="$STUB_DIR/docker" PI_DIND_TEAM="${TEAM:-}" \
+		PI_HOST_AGENTS_ROOT="${HP_ROOT-/host/pi-agents}" \
+		PI_GUARD_EXEC_ALLOW="${HP_ALLOW:-}" PI_GUARD_READONLY="${HP_RO:-0}" \
+		PI_PROXY_GRANT="${HP_GRANT-CONTAINERS,EXEC,IMAGES,POST}" \
+		PI_FLEET_REGISTRY="$REPO_DIR/fleet/agent-registry.md" \
+		bash "$GUARD" "$@" 2>&1)"
+	rc=$?
+	out="$(printf '%s\n' "$out" | grep -v '^\[guard\] ' || true)"
+	ok=1
+	case "$expect" in
+		exec)   { [[ $rc -eq 0 && "$out" == EXEC* ]]; } || ok=0 ;;
+		refuse) { [[ $rc -ne 0 && "$out" == refusing:* ]]; } || ok=0 ;;
+		*)      { [[ $rc -ne 0 && "$out" == *"$expect"* ]]; } || ok=0 ;;
+	esac
+	if (( ok )); then printf '  ok   %s\n' "$name"; pass=$((pass + 1))
+	else printf '  FAIL %s\n       expected %s, got rc=%s out=%s\n' "$name" "$expect" "$rc" "${out//$'\n'/ | }"; fail=$((fail + 1)); fi
+}
+
 echo "docker-guard: host-proxy profile (docs/host-proxy.md)"
 
 # --- profile selection ------------------------------------------------------
@@ -292,11 +317,22 @@ HP_ALLOW=pentest-lab-* TEAM=1 run_hp "cp: stdout allowed"              exec   pi
 HP_ROOT= TEAM=1 run_hp "cp: host root unset refuses"          "PI_HOST_AGENTS_ROOT is unset" pi-testing-1 cp pentest-lab-1:/x /tmp/x
 
 # --- the proxy's grant is the ceiling (BUILD=0, VOLUMES=0, no SYSTEM) ------
-TEAM=1 run_hp "build refused: proxy has BUILD=0"           "BUILD=0" pi-testing-1 build -t x .
-TEAM=1 run_hp "volume refused: proxy has VOLUMES=0"        "VOLUMES=0" pi-testing-1 volume create v
+TEAM=1 run_hp "build refused: proxy has BUILD=0"           "does not grant" pi-testing-1 build -t x .
+TEAM=1 run_hp "volume refused: proxy has VOLUMES=0"        "does not grant" pi-testing-1 volume create v
 TEAM=1 run_hp "system prune refused"                       "not exposed" pi-testing-1 system prune -f
 TEAM=1 run_hp "swarm refused"                              "not exposed" pi-testing-1 swarm init
 TEAM=1 run_hp "plugin refused"                             "not exposed" pi-testing-1 plugin install x
+
+# --- per-proxy grants: the pool proxy is narrower than the team proxies -----
+HP_GRANT=CONTAINERS,EXEC,IMAGES,POST TEAM=1 run_hp "pool grant: network refused"    "does not grant" pi-worker-a network create lab
+HP_GRANT=CONTAINERS,EXEC,IMAGES,POST HP_ALLOW=pentest-lab-* TEAM=1 run_hp "pool grant: exec still allowed"  exec pi-worker-a exec pentest-lab-1 true
+HP_GRANT=CONTAINERS,IMAGES,POST TEAM=1 run_hp "grant without EXEC: exec refused"     "does not grant" pi-testing-1 exec pentest-lab-1 true
+HP_GRANT= TEAM=1 run_hp "no grant declared: read verb refused"                      "declares no grant" pi-testing-1 ps
+HP_GRANT=IMAGES TEAM=1 run_hp "grant without CONTAINERS: ps refused"                 "does not grant" pi-testing-1 ps
+
+# --- the shared pool endpoint ------------------------------------------------
+TEAM=1 run_pool "team agent on the pool proxy refused"     "shared pool proxy" pi-testing-1 ps
+TEAM= run_pool "teamless worker on the pool proxy allowed" exec pi-worker-a ps
 
 # --- dind profile keeps its contract ---------------------------------------
 TEAM=1 run_case "dind: cp is not available"                "only available in the host-proxy profile" pi-testing-1 tcp://pi-dind-1:2375 cp a b

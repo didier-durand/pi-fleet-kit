@@ -209,6 +209,29 @@ the session (stderr), never into the exchange dir:
 [guard] cp   pi-worker-a ← pentest-lab-1:/root/loot.json → /pi-agents/pi-worker-a/runs/…/03-artifacts/
 ```
 
+## Three proxies, three grants
+
+The worker pool is **team-independent** — it takes orders from any team — so it
+must not sit behind a team's proxy: that would tie pool capacity to a team and let
+a team's grant leak into pool work. Each proxy therefore carries its own grant, and
+the guard reads the one its agent declares:
+
+| Proxy | Clients | Grant | Why different |
+|---|---|---|---|
+| `pi-docker-proxy-1` | `pi-testing-1` | `CONTAINERS EXEC IMAGES NETWORKS POST ALLOW_START ALLOW_STOP ALLOW_RESTARTS` | a tester manages long-lived lab containers and their network |
+| `pi-docker-proxy-2` | `pi-testing-2` | same | same, team 2 |
+| `pi-docker-proxy-workers` | the four `pi-worker-*` | `CONTAINERS EXEC IMAGES POST` | a worker creates and removes its own containers; it does not manage networks or long-lived containers |
+
+The guard enforces the declared grant (`PI_PROXY_GRANT`) verb by verb, and
+`utils/check-compose-consistency.sh` fails when the declaration and the proxy's
+actual `=1` sections disagree — a mismatch is either a guard that refuses what the
+proxy allows, or one that believes it may do what the proxy will 403.
+
+The team rule is symmetric: a **team** agent may only use its team's proxy, and a
+**team-independent** agent (the pool) may only use the shared one. A worker on a
+team proxy would tie pool capacity to a team; a team agent on the pool proxy would
+inherit a grant its team never agreed to.
+
 ## The proxy's grant is the ceiling
 
 The proxy exposes API **sections**, and that is the command filtering this profile

@@ -124,9 +124,10 @@ dispatches to its own home workers.
 
 ## Status: the six Docker-capable agents now use the host-daemon profile
 
-As of 2026-12-24 the six agents that can run containers — `pi-testing-1`,
-`pi-testing-2` and the four `pi-worker-*` — are wired to a per-team **socket
-proxy** in front of the host engine, in **write mode**, because the pentest
+As of 2026-12-24 the six agents that can run containers are wired to a **socket
+proxy** in front of the host engine, in **write mode**: the two testers to their
+team's proxy, and the four `pi-worker-*` to a pool proxy of their own (they are
+team-independent, so a team's proxy would tie pool capacity to that team), because the pentest
 workflow must `exec` into and copy files from lab containers that a per-team
 daemon cannot see. [host-proxy.md](host-proxy.md) is the spec and the flag table.
 

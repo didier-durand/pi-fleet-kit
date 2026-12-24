@@ -57,7 +57,7 @@ agent="${PI_AGENT_ID:-}"
 if [[ "$DOCKER_HOST" =~ ^tcp://pi-dind-([0-9]+):2375$ ]]; then
 	profile="dind"
 	daemon_team="${BASH_REMATCH[1]}"
-elif [[ "$DOCKER_HOST" =~ ^tcp://pi-docker-proxy-([0-9]+):2375$ ]]; then
+elif [[ "$DOCKER_HOST" =~ ^tcp://pi-docker-proxy-([0-9]+|workers):2375$ ]]; then
 	profile="host-proxy"
 	daemon_team="${BASH_REMATCH[1]}"
 else
@@ -75,8 +75,17 @@ if [[ -z "$my_team" ]]; then
 	esac
 fi
 [[ -z "$my_team" || "$my_team" =~ ^[0-9]+$ ]] 	|| refuse "PI_DIND_TEAM must be a team number (got ${PI_DIND_TEAM})"
-if [[ -n "$my_team" && "$my_team" != "$daemon_team" ]]; then
-	refuse "$agent (home team ${my_team}) is wired to a daemon of another team (${DOCKER_HOST})"
+if [[ "$daemon_team" =~ ^[0-9]+$ ]]; then
+	# a team endpoint: the agent must belong to that team
+	if [[ -n "$my_team" && "$my_team" != "$daemon_team" ]]; then
+		refuse "$agent (home team ${my_team}) is wired to a daemon of another team (${DOCKER_HOST})"
+	fi
+else
+	# a shared pool endpoint (pi-docker-proxy-workers): only team-independent
+	# agents may use it — a team agent here would tie pool capacity to a team
+	if [[ -n "$my_team" ]]; then
+		refuse "$agent (home team ${my_team}) is wired to the shared pool proxy (${DOCKER_HOST}) — team agents use their team's proxy"
+	fi
 fi
 
 prefix="${agent}-"
@@ -426,18 +435,36 @@ prefix_tag() {
 }
 
 # --- the proxy's grant is the ceiling ----------------------------------------
+# Each proxy carries its own grant (the team proxies and the worker pool differ on
+# purpose), so the guard cannot assume one set: compose declares the granted
+# sections in PI_PROXY_GRANT and the guard refuses a verb whose section is absent,
+# naming it. Unset means "no grant declared" → only read verbs, fail-closed.
+granted_sections() { printf '%s' "${PI_PROXY_GRANT:-}"; }
+require_grant() {  # require_grant <SECTION> <verb>
+	local sec="$1" v="$2" g
+	g="$(granted_sections)"
+	[[ -n "$g" ]] || refuse "$v needs the proxy section $sec, but PI_PROXY_GRANT is unset — this agent declares no grant (docs/host-proxy.md)"
+	case ",$g," in
+		*",$sec,"*) return 0 ;;
+	esac
+	refuse "$v needs the proxy section $sec, which this agent's proxy does not grant (PI_PROXY_GRANT=$g, docs/host-proxy.md)"
+}
 # The socket proxy exposes a fixed set of API sections (docs/host-proxy.md). A verb
 # the proxy does not expose would come back as an HTML 403 from HAProxy — useless
 # to an agent — so the guard refuses it first and names the flag that would have
 # to be raised. Keeping this list in step with compose is the checker's job.
 if [[ "$profile" == "host-proxy" ]]; then
 	case "$verb" in
-		build)
-			refuse "docker build is not exposed by this profile's proxy (BUILD=0, docs/host-proxy.md) — build on the host or ask the operator to raise it" ;;
-		volume)
-			refuse "docker volume is not exposed by this profile's proxy (VOLUMES=0, docs/host-proxy.md)" ;;
+		build)   require_grant BUILD build ;;
+		volume)  require_grant VOLUMES volume ;;
+		network) require_grant NETWORKS network ;;
+		exec)    require_grant EXEC exec ;;
+		cp)      require_grant CONTAINERS cp ;;
+		pull|tag|rmi) require_grant IMAGES "$verb" ;;
+		run|create|rm|start|stop|restart|kill|pause|unpause|ps|images|inspect|logs|top|port|stats)
+			require_grant CONTAINERS "$verb" ;;
 		prune|system|swarm|node|service|stack|plugin|secret|config|context|trust|manifest)
-			refuse "docker $verb is not exposed by this profile's proxy (docs/host-proxy.md)" ;;
+			refuse "docker $verb is not exposed by any fleet proxy (docs/host-proxy.md)" ;;
 	esac
 fi
 
