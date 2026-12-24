@@ -111,6 +111,18 @@ runs.
 adds no runtime API, no extension, no watcher: a convention plus read-only mounts, and
 nothing more.
 
+**R19 — The overlay is written atomically.** `apply.sh` writes a temp file and renames it
+into place. A tab can open at any moment, including while the overlay is being generated;
+`docker compose` reading a half-written YAML fails, and the operator sees a red tab whose
+cause is three seconds in the past. Atomic rename makes the window unobservable.
+
+**R20 — R is live content, not a snapshot.** The mounts point at R's working tree, so a
+`git checkout` in R changes what a *running* agent reads on its next skill read — `:ro`
+prevents editing, not revision changes. That is a feature (hot-fix a skill mid-session) and
+a hazard (an agent mid-task following yesterday's instructions and today's idempotence
+rules). An operator who needs pinned content should mount a committed worktree, or R's
+`apply.sh` can check one out for the duration; the spec does not force either.
+
 **R18 — Skills are executable content, and the spec says so.** `:ro` prevents editing, not
 execution: a skill instructs the model, and its bundled scripts run with the agent's tools
 and its container's capabilities. R must be reviewed as code, and the overlay is not a
@@ -172,6 +184,7 @@ same point).
 | F12 | `shared` is absent | allowed, means none |
 | F13 | a skill name contains `/`, `..`, or leading `-` | **error** — a name is a directory name, never a path |
 | F14 | the same skill is assigned to several agents | **allowed** — the mounts are read-only and share no state |
+| F15 | the overlay is being rewritten while a tab opens | **structurally impossible** — R19 writes temp + rename, so a reader sees the old file or the new one, never half of each |
 
 `utils/check-compose-extra.sh` (this repo), exit 0 clean / 1 violation / 2 cannot check:
 
@@ -234,6 +247,32 @@ goes through it. Without `-R`, a changed assignment applies to each agent at its
 launch: agents already running keep the mounts they booted with, and the launcher says so
 (`Extra skills: N per overlay — running agents keep theirs until restarted`).
 
+### 7.1 Interactive close / reopen — the tab is the unit of application
+
+This design was chosen partly because it behaves the way a Warp user already thinks:
+
+| Action | What happens | Skills affected |
+|---|---|---|
+| Close an agent's tab | `docker compose run --rm` container exits and is removed; the heartbeat watcher clears the claim | none — that agent simply has no container |
+| Reopen it (Tab Config, `agents_start.sh <agent>`, Dock click) | a **new** container is created, and `agent_run.sh` merges `compose.extra.yml` **as it is at that instant** | the current assignment, whatever changed in between |
+| Edit a skill's `SKILL.md` while the tab runs | the mount is a live directory: the model reads the new text on its next skill read; `/reload` refreshes the advertised list | immediate |
+| Add/remove a skill for a running agent | nothing — mounts are fixed at container creation | needs a reopen of that tab |
+| Regenerate the overlay while tabs run | the fleet is briefly mixed: reopened tabs get the new set, running ones keep theirs | per tab |
+
+So **"close and reopen that agent's tab" is the apply command**, per agent, with no fleet-wide
+restart and nothing to remember. `agents_start.sh -R` exists only for the case where the
+operator wants all 15 converged at once.
+
+Interactions with the launcher's claim logic (`warp/fleet_claim.sh`, §"one tab per agent"):
+
+- A tab opened by hand does not go through `agents_start.sh` at all, so no claim, debounce or
+  lock applies to it — the overlay is read by `agent_run.sh` in that tab.
+- A tab reopened through `agents_start.sh` is not "running" (its heartbeat died with the
+  closed tab), so it is opened; the only gate that could apply is the 90 s "just launched"
+  debounce, and its message states exactly that.
+- A tab closed while its container still runs is healed on the next launch of that agent
+  (unclaimed container), which is the existing behaviour and is unchanged by this spec.
+
 ## 8. Idempotence and the header
 
 ```yaml
@@ -282,6 +321,7 @@ No docker is needed for either suite: one reads YAML shape, the other a fixture 
 | 9 | **R5 still listed `security_opt` as refused after round 5 amended §4** — the requirement and the refusal list disagreed; R11's title still said "restart" after round 6; R15 said "abort on violation" but §5 also aborts on "cannot check" — the three-outcome rule | R5, R11, R15 reconciled with §4 and §5. Read every amended rule against its neighbours: two of the three contradictions were introduced *by my own earlier fixes*. |
 | 10 | test table left `security_opt` unsplit after round 5, and a fix had injected F14 mid-table | §10 split by direction; F-table reordered — smaller, but it is the same "the edit broke a neighbour" defect as round 9 |
 | 11 | a stale overlay (R moved or a skill deleted after `apply.sh` ran) had no row: Docker Desktop refuses the mount loudly, Linux creates an empty dir and the agent silently loses its skills — the exact silent-loss class this fleet keeps closing; the header example did not add up | C8 (`--verify-sources`, host-only) added; exit-code convention stated once; example corrected |
+| 12 | the design was never checked against the interactive loop the operator actually uses: **close a tab, reopen it**. It holds up (the container is recreated per open, so the overlay is re-read then), but two consequences were missing: a torn read during generation, and R being *live* content that a `git checkout` mutates under a running agent | §7b added ("the tab is the unit of application", with the claim/close/reopen interactions); R19 (atomic write, F15) and R20 (live content, not a snapshot) added |
 
 ## 12. What this repo must change — once
 
