@@ -11,7 +11,7 @@ description: >
 
 # Pull Request Body
 
-Skill version: 1.7.0 (semver — matches tag skill-write-pull-request-1.7.0)
+Skill version: 1.7.1 (semver — matches tag skill-write-pull-request-1.7.1)
 Author: Didier Durand
 Date: 2026-12-07
 
@@ -271,6 +271,24 @@ waits: land it in a **follow-up commit after the verdict**, and say so in the th
 so the omission is not mistaken for an oversight. The same rule covers the reverse —
 a reviewer who finds a defect does not fix it in the PR they are reviewing; they
 report it and let the author move the head deliberately.
+
+**A verdict landing is what makes the next move legal**, not the passage of time:
+`d54efe1` → verdict → code fix (head move, allowed) → body fix (no move, so no
+verdict spent) → next round. Two edits in one round, only one of which may move the
+head.
+
+**A body edit is not head-safe by default — verify the artifact, not the exit
+status.** `gh pr edit` can report success while the PATCH never applied (a GraphQL
+scope error is reported on stderr and the command still exits 0), so a "rewritten"
+body can be byte-identical to the one the reviewer rejected. Read it back:
+
+```bash
+gh pr view <n> --json body --jq .body | diff - <(cat intended-body.md) && echo identical
+```
+
+This is the three-outcome rule one layer up: the command has *applied*, *failed*, and
+*could not be checked* — and only reading the artifact distinguishes them. A reviewer
+who reads the body twice catches it; a reviewer who trusts the exit status does not.
 
 ## Consistency with the commit series
 
