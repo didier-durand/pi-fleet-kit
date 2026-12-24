@@ -273,6 +273,32 @@ Interactions with the launcher's claim logic (`warp/fleet_claim.sh`, §"one tab 
 - A tab closed while its container still runs is healed on the next launch of that agent
   (unclaimed container), which is the existing behaviour and is unchanged by this spec.
 
+### 7.2 Updating a skill in R — what needs a refresh, and what does not
+
+Because the mount is a **live bind to R's working tree**, the file the agent reads is always
+the file on disk. The only thing that gets *cached* is the advertisement: each skill's
+`name` and `description` enter the system prompt at session start.
+
+| What you changed in R | Refresh needed |
+|---|---|
+| the body of `SKILL.md` (instructions) | **none** — the model reads the file when it loads the skill |
+| `scripts/`, `references/`, assets | **none** — same files, same paths |
+| the `description:` (routing) | `/reload` per running tab, or reopen the tab — otherwise the model still sees the old description and may not reach for the skill |
+| `name:` | `/reload` (and beware: `/skill:<name>` changes; a stale tab keeps the old command) |
+| you **added or removed** a skill, or edited `assignments.yml` | `./fleet/apply.sh`, then reopen the affected agents' tabs (§7.1) — the mount set changed |
+
+`apply.sh` is **not** required for a content edit: the generated file lists paths, not
+content. It is required for anything that changes *which* paths exist. Re-running it anyway
+is harmless (idempotent, atomic — R19) and keeps the header's `commit:` honest.
+
+**There is no fleet-wide "reload everything" channel, and the spec does not invent one.**
+`/reload` is an interactive command; the mailbox injects *text* into a session and does not
+execute commands (the extension's own injection path bypasses command processing, which is
+why `/new` had to be implemented explicitly). The supported routes are: `/reload` in each
+tab you care about, or `agents_start.sh -R` to recreate every container — which is a
+heavier hammer than most content edits deserve. That asymmetry is deliberate: the common
+case (fix a skill's instructions) needs nothing at all.
+
 ## 8. Idempotence and the header
 
 ```yaml
@@ -285,8 +311,16 @@ Interactions with the launcher's claim logic (`warp/fleet_claim.sh`, §"one tab 
 ```
 
 Same inputs → same bytes, except the timestamp, which carries no meaning for the merge and
-lets the operator see staleness. `--check` re-derives everything except the timestamp and
-compares; a mismatch means "regenerate".
+lets the operator see staleness.
+
+`--check` distinguishes two kinds of staleness, because they call for different actions:
+
+| Kind | Meaning | `--check` |
+|---|---|---|
+| **structural** | the manifest changed, or the set of skill directories changed | exit 2 — the mounts differ from R; regenerate and reopen the affected tabs |
+| **provenance** | R moved to a new commit, the mounts are identical | exit 0 with a note: `R is at 4f2c1ab (file says 1a9e0d3); mounts unchanged, content is live` — a content edit needs no regeneration (§7.2) |
+
+Collapsing the two would either nag on every content commit or hide a real reassignment.
 
 ## 9. Observability
 
@@ -322,6 +356,7 @@ No docker is needed for either suite: one reads YAML shape, the other a fixture 
 | 10 | test table left `security_opt` unsplit after round 5, and a fix had injected F14 mid-table | §10 split by direction; F-table reordered — smaller, but it is the same "the edit broke a neighbour" defect as round 9 |
 | 11 | a stale overlay (R moved or a skill deleted after `apply.sh` ran) had no row: Docker Desktop refuses the mount loudly, Linux creates an empty dir and the agent silently loses its skills — the exact silent-loss class this fleet keeps closing; the header example did not add up | C8 (`--verify-sources`, host-only) added; exit-code convention stated once; example corrected |
 | 12 | the design was never checked against the interactive loop the operator actually uses: **close a tab, reopen it**. It holds up (the container is recreated per open, so the overlay is re-read then), but two consequences were missing: a torn read during generation, and R being *live* content that a `git checkout` mutates under a running agent | §7b added ("the tab is the unit of application", with the claim/close/reopen interactions); R19 (atomic write, F15) and R20 (live content, not a snapshot) added |
+| 13 | "I updated a skill — now what?" had no answer: the spec said content is live (R20) but never separated *content* from *advertisement* from *mount set*, and treated every `--check` mismatch as "regenerate", which would nag on each content commit | §7.2 added (the refresh matrix, and the honest "no fleet-wide reload channel" limitation); §8's `--check` split into **structural** (exit 2) vs **provenance** (exit 0 + note) |
 
 ## 12. What this repo must change — once
 
