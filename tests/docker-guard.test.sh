@@ -330,6 +330,13 @@ HP_GRANT=CONTAINERS,IMAGES,POST TEAM=1 run_hp "grant without EXEC: exec refused"
 HP_GRANT= TEAM=1 run_hp "no grant declared: read verb refused"                      "declares no grant" pi-testing-1 ps
 HP_GRANT=IMAGES TEAM=1 run_hp "grant without CONTAINERS: ps refused"                 "does not grant" pi-testing-1 ps
 
+# --- lifecycle verbs need their OWN proxy section, not just CONTAINERS ------
+HP_GRANT=CONTAINERS,EXEC,IMAGES,POST TEAM=1 run_hp "pool grant: start refused"   "does not grant" pi-worker-a start pi-worker-a-x
+HP_GRANT=CONTAINERS,EXEC,IMAGES,POST TEAM=1 run_hp "pool grant: stop refused"    "does not grant" pi-worker-a stop pi-worker-a-x
+HP_GRANT=CONTAINERS,EXEC,IMAGES,POST TEAM=1 run_hp "pool grant: restart refused" "does not grant" pi-worker-a restart pi-worker-a-x
+TEAM=1 run_hp "team grant: start allowed"                                        exec pi-testing-1 start pi-testing-1-x
+TEAM=1 run_hp "team grant: restart allowed"                                      exec pi-testing-1 restart pi-testing-1-x
+
 # --- the shared pool endpoint ------------------------------------------------
 TEAM=1 run_pool "team agent on the pool proxy refused"     "shared pool proxy" pi-testing-1 ps
 TEAM= run_pool "teamless worker on the pool proxy allowed" exec pi-worker-a ps

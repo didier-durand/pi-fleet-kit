@@ -244,7 +244,10 @@ HAProxy — useless to an agent — so the guard refuses it first and names the 
 | `exec` | `EXEC` | **1** |
 | `images`, `pull` | `IMAGES` | **1** |
 | `network create/ls` | `NETWORKS` | **1** |
-| `start`, `stop`, `restart`, `kill` | `ALLOW_START`, `ALLOW_STOP`, `ALLOW_RESTARTS` | **1** |
+| `start` | `CONTAINERS` + `ALLOW_START` | team proxies only |
+| `stop` | `CONTAINERS` + `ALLOW_STOP` | team proxies only |
+| `restart` | `CONTAINERS` + `ALLOW_RESTARTS` | team proxies only |
+| `kill`, `pause`, `unpause` | — | **not exposed by the guard at all** (no verb dispatch) |
 | `version`, `info` | `VERSION`, `INFO` | **1** |
 | `build` | `BUILD` | **0** — the guard refuses it, with the flag named |
 | `volume` | `VOLUMES` | **0** — a lab run needs no named volume |

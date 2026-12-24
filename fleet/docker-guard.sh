@@ -461,7 +461,10 @@ if [[ "$profile" == "host-proxy" ]]; then
 		exec)    require_grant EXEC exec ;;
 		cp)      require_grant CONTAINERS cp ;;
 		pull|tag|rmi) require_grant IMAGES "$verb" ;;
-		run|create|rm|start|stop|restart|kill|pause|unpause|ps|images|inspect|logs|top|port|stats)
+		start)   require_grant CONTAINERS start; require_grant ALLOW_START start ;;
+		stop)    require_grant CONTAINERS stop;  require_grant ALLOW_STOP stop ;;
+		restart) require_grant CONTAINERS restart; require_grant ALLOW_RESTARTS restart ;;
+		run|create|rm|ps|images|inspect|logs|top|port|stats)
 			require_grant CONTAINERS "$verb" ;;
 		prune|system|swarm|node|service|stack|plugin|secret|config|context|trust|manifest)
 			refuse "docker $verb is not exposed by any fleet proxy (docs/host-proxy.md)" ;;
