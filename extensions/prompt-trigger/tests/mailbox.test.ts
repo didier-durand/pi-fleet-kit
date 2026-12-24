@@ -1067,6 +1067,10 @@ test("a text marker on the first line marks priority and is stripped from the pr
 
 test("a duplicate reply is delivered once: skipped, not injected twice", { timeout: 10000 }, async (t) => {
 	t.mock.timers.enable({ apis: ["setInterval"] });
+	// any raw stderr write would land on the TUI message entry line
+	const consoleErrors: string[] = [];
+	const realError = console.error;
+	console.error = (...args: unknown[]) => { consoleErrors.push(args.map(String).join(" ")); };
 	const { root, dirA, dirB } = makeFleet();
 	process.env.PI_TRIGGER_DIR = dirA; // A receives the two replies
 	const h = activate();
@@ -1090,7 +1094,15 @@ test("a duplicate reply is delivered once: skipped, not injected twice", { timeo
 		const ledger = fs.readFileSync(path.join(dirA, "ledger.ndjson"), "utf-8");
 		assert.match(ledger, /duplicate reply skipped/, "the skip is recorded in the ledger");
 		assert.match(ledger, /delivered: reply/, "the first one is recorded as delivered");
+		// the notice must reach the operator through the UI, never by writing to
+		// the terminal: a raw stderr write lands on the TUI message entry line
+		assert.ok(
+			h.notified.some((m) => m.includes("duplicate reply skipped")),
+			`the skip is notified through the UI (notified: ${JSON.stringify(h.notified)})`,
+		);
+		assert.equal(consoleErrors.length, 0, "nothing was written to stderr (it would corrupt the input line)");
 	} finally {
+		console.error = realError;
 		await h.handlers.session_shutdown();
 		delete process.env.PI_TRIGGER_DIR;
 		fs.rmSync(root, { recursive: true, force: true });

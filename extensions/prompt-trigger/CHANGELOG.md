@@ -1,3 +1,18 @@
+## [0.7.1] - 2026-12-24 — dedupe notices no longer corrupt the TUI input line
+
+The 0.7.0 dedupe notices were written with `console.error`, which in the TUI lands
+on the message entry line and leaves garbage there (reported on the worker pool).
+A raw stderr write is never the right channel for an extension:
+
+- **interactive** → `ctx.ui.notify(...)`, the same channel the `/new` messages use;
+- **headless/CI** → `pi.appendEntry("mailbox", { notice })`, recorded in the session
+  and invisible on the terminal;
+- the footer widget gains `· dupes: N` when a suppression has happened, so the
+  count is visible without a notification per event.
+
+A test now asserts both halves: the notice reaches `ui.notify`, and `console.error`
+is never called during a duplicate skip.
+
 ## [0.7.0] - 2026-12-23 — one request, one reply (fail-open)
 
 Fixes the defect documented in `docs/duplicate-replies.md`: the mailbox delivered

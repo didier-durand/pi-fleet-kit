@@ -93,7 +93,8 @@ export default function (pi: ExtensionAPI) {
 	function renderMailStatus(): void {
 		const ctx = uiCtx as unknown as { hasUI?: boolean; ui?: { setWidget?: (key: string, lines: string[], opts: unknown) => void } } | null;
 		if (ctx === null || ctx.hasUI !== true || ctx.ui?.setWidget === undefined) return;
-		const value = ANSI_DIM_GREY + `pi-trigger: sent: ${mail.sent} · received: ${mail.received} · failed: ${mail.failed}` + ANSI_RESET;
+		const dupes = mail.duplicates > 0 ? ` · dupes: ${mail.duplicates}` : "";
+		const value = ANSI_DIM_GREY + `pi-trigger: sent: ${mail.sent} · received: ${mail.received} · failed: ${mail.failed}${dupes}` + ANSI_RESET;
 		ctx.ui.setWidget(STATUS_KEY, [value], { placement: "belowEditor" });
 	}
 
@@ -245,13 +246,30 @@ export default function (pi: ExtensionAPI) {
 	}
 
 	/**
-	 * Dedupe notices go to the session log (stderr) and nowhere else: the
-	 * exchange dir may be the very thing that is failing, so a notice written
-	 * there could be lost exactly when it matters. Never throws — logging must
-	 * not affect delivery.
+	 * A dedupe notice must reach the operator WITHOUT touching the terminal.
+	 *
+	 * `console.error` was the first implementation and it was wrong: in the TUI
+	 * any raw write to stderr lands on the message entry line and leaves garbage
+	 * there (reported by the operator on the worker pool). The channels that
+	 * exist are the UI notification (interactive) and a session entry
+	 * (headless/CI) — both render through the harness, neither writes bytes to
+	 * the terminal. Never throws: a notice must not affect delivery.
 	 */
 	function logLine(msg: string): void {
-		try { console.error(`[prompt-trigger] ${msg}`); } catch { /* never block a delivery */ }
+		try {
+			const ctx = uiCtx as unknown as {
+				hasUI?: boolean;
+				ui?: { notify?: (m: string, level?: string) => void };
+			} | null;
+			if (ctx !== null && ctx.hasUI === true && ctx.ui?.notify !== undefined) {
+				ctx.ui.notify(`[prompt-trigger] ${msg}`, "info");
+				return;
+			}
+		} catch { /* fall through to the session record */ }
+		try {
+			// headless: record it in the session, never on the terminal
+			pi.appendEntry("mailbox", { notice: msg });
+		} catch { /* never block a delivery */ }
 	}
 
 	/**
