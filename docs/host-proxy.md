@@ -438,6 +438,22 @@ calls, and it may only remove what it created.**
 | `volumes:` / `networks:` declared in the file | `docker network create pi-<agent>-<name>` (own prefix) or a network the policy names | nothing is created implicitly |
 | `depends_on`, healthchecks, profiles | not expressible | the skill must poll explicitly |
 
+### Three independent axes — a refusal on one is never fixed by a grant on another
+
+The policy has three separate questions, each with its own file and its own floor:
+
+| Axis | Question | File |
+|---|---|---|
+| **reachability** | which networks may this agent attach to? | `<agent>.networks` |
+| **containers** | which foreign containers may it exec into or copy from? | `<agent>.allow` |
+| **capabilities** | what may a container it starts *become*? | `<agent>.caps` (not implemented) |
+
+They are independent on purpose. An agent that hits a capability refusal and asks for
+a network grant is shopping on the wrong axis — the refusal names the axis it belongs
+to, and the answer is either a file on *that* axis or a documented boundary. That is
+the property a conductor should rely on when reading a refusal: **the message tells
+you which axis, and therefore who owns the decision.**
+
 ### Capabilities: refused, and what that costs a scanner
 
 `--cap-add` is refused in every profile, and it is the one refusal a pentest
