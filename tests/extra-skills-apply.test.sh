@@ -28,6 +28,7 @@ fleet() {  # fleet <dir> — a fake fleet whose compose.yml is the real one
 	local dir="$1"
 	mkdir -p "$dir/utils"
 	cp "$BASE" "$dir/compose.yml"
+	cp "$ROOT/.env" "$dir/.env" 2>/dev/null || true
 	cp "$CHECK" "$dir/utils/check-compose-extra.sh"
 }
 
