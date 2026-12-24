@@ -437,6 +437,19 @@ calls, and it may only remove what it created.**
 | `volumes:` / `networks:` declared in the file | `docker network create pi-<agent>-<name>` (own prefix) or a network the policy names | nothing is created implicitly |
 | `depends_on`, healthchecks, profiles | not expressible | the skill must poll explicitly |
 
+### What the guard does *not* decide
+
+Two of the questions a lab dispatch raises are not the guard's:
+
+| Question | Whose decision | Why not the guard |
+|---|---|---|
+| which IP a fresh container takes | the **lab's** | `--ip` is a network option, not an attachment; the guard passes it through, and a clash is the daemon's error (`address already in use`), not a refusal |
+| how a secret reaches the container | the **order's** | the guard never inspects env values; `-e KEY=value` in argv is a *procedural* violation (secrets belong in a mounted file or the service env), and no guard rule can make argv safe |
+
+`docker compose version` **is** allowed: it reads no file and runs nothing, and
+refusing it only confuses an agent diagnosing its own toolchain. Every compose
+operation that touches a file stays refused.
+
 ### The rule that outranks the table: three outcomes, never two
 
 A guard check has three possible answers — **allowed**, **refused**, and **could not

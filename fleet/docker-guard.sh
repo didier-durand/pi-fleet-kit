@@ -737,8 +737,13 @@ case "$verb" in
 	compose)
 		# A compose file declares mounts, privileges and namespaces — the exact
 		# things this guard exists to constrain. Injecting -p is not validation,
-		# so compose is refused until a validator reads the file (docs/dind.md).
-		refuse "docker compose is not available through the guard yet — use run/build (docs/dind.md)" ;;
+		# so any operation on a FILE is refused until a validator exists.
+		# `compose version` reads no file and runs nothing: refusing it only
+		# confuses an agent diagnosing its own toolchain (pi-worker-a hit this).
+		case "${args[0]:-}" in
+			version|--version|-v) out=("${args[@]}") ;;
+			*) refuse "docker compose ${args[0]:-} is not available through the guard — a compose file declares mounts, privileges and namespaces, and injecting -p is not validation. Use run/build (docs/host-proxy.md)" ;;
+		esac ;;
 	rm|rmi|exec|logs|stop|start|restart|inspect|stats)
 		# read verbs may name an allowlisted container; the rest may not
 		case "$verb" in

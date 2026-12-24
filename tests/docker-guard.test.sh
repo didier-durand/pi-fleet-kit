@@ -187,7 +187,12 @@ run_case "anonymous volume allowed"          "EXEC run --name pi-testing-1-x -v 
 run_case "named volume must be in scope"        "is not in your scope" \
 	pi-testing-1 tcp://pi-dind-1:2375 run --rm -v mydata:/data alpine ls /data
 
-echo "docker-guard: compose is refused until a validator exists"
+echo "docker-guard: compose — version is a read, everything else is refused"
+run_case "compose version allowed"           exec   pi-testing-1 tcp://pi-dind-1:2375 compose version
+run_case "compose --version allowed"         exec   pi-testing-1 tcp://pi-dind-1:2375 compose --version
+run_case "compose up refused"                "not available" pi-testing-1 tcp://pi-dind-1:2375 compose up -d
+run_case "compose run refused"               "not available" pi-testing-1 tcp://pi-dind-1:2375 compose run --rm svc
+run_case "compose down refused"              "not available" pi-testing-1 tcp://pi-dind-1:2375 compose down
 run_case "compose up refused"                "not available through the guard" \
 	pi-testing-1 tcp://pi-dind-1:2375 compose -f /workspace/compose.yml up -d
 run_case "compose run refused"               "not available through the guard" \
