@@ -11,7 +11,7 @@ description: >
 
 # Build a Skill
 
-Skill version: 1.4.0 (semver — matches tag skill-build-skill-1.4.0)
+Skill version: 1.5.0 (semver — matches tag skill-build-skill-1.5.0)
 Author: Didier Durand
 Date: 2026-11-24
 
@@ -166,6 +166,26 @@ A complete skill SKILL.md contains, in this order:
 7. **Depends on / Used by** — the two dependency sections at the bottom (§2.1): every skill declares what it builds on, and the fleet derives what depends on it. Enforced: utils/check-skill-graph.sh runs on every commit that touches skills/
 
 Omit a section only by conscious decision — "N/A because ..." — not by oversight.
+
+## 5b. Read every new rule against its neighbours
+
+A rule added to a document can **contradict one that was already there**, and both
+will read perfectly alone. Real case: a skill gained "a fresh scan is connect-only
+when the capability axis is closed" directly above "never strip a declared posture
+flag to make a run start" — the first authorised exactly what the second forbade, and
+each sentence was true in isolation.
+
+So before delivering, for every paragraph you added:
+
+1. **Read it with the paragraph above and the paragraph below**, as one text. If the
+   three do not compose, one of them is wrong or needs a qualifier.
+2. **Look for the same word doing two jobs** — *strip*, *approved*, *safe*, *done*.
+   A contradiction usually hides behind a term that shifted meaning between sections.
+3. **Check the exceptions against the rules they except.** An exception written later
+   must say which rule it waives and on whose authority, or it reads as a licence.
+
+This is the documentation form of the three-outcome rule: a document that cannot
+contradict itself is one whose statements were actually compared.
 
 ## 6. Test before delivering
 
