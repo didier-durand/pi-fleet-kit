@@ -111,7 +111,10 @@ export default function (pi: ExtensionAPI) {
 		const ctx = uiCtx as unknown as { hasUI?: boolean; ui?: { setWidget?: (key: string, lines: string[], opts: unknown) => void } } | null;
 		if (ctx === null || ctx.hasUI !== true || ctx.ui?.setWidget === undefined) return;
 		const dupes = mail.duplicates > 0 ? ` · dupes: ${mail.duplicates}` : "";
-		const nudge = nudgeStates.length > 0 ? ` · ${nudgeStatusLine(nudgeStates)}` : "";
+		// `nudge: N` is the number of ACTIVE schedules, always shown so a glance answers
+		// "is anything scheduled?" — the per-schedule counters (ticks/budget) are one
+		// command away in /pi-trigger nudge, because the footer is not a table.
+		const nudge = ` · nudge: ${nudgeStates.length}`;
 		const value = ANSI_DIM_GREY + `pi-trigger: sent: ${mail.sent} · received: ${mail.received} · failed: ${mail.failed}${dupes}${nudge}` + ANSI_RESET;
 		ctx.ui.setWidget(STATUS_KEY, [value], { placement: "belowEditor" });
 	}

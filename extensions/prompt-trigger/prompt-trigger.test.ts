@@ -39,10 +39,20 @@ interface Harness {
 	notified: string[];
 	newSessions: Array<Record<string, unknown>>;
 	handlers: Record<string, (e?: unknown, c?: unknown) => Promise<void>>;
+	tools: Array<{ name: string }>;
 	ctx: Record<string, unknown>;
 }
 
 function activate(): Harness {
+	// The suite must not inherit the fleet's environment: PI_NUDGE_TOOL=1 in the
+	// shell (every fleet agent carries it) would register a tool this harness did
+	// not define, and 64 tests failed with "pi.registerTool is not a function"
+	// while CI stayed green. A test that reads ambient env is testing the shell.
+	delete process.env.PI_NUDGE_TOOL;
+	delete process.env.PI_NUDGE_MINUTES;
+	delete process.env.PI_NUDGE_MAX_TICKS;
+	const tools: Array<{ name: string }> = [];
+	const flags: Record<string, unknown> = {};
 	const sent: Array<{ text: string; opts?: unknown }> = [];
 	const notified: string[] = [];
 	const newSessions: Array<Record<string, unknown>> = [];
@@ -54,6 +64,12 @@ function activate(): Harness {
 		sendUserMessage: (text: string, opts?: unknown) => { sent.push({ text, opts }); },
 		appendEntry: (type: string, data?: unknown) => { appended.push({ type, data }); },
 		registerCommand: (name: string, def: { description: string; handler: (args: string, ctx: unknown) => Promise<void> }) => { commands[name] = def; },
+		// the nudge tool is gated behind PI_NUDGE_TOOL=1: the mock must accept the
+		// registration even when a test does not exercise it
+		registerTool: (def: { name: string }) => { tools.push(def); return () => {}; },
+		registerFlag: (name: string, opts: unknown) => { flags[name] = opts; },
+		getFlag: (name: string) => flags[name],
+		registerEntryRenderer: () => () => {},
 	};
 	const ctx = {
 		hasUI: true,
@@ -64,7 +80,7 @@ function activate(): Harness {
 		newSession: (o: Record<string, unknown>) => { newSessions.push(o); return Promise.resolve(); },
 	};
 	activatePromptTrigger(pi as never);
-	return { commands, sent, notified, newSessions, appended, handlers, ctx: ctx as never };
+	return { commands, sent, notified, newSessions, appended, handlers, tools, ctx: ctx as never };
 }
 
 function tmpdir(): string {

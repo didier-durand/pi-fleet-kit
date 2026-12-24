@@ -141,7 +141,7 @@ Env only, per agent, from compose — the fleet's convention.
 - **A nudge never preempts a delivered request.** A request already handed to the turn
   is ahead of any nudge in the same lane; a nudge queued as `followUp` waits behind it.
   Ordering is the harness's, and the design does not try to outrank it.
-- **Visible state**: the footer widget gains `nudge: every 2m 3/20 · 1 skipped`, and
+- **Visible state**: the footer widget gains `nudge: N` (active schedules; the per-schedule ticks, budget and skipped count are in `/pi-trigger nudge`), and
   each tick is a `prompt-trigger-nudge` custom message in the transcript.
 
 ## How a nudge appears — and why it is not a user prompt
