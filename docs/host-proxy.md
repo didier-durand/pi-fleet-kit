@@ -491,6 +491,30 @@ Two of the questions a lab dispatch raises are not the guard's:
 refusing it only confuses an agent diagnosing its own toolchain. Every compose
 operation that touches a file stays refused.
 
+### An image that drives Docker from inside cannot run as a fresh agent container
+
+A lab image whose runtime backend spawns sibling containers — a `docker` CLI inside
+the image, `STRIX_RUNTIME_BACKEND=unix-local`, a socket mount — **cannot** be started
+by an agent, for two independent reasons:
+
+1. **The socket bind is refused.** `/var/run/docker.sock` is outside the agent's
+   workspace, so `-v /var/run/docker.sock:…` is refused. That is not negotiable: a
+   container holding the host socket is host-equivalent, and the whole point of the
+   proxy is that no container gets it.
+2. **Two networks are not expressible.** Such a container would need the lab network
+   (to reach the targets) *and* the proxy network (to drive the daemon), and
+   `docker run` takes one `--network`; adding the second needs `network connect`,
+   which the guard refuses because attaching a running container to a network is how
+   a fleet network would be reached.
+
+The observed failure is exactly this: the container starts, its wrapper reports
+`DOCKER NOT INSTALLED — the 'docker' CLI was not found in your PATH`, and it exits 1
+before doing any work.
+
+**So for such an image the supported mode is the operator's pre-provisioned
+container**, reached by `exec`/`cp` — the reuse path. A fresh one is not a policy
+that could be granted; it is a shape the guard cannot express.
+
 ### The rule that outranks the table: three outcomes, never two
 
 A guard check has three possible answers — **allowed**, **refused**, and **could not
