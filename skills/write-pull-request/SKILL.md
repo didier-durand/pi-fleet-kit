@@ -11,7 +11,7 @@ description: >
 
 # Pull Request Body
 
-Skill version: 1.6.1 (semver — matches tag skill-write-pull-request-1.6.1)
+Skill version: 1.7.0 (semver — matches tag skill-write-pull-request-1.7.0)
 Author: Didier Durand
 Date: 2026-12-07
 
@@ -263,6 +263,14 @@ The verdict on the latest review **is** the merge gate:
   reviewer's findings do not evaporate: the blockers get fixed
   **forward on main** immediately (no force-push), and the incident
   goes into the PR thread for the record.
+
+**Never move the head while a verdict is pending.** A review verdict applies to the
+commit it was written against; pushing another commit mid-review spends it, and the
+reviewer must start again. So a wording fix, a typo, or a "while I am here" edit
+waits: land it in a **follow-up commit after the verdict**, and say so in the thread
+so the omission is not mistaken for an oversight. The same rule covers the reverse —
+a reviewer who finds a defect does not fix it in the PR they are reviewing; they
+report it and let the author move the head deliberately.
 
 ## Consistency with the commit series
 
