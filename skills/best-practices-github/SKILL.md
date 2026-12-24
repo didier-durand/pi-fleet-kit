@@ -11,7 +11,7 @@ description: >
 
 # GitHub Best Practices for Agents
 
-Skill version: 1.5.0 (semver — matches tag skill-best-practices-github-1.5.0)
+Skill version: 1.6.0 (semver — matches tag skill-best-practices-github-1.6.0)
 Author: Didier Durand
 Date: 2026-12-05
 
@@ -97,6 +97,12 @@ Decision table:
 
    Deliberate stacking is legitimate — name the base and open the PR with
    `gh pr create --base <parent-branch>`.
+
+## Merge strategy is a signing decision, not a taste
+
+**Never squash or rebase-merge a signed PR.** Both rewrite commits, and a rewritten
+commit is a *new* one with no signature — the mandate dies at the merge, silently. Use
+`gh pr merge --merge`; reasons: `references/merge-strategy.md`.
 
 ## 4. Commits
 
@@ -254,51 +260,27 @@ EOF
 
 ## 8. Automatic repo tagging (version-triggered)
 
-The repo is tagged automatically — as part of the same commit-and-push
-operation, without asking — whenever a versioned artifact gets a new
-version:
+Tag automatically — in the same commit-and-push operation, without asking — whenever a
+versioned artifact gets a new version:
 
-1. **Component version bump**: `package.json`'s `version` field changes
-   (root repo or a packaged component like an extension), normally
-   accompanied by a `CHANGELOG.md` entry.
-   → tag `v<new-version>` (e.g. `0.2.0` → `v0.2.0`), annotated.
-2. **Versioned document**: an `.md` file whose header carries a semantic
-   version in a `<prefix>-X.Y.Z` convention (e.g. `specs-1.2.0`,
-   `impl-plan-0.3.0`) gets its header version bumped.
-   → tag `<prefix>-<new-version>` (e.g. `specs-1.2.0`), annotated.
-3. **Skill document**: a `skills/<name>/SKILL.md` whose header version
-   (`Skill version: x.y.z`) changes.
-   → tag `skill-<name>-<new-version>` (e.g. `skill-write-code-1.1.0`),
-   annotated. The tag name is part of the header line, so the two can
-   never disagree.
-4. **Extension release**: an `extensions/<name>/package.json` `version`
-   changes.
-   → tag `<name>-<new-version>` (e.g. `prompt-trigger-0.5.0`,
-   `pi-obs-0.5.0`), annotated. **Namespaced, never bare `v<version>`** —
-   extensions share one repository, so a bare version tag collides the
-   moment two of them release the same number (it did: prompt-trigger
-   0.5.0 overwrote pi-obs's `v0.5.0`; the legacy `v*` tags are kept and
-   never moved, but no new ones are created). Both rules are enforced:
-   `utils/check-skill-versions.sh` and
-   `utils/check-extension-versions.sh` in CI on main.
+| Artifact | Tag |
+|---|---|
+| `package.json` `version` (repo or a packaged component) | `v<new-version>` |
+| a versioned `.md` header (`<prefix>-X.Y.Z`) | `<prefix>-<new-version>` |
+| `skills/<name>/SKILL.md` header version | `skill-<name>-<new-version>` |
+| `extensions/<name>/package.json` `version` | `<name>-<new-version>` |
 
 Rules:
 
-- **Annotated tags only** (`git tag -a <name> -m "..."`), never lightweight.
-- **Push the tag together with the commit it belongs to**
-  (`git push origin main <tag>`), so history and tags never diverge.
-- **Never move or delete an existing tag.** Before creating, verify it
-  doesn't exist: `git rev-parse -q --verify refs/tags/<name>`. If it does,
-  STOP and report — version reuse means something is wrong; re-tagging is
-  only allowed with explicit user instruction.
-- **The version/tag check is main-only**, by design: a PR branch cannot carry
-  the tag for the commit it is still making. The consequence is asymmetric and
-  worth knowing — a forgotten tag leaves the PR green and turns **main** red the
-  moment it merges. The fix is never a force-push: tag the commit that
-  introduced the version (`git log -S "Skill version: x.y.z"`), push the tag,
-  and main goes green.
-- **Exception protocols** (retag corrections, multi-stream renumbering,
-  post-amend tag orphans): [references/tagging-protocols.md](references/tagging-protocols.md).
+- **Annotated tags only** (`git tag -a`), never lightweight, and **pushed with the
+  commit they belong to** (`git push origin main <tag>`).
+- **Never move or delete an existing tag** — verify first
+  (`git rev-parse -q --verify refs/tags/<name>`); if it exists, STOP and report.
+- **The version/tag check is main-only**, so a forgotten tag leaves the PR green and
+  turns **main** red on merge. The fix is never a force-push: tag the commit that
+  introduced the version and push it.
+- **Exception protocols** (retag corrections, multi-stream renumbering, post-amend
+  orphans): [references/tagging-protocols.md](references/tagging-protocols.md).
 
 ## 9. CI awareness
 
