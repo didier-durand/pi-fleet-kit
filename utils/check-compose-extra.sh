@@ -174,8 +174,13 @@ done < "$EXTRA"
 # --- syntax gate, when docker can answer ------------------------------------
 # The awk pass above is line-based and cannot see malformed YAML. docker compose
 # can, and it is present in CI and on the host that runs the launcher.
+# compose needs the fleet's variables; without .env the merge fails for ENV reasons,
+# which is not a syntax verdict — so the gate only speaks when it can see them.
+BASE_DIR="$(dirname "$BASE")"
+ENV_ARGS=()
+[[ -f "$BASE_DIR/.env" ]] && ENV_ARGS=(--env-file "$BASE_DIR/.env")
 if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
-	if ! err="$(docker compose -f "$BASE" -f "$EXTRA" config --quiet 2>&1)"; then
+	if ! err="$(docker compose "${ENV_ARGS[@]}" -f "$BASE" -f "$EXTRA" config --quiet 2>&1)"; then
 		viol "docker compose rejects the merge: $(echo "$err" | head -3 | tr '\n' ' ')"
 	fi
 fi

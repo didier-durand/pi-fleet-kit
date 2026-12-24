@@ -18,6 +18,11 @@ bad() { FAIL=$((FAIL + 1)); printf '  FAIL %s: %s\n' "$1" "${2:-}" >&2; }
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/skills/good-skill"
+# the fixture fleet must look like a fleet: compose.yml next to its .env, because
+# the checker's docker gate speaks only when it can resolve the variables
+cp "$ROOT/compose.yml" "$TMP/compose.yml"
+cp "$ROOT/.env" "$TMP/.env" 2>/dev/null || true
+FIXTURE_BASE="$TMP/compose.yml"
 printf -- '---\nname: good-skill\ndescription: fixture\n---\n' > "$TMP/skills/good-skill/SKILL.md"
 
 # run <expected-exit> <name> <yaml-body> [extra-args]
@@ -26,7 +31,7 @@ run() {
 	local f="$TMP/case.yml"
 	printf '%s\n' "$body" > "$f"
 	local out rc
-	out="$(bash "$CHECK" "$BASE" "$f" "$@" 2>&1)"; rc=$?
+	out="$(bash "$CHECK" "${FIXTURE_BASE:-$BASE}" "$f" "$@" 2>&1)"; rc=$?
 	if [[ "$rc" == "$want" ]]; then ok "$name"; else bad "$name" "exit $rc (want $want) · $(echo "$out" | head -2 | tr '\n' ' ')"; fi
 	if [[ "$want" != "0" ]]; then
 		# a refusal must say WHICH service and WHY, not just "invalid"
