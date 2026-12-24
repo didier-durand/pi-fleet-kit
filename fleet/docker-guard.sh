@@ -440,14 +440,37 @@ prefix_tag() {
 # sections in PI_PROXY_GRANT and the guard refuses a verb whose section is absent,
 # naming it. Unset means "no grant declared" → only read verbs, fail-closed.
 granted_sections() { printf '%s' "${PI_PROXY_GRANT:-}"; }
+
+# the proxy this agent is wired to, for messages: tcp://pi-docker-proxy-workers:2375
+# → pi-docker-proxy-workers
+proxy_name() { printf '%s' "${DOCKER_HOST#tcp://}" | sed 's/:.*//'; }
+
 require_grant() {  # require_grant <SECTION> <verb>
-	local sec="$1" v="$2" g
+	local sec="$1" v="$2" g p
 	g="$(granted_sections)"
-	[[ -n "$g" ]] || refuse "$v needs the proxy section $sec, but PI_PROXY_GRANT is unset — this agent declares no grant (docs/host-proxy.md)"
+	p="$(proxy_name)"
+	[[ -n "$g" ]] || refuse "[proxy $p] docker $v needs ${sec}=1, but this agent declares no grant (PI_PROXY_GRANT is unset). Ask the operator to set PI_PROXY_GRANT on $agent to match $p (docs/host-proxy.md)"
 	case ",$g," in
 		*",$sec,"*) return 0 ;;
 	esac
-	refuse "$v needs the proxy section $sec, which this agent's proxy does not grant (PI_PROXY_GRANT=$g, docs/host-proxy.md)"
+	refuse "[proxy $p] docker $v needs ${sec}=1; $p grants only: $g. Ask the operator to add ${sec}=1 to $p in compose.yml and to PI_PROXY_GRANT on $agent (docs/host-proxy.md)"
+}
+
+# the section a verb needs — used to explain a proxy 403 that the guard did not
+# predict (a declaration that drifted from the proxy's real grant)
+section_for_verb() {
+	case "$1" in
+		exec) printf 'EXEC' ;;
+		cp|run|create|rm|ps|images|inspect|logs|top|port|stats) printf 'CONTAINERS' ;;
+		start) printf 'ALLOW_START' ;;
+		stop) printf 'ALLOW_STOP' ;;
+		restart) printf 'ALLOW_RESTARTS' ;;
+		pull|tag|rmi) printf 'IMAGES' ;;
+		network) printf 'NETWORKS' ;;
+		volume) printf 'VOLUMES' ;;
+		build) printf 'BUILD' ;;
+		*) printf '?' ;;
+	esac
 }
 # The socket proxy exposes a fixed set of API sections (docs/host-proxy.md). A verb
 # the proxy does not expose would come back as an HTML 403 from HAProxy — useless
@@ -666,4 +689,37 @@ case "$verb" in
 		refuse "docker verb '$verb' is not allowed through the guard" ;;
 esac
 
-exec "$REAL_DOCKER" "$verb" "${out[@]}"
+# Run the CLI, streaming stderr through tee so a proxy 403 can be translated
+# afterwards without losing live output (logs -f, exec -it).
+# A FIFO + a background tee: stderr still streams live, and the tee can be
+# WAITED for — a process substitution cannot (`wait` does not cover it, which is
+# why the first version of this check always saw an empty file).
+errf="$(mktemp "${TMPDIR:-/tmp}/guard-err.XXXXXX")"
+fifo="$(mktemp -u "${TMPDIR:-/tmp}/guard-fifo.XXXXXX")"
+trap 'rm -f "$errf" "$fifo"' EXIT
+mkfifo "$fifo" 2>/dev/null || { rm -f "$errf"; exec "$REAL_DOCKER" "$verb" "${out[@]}"; }
+tee "$errf" <"$fifo" >&2 &
+teepid=$!
+# the CLI is allowed to fail: its exit code is the answer, not an error of ours
+set +e
+"$REAL_DOCKER" "$verb" "${out[@]}" 2>"$fifo"
+rc=$?
+set -e
+wait "$teepid" 2>/dev/null || true
+rm -f "$fifo"
+if (( rc != 0 )) && grep -qi "403 Forbidden" "$errf" 2>/dev/null; then
+	sec="$(section_for_verb "$verb")"
+	{
+		echo "refusing: [proxy $(proxy_name)] docker $verb was rejected by the proxy (HTTP 403)."
+		if [[ "$sec" != "?" ]]; then
+			echo "          $verb needs ${sec}=1 on $(proxy_name); this agent declares PI_PROXY_GRANT=$(granted_sections)."
+		else
+			echo "          $(proxy_name) does not expose this endpoint; this agent declares PI_PROXY_GRANT=$(granted_sections)."
+		fi
+		echo "          The proxy is the boundary — ask the operator to raise the grant in compose.yml"
+		echo "          and to keep PI_PROXY_GRANT on $agent in step (docs/host-proxy.md)."
+		echo "          Proxy said:"
+		sed 's/^/            /' "$errf" | head -3
+	} >&2
+fi
+exit "$rc"

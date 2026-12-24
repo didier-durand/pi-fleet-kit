@@ -19,6 +19,14 @@ printf 'EXEC %s\n' "$*"
 STUB
 chmod +x "$STUB_DIR/docker"
 
+# a stub "real" docker that answers like the socket proxy on a refused section
+cat > "$STUB_DIR/docker-403" <<'STUB403'
+#!/usr/bin/env bash
+echo "<html><body><h1>403 Forbidden</h1>Request forbidden by administrative rules.</body></html>" >&2
+exit 1
+STUB403
+chmod +x "$STUB_DIR/docker-403"
+
 pass=0
 fail=0
 
@@ -317,25 +325,52 @@ HP_ALLOW=pentest-lab-* TEAM=1 run_hp "cp: stdout allowed"              exec   pi
 HP_ROOT= TEAM=1 run_hp "cp: host root unset refuses"          "PI_HOST_AGENTS_ROOT is unset" pi-testing-1 cp pentest-lab-1:/x /tmp/x
 
 # --- the proxy's grant is the ceiling (BUILD=0, VOLUMES=0, no SYSTEM) ------
-TEAM=1 run_hp "build refused: proxy has BUILD=0"           "does not grant" pi-testing-1 build -t x .
-TEAM=1 run_hp "volume refused: proxy has VOLUMES=0"        "does not grant" pi-testing-1 volume create v
+TEAM=1 run_hp "build refused: proxy has BUILD=0"           "needs BUILD=1" pi-testing-1 build -t x .
+TEAM=1 run_hp "volume refused: proxy has VOLUMES=0"        "needs VOLUMES=1" pi-testing-1 volume create v
 TEAM=1 run_hp "system prune refused"                       "not exposed" pi-testing-1 system prune -f
 TEAM=1 run_hp "swarm refused"                              "not exposed" pi-testing-1 swarm init
 TEAM=1 run_hp "plugin refused"                             "not exposed" pi-testing-1 plugin install x
 
 # --- per-proxy grants: the pool proxy is narrower than the team proxies -----
-HP_GRANT=CONTAINERS,EXEC,IMAGES,POST TEAM=1 run_hp "pool grant: network refused"    "does not grant" pi-worker-a network create lab
+HP_GRANT=CONTAINERS,EXEC,IMAGES,POST TEAM=1 run_hp "pool grant: network refused"    "needs NETWORKS=1" pi-worker-a network create lab
 HP_GRANT=CONTAINERS,EXEC,IMAGES,POST HP_ALLOW=pentest-lab-* TEAM=1 run_hp "pool grant: exec still allowed"  exec pi-worker-a exec pentest-lab-1 true
-HP_GRANT=CONTAINERS,IMAGES,POST TEAM=1 run_hp "grant without EXEC: exec refused"     "does not grant" pi-testing-1 exec pentest-lab-1 true
+HP_GRANT=CONTAINERS,IMAGES,POST TEAM=1 run_hp "grant without EXEC: exec refused"     "needs EXEC=1" pi-testing-1 exec pentest-lab-1 true
 HP_GRANT= TEAM=1 run_hp "no grant declared: read verb refused"                      "declares no grant" pi-testing-1 ps
-HP_GRANT=IMAGES TEAM=1 run_hp "grant without CONTAINERS: ps refused"                 "does not grant" pi-testing-1 ps
+HP_GRANT=IMAGES TEAM=1 run_hp "grant without CONTAINERS: ps refused"                 "needs CONTAINERS=1" pi-testing-1 ps
 
 # --- lifecycle verbs need their OWN proxy section, not just CONTAINERS ------
-HP_GRANT=CONTAINERS,EXEC,IMAGES,POST TEAM=1 run_hp "pool grant: start refused"   "does not grant" pi-worker-a start pi-worker-a-x
-HP_GRANT=CONTAINERS,EXEC,IMAGES,POST TEAM=1 run_hp "pool grant: stop refused"    "does not grant" pi-worker-a stop pi-worker-a-x
-HP_GRANT=CONTAINERS,EXEC,IMAGES,POST TEAM=1 run_hp "pool grant: restart refused" "does not grant" pi-worker-a restart pi-worker-a-x
+HP_GRANT=CONTAINERS,EXEC,IMAGES,POST TEAM=1 run_hp "pool grant: start refused"   "needs ALLOW_START=1" pi-worker-a start pi-worker-a-x
+HP_GRANT=CONTAINERS,EXEC,IMAGES,POST TEAM=1 run_hp "pool grant: stop refused"    "needs ALLOW_STOP=1" pi-worker-a stop pi-worker-a-x
+HP_GRANT=CONTAINERS,EXEC,IMAGES,POST TEAM=1 run_hp "pool grant: restart refused" "needs ALLOW_RESTARTS=1" pi-worker-a restart pi-worker-a-x
 TEAM=1 run_hp "team grant: start allowed"                                        exec pi-testing-1 start pi-testing-1-x
 TEAM=1 run_hp "team grant: restart allowed"                                      exec pi-testing-1 restart pi-testing-1-x
+
+# --- the refusal must be actionable: proxy name, flag, remedy ---------------
+TEAM=1 run_hp "refusal names the proxy"                  "[proxy pi-docker-proxy-1]" pi-testing-1 build -t x .
+TEAM=1 run_hp "refusal names the flag to raise"          "needs BUILD=1" pi-testing-1 build -t x .
+TEAM=1 run_hp "refusal names the remedy"                 "Ask the operator to add BUILD=1" pi-testing-1 build -t x .
+
+# --- a proxy 403 the guard did not predict is translated --------------------
+hp403() {  # hp403 <name> <expect-substring> <args…>
+	local name="$1" expect="$2"; shift 2
+	local out rc
+	out="$(PI_AGENT_ID=pi-testing-1 DOCKER_HOST="tcp://pi-docker-proxy-1:2375" \
+		PI_REAL_DOCKER="$STUB_DIR/docker-403" PI_DIND_TEAM=1 \
+		PI_HOST_AGENTS_ROOT=/host/pi-agents PI_PROXY_GRANT=CONTAINERS,EXEC,IMAGES,NETWORKS,POST \
+		PI_FLEET_REGISTRY="$REPO_DIR/fleet/agent-registry.md" \
+		bash "$GUARD" "$@" 2>&1)"
+	rc=$?
+	if [[ $rc -ne 0 && "$out" == *"$expect"* ]]; then
+		printf '  ok   %s\n' "$name"; pass=$((pass + 1))
+	else
+		printf '  FAIL %s\n       expected %s, got rc=%s out=%s\n' "$name" "$expect" "$rc" "${out//$'\n'/ | }"
+		fail=$((fail + 1))
+	fi
+}
+hp403 "proxy 403 is translated, not raw HTML"   "was rejected by the proxy (HTTP 403)" ps
+hp403 "translation names the proxy"             "[proxy pi-docker-proxy-1]" ps
+hp403 "translation names the section"           "ps needs CONTAINERS=1" ps
+hp403 "translation keeps the proxy's own words" "403 Forbidden" ps
 
 # --- the shared pool endpoint ------------------------------------------------
 TEAM=1 run_pool "team agent on the pool proxy refused"     "shared pool proxy" pi-testing-1 ps

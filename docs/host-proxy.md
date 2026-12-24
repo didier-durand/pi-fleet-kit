@@ -296,6 +296,38 @@ wired to one endpoint at a time. The capability marker follows the wiring:
 `PI_DIND=0` and `PI_GUARD_READONLY=1|0` instead — a marker that lies is worse than
 no marker.
 
+## What a refusal looks like to the caller
+
+Two different refusals reach an agent, and both name the proxy, the flag and the
+remedy — an agent that cannot tell *who* refused cannot report it usefully.
+
+**The guard refuses first** (it knows the declared grant):
+
+```text
+refusing: [proxy pi-docker-proxy-workers] docker network needs NETWORKS=1;
+          pi-docker-proxy-workers grants only: CONTAINERS,EXEC,IMAGES,POST.
+          Ask the operator to add NETWORKS=1 to pi-docker-proxy-workers in compose.yml
+          and to PI_PROXY_GRANT on pi-worker-a (docs/host-proxy.md)
+```
+
+**Or the proxy refuses** — when the declaration drifted from the proxy's real
+grant, the guard translates HAProxy's HTML into the same shape, then shows the
+proxy's own words:
+
+```text
+refusing: [proxy pi-docker-proxy-workers] docker ps was rejected by the proxy (HTTP 403).
+          ps needs CONTAINERS=1 on pi-docker-proxy-workers; this agent declares PI_PROXY_GRANT=…
+          The proxy is the boundary — ask the operator to raise the grant in compose.yml
+          and to keep PI_PROXY_GRANT on pi-worker-a in step (docs/host-proxy.md).
+          Proxy said:
+            <html><body><h1>403 Forbidden</h1>…</body></html>
+```
+
+The translation streams: stderr goes through a FIFO into a background `tee`, so
+`logs -f` and `exec -it` still show output live and the exit code is the CLI's own.
+A process substitution was tried first and does not work — `wait` does not cover
+it, so the check always saw an empty file.
+
 ## When the proxy is down
 
 The guard does **not** pre-check connectivity. A dead proxy produces Docker's own
