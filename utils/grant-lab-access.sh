@@ -74,4 +74,11 @@ printf '%s\n' "$PATTERN" >>"$FILE"
 chmod 644 "$FILE"
 echo "granted: $AGENT may use $KIND matching '$PATTERN'"
 echo "         -> $FILE"
-echo "         restart the agent to pick up the mount: ./warp/agent_run.sh --stop $AGENT && ./warp/agents_start.sh $AGENT"
+# A bind mount is LIVE: a new file inside an already-mounted directory is visible
+# at once. Only a NEW MOUNT needs a restart — saying "restart" unconditionally
+# sends the operator through a needless recreate (and interrupts running tasks).
+if docker exec "$AGENT" test -d /fleet-policy 2>/dev/null; then
+	echo "         no restart needed: $AGENT already mounts the policy directory"
+else
+	echo "         restart needed (the mount is new): ./warp/agent_run.sh --stop $AGENT && ./warp/agents_start.sh $AGENT"
+fi

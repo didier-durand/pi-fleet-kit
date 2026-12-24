@@ -197,6 +197,12 @@ printf '# labs\npentest-lab-*\n' > ~/.guard/pi-worker-a.allow
 printf '# lab networks\npentest-lab-*\n' > ~/.guard/pi-worker-a.networks
 ```
 
+**Adding a policy entry needs no restart.** The directory is bind-mounted, so a new
+file inside it is visible to the agent immediately; a restart is only needed the
+first time, when the *mount itself* is new. The helper checks which case applies
+(`docker exec <agent> test -d /fleet-policy`) instead of telling you to recreate
+unconditionally — a needless recreate interrupts whatever the agent is running.
+
 **An agent cannot do this for itself, and no agent can do it for another.** The
 policy lives on the host, outside every container's write access, mounted read-only
 at `/fleet-policy` — that is what makes it a control rather than a suggestion. When
