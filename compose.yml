@@ -127,6 +127,11 @@ services:
       # Nudge capability (docs/nudge.md): the agent may schedule and stop
       # its own prompts. No default cadence — the agent decides whether to use it.
       - PI_NUDGE_TOOL=1
+      # Model allowlist (docs/whitelist-models.md): the three fleet models,
+      # derived from the same variables the --model flags use. REQUIRED:
+      # a missing policy is an error, and the agent-writable file is refused.
+      - PI_MODEL_ALLOW=${PI_FLEET_MODEL_1},${PI_FLEET_MODEL_2},${PI_FLEET_MODEL_3}
+      - PI_MODEL_PIN_REQUIRED=1
       # Default model (adjust the model ID to taste), and --continue to resume
       # the most recent session automatically (fresh start: /new inside pi):
     # Telemetry coupling (see x-otlp-depends): any agent run brings the
@@ -138,6 +143,7 @@ services:
        "--extension", "/repo-extensions/pi-obs/index.ts",
        "--extension", "/repo-extensions/git-status/git-status.ts",
        "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
+       "--extension", "/repo-extensions/whitelist-models/whitelist-models.ts",
        "--skill", "/repo-skills/build-skill",
        "--skill", "/repo-skills/best-practices-github",
        "--skill", "/repo-skills/best-practices-python",
@@ -216,6 +222,11 @@ services:
       # Nudge capability (docs/nudge.md): the agent may schedule and stop
       # its own prompts. No default cadence — the agent decides whether to use it.
       - PI_NUDGE_TOOL=1
+      # Model allowlist (docs/whitelist-models.md): the three fleet models,
+      # derived from the same variables the --model flags use. REQUIRED:
+      # a missing policy is an error, and the agent-writable file is refused.
+      - PI_MODEL_ALLOW=${PI_FLEET_MODEL_1},${PI_FLEET_MODEL_2},${PI_FLEET_MODEL_3}
+      - PI_MODEL_PIN_REQUIRED=1
     # Default model (adjust the model ID to taste), and --continue to resume
     # the most recent session automatically (fresh start: /new inside pi):
     # Telemetry coupling (see x-otlp-depends): any agent run brings the
@@ -227,6 +238,7 @@ services:
        "--extension", "/repo-extensions/pi-obs/index.ts",
        "--extension", "/repo-extensions/git-status/git-status.ts",
        "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
+       "--extension", "/repo-extensions/whitelist-models/whitelist-models.ts",
        "--skill", "/repo-skills/best-practices-github",
        "--skill", "/repo-skills/write-specifications",
        "--skill", "/repo-skills/run-task",
@@ -306,6 +318,11 @@ services:
       # Nudge capability (docs/nudge.md): the agent may schedule and stop
       # its own prompts. No default cadence — the agent decides whether to use it.
       - PI_NUDGE_TOOL=1
+      # Model allowlist (docs/whitelist-models.md): the three fleet models,
+      # derived from the same variables the --model flags use. REQUIRED:
+      # a missing policy is an error, and the agent-writable file is refused.
+      - PI_MODEL_ALLOW=${PI_FLEET_MODEL_1},${PI_FLEET_MODEL_2},${PI_FLEET_MODEL_3}
+      - PI_MODEL_PIN_REQUIRED=1
     # Default model (adjust the model ID to taste), and --continue to resume
     # the most recent session automatically (fresh start: /new inside pi):
     # Telemetry coupling (see x-otlp-depends): any agent run brings the
@@ -317,6 +334,7 @@ services:
        "--extension", "/repo-extensions/pi-obs/index.ts",
        "--extension", "/repo-extensions/git-status/git-status.ts",
        "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
+       "--extension", "/repo-extensions/whitelist-models/whitelist-models.ts",
        "--skill", "/repo-skills/best-practices-github",
        "--skill", "/repo-skills/write-specifications",
        "--skill", "/repo-skills/run-task",
@@ -390,6 +408,11 @@ services:
       # Nudge capability (docs/nudge.md): the agent may schedule and stop
       # its own prompts. No default cadence — the agent decides whether to use it.
       - PI_NUDGE_TOOL=1
+      # Model allowlist (docs/whitelist-models.md): the three fleet models,
+      # derived from the same variables the --model flags use. REQUIRED:
+      # a missing policy is an error, and the agent-writable file is refused.
+      - PI_MODEL_ALLOW=${PI_FLEET_MODEL_1},${PI_FLEET_MODEL_2},${PI_FLEET_MODEL_3}
+      - PI_MODEL_PIN_REQUIRED=1
     # Default model (adjust the model ID to taste), and --continue to resume
     # the most recent session automatically (fresh start: /new inside pi):
     # Telemetry coupling (see x-otlp-depends): any agent run brings the
@@ -401,6 +424,7 @@ services:
        "--extension", "/repo-extensions/pi-obs/index.ts",
        "--extension", "/repo-extensions/git-status/git-status.ts",
        "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
+       "--extension", "/repo-extensions/whitelist-models/whitelist-models.ts",
        "--skill", "/repo-skills/best-practices-github",
        "--skill", "/repo-skills/write-code",
        "--skill", "/repo-skills/write-implementation-plan",
@@ -474,6 +498,11 @@ services:
       # Nudge capability (docs/nudge.md): the agent may schedule and stop
       # its own prompts. No default cadence — the agent decides whether to use it.
       - PI_NUDGE_TOOL=1
+      # Model allowlist (docs/whitelist-models.md): the three fleet models,
+      # derived from the same variables the --model flags use. REQUIRED:
+      # a missing policy is an error, and the agent-writable file is refused.
+      - PI_MODEL_ALLOW=${PI_FLEET_MODEL_1},${PI_FLEET_MODEL_2},${PI_FLEET_MODEL_3}
+      - PI_MODEL_PIN_REQUIRED=1
     # Default model (adjust the model ID to taste), and --continue to resume
     # the most recent session automatically (fresh start: /new inside pi):
     # Telemetry coupling (see x-otlp-depends): any agent run brings the
@@ -485,6 +514,7 @@ services:
        "--extension", "/repo-extensions/pi-obs/index.ts",
        "--extension", "/repo-extensions/git-status/git-status.ts",
        "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
+       "--extension", "/repo-extensions/whitelist-models/whitelist-models.ts",
        "--skill", "/repo-skills/best-practices-github",
        "--skill", "/repo-skills/write-implementation-plan",
        "--skill", "/repo-skills/write-code",
@@ -551,6 +581,11 @@ services:
       # Nudge capability (docs/nudge.md): the agent may schedule and stop
       # its own prompts. No default cadence — the agent decides whether to use it.
       - PI_NUDGE_TOOL=1
+      # Model allowlist (docs/whitelist-models.md): the three fleet models,
+      # derived from the same variables the --model flags use. REQUIRED:
+      # a missing policy is an error, and the agent-writable file is refused.
+      - PI_MODEL_ALLOW=${PI_FLEET_MODEL_1},${PI_FLEET_MODEL_2},${PI_FLEET_MODEL_3}
+      - PI_MODEL_PIN_REQUIRED=1
     # Default model (adjust the model ID to taste), and --continue to resume
     # the most recent session automatically (fresh start: /new inside pi):
     # Telemetry coupling (see x-otlp-depends): any agent run brings the
@@ -562,6 +597,7 @@ services:
        "--extension", "/repo-extensions/pi-obs/index.ts",
        "--extension", "/repo-extensions/git-status/git-status.ts",
        "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
+       "--extension", "/repo-extensions/whitelist-models/whitelist-models.ts",
        "--skill", "/repo-skills/best-practices-github",
        "--skill", "/repo-skills/review-pull-request",
        "--skill", "/repo-skills/review-dialog",
@@ -625,6 +661,11 @@ services:
       # Nudge capability (docs/nudge.md): the agent may schedule and stop
       # its own prompts. No default cadence — the agent decides whether to use it.
       - PI_NUDGE_TOOL=1
+      # Model allowlist (docs/whitelist-models.md): the three fleet models,
+      # derived from the same variables the --model flags use. REQUIRED:
+      # a missing policy is an error, and the agent-writable file is refused.
+      - PI_MODEL_ALLOW=${PI_FLEET_MODEL_1},${PI_FLEET_MODEL_2},${PI_FLEET_MODEL_3}
+      - PI_MODEL_PIN_REQUIRED=1
     # Default model (adjust the model ID to taste), and --continue to resume
     # the most recent session automatically (fresh start: /new inside pi):
     # Telemetry coupling (see x-otlp-depends): any agent run brings the
@@ -636,6 +677,7 @@ services:
        "--extension", "/repo-extensions/pi-obs/index.ts",
        "--extension", "/repo-extensions/git-status/git-status.ts",
        "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
+       "--extension", "/repo-extensions/whitelist-models/whitelist-models.ts",
        "--skill", "/repo-skills/best-practices-github",
        "--skill", "/repo-skills/review-pull-request",
        "--skill", "/repo-skills/review-dialog",
@@ -703,6 +745,11 @@ services:
       # Nudge capability (docs/nudge.md): the agent may schedule and stop
       # its own prompts. No default cadence — the agent decides whether to use it.
       - PI_NUDGE_TOOL=1
+      # Model allowlist (docs/whitelist-models.md): the three fleet models,
+      # derived from the same variables the --model flags use. REQUIRED:
+      # a missing policy is an error, and the agent-writable file is refused.
+      - PI_MODEL_ALLOW=${PI_FLEET_MODEL_1},${PI_FLEET_MODEL_2},${PI_FLEET_MODEL_3}
+      - PI_MODEL_PIN_REQUIRED=1
     # Default model (adjust the model ID to taste), and --continue to resume
     # the most recent session automatically (fresh start: /new inside pi):
     # Telemetry coupling (see x-otlp-depends): any agent run brings the
@@ -714,6 +761,7 @@ services:
        "--extension", "/repo-extensions/pi-obs/index.ts",
        "--extension", "/repo-extensions/git-status/git-status.ts",
        "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
+       "--extension", "/repo-extensions/whitelist-models/whitelist-models.ts",
        "--skill", "/repo-skills/best-practices-publishing",
        "--skill", "/repo-skills/best-practices-github",
        "--skill", "/repo-skills/research-web",
@@ -797,6 +845,11 @@ services:
       # Nudge capability (docs/nudge.md): the agent may schedule and stop
       # its own prompts. No default cadence — the agent decides whether to use it.
       - PI_NUDGE_TOOL=1
+      # Model allowlist (docs/whitelist-models.md): the three fleet models,
+      # derived from the same variables the --model flags use. REQUIRED:
+      # a missing policy is an error, and the agent-writable file is refused.
+      - PI_MODEL_ALLOW=${PI_FLEET_MODEL_1},${PI_FLEET_MODEL_2},${PI_FLEET_MODEL_3}
+      - PI_MODEL_PIN_REQUIRED=1
     # Default model (adjust the model ID to taste), and --continue to resume
     # the most recent session automatically (fresh start: /new inside pi):
     # Telemetry coupling (see x-otlp-depends): any agent run brings the
@@ -808,6 +861,7 @@ services:
        "--extension", "/repo-extensions/pi-obs/index.ts",
        "--extension", "/repo-extensions/git-status/git-status.ts",
        "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
+       "--extension", "/repo-extensions/whitelist-models/whitelist-models.ts",
        "--skill", "/repo-skills/best-practices-publishing",
        "--skill", "/repo-skills/best-practices-github",
        "--skill", "/repo-skills/best-practices-python",
@@ -907,6 +961,11 @@ services:
       # Nudge capability (docs/nudge.md): the agent may schedule and stop
       # its own prompts. No default cadence — the agent decides whether to use it.
       - PI_NUDGE_TOOL=1
+      # Model allowlist (docs/whitelist-models.md): the three fleet models,
+      # derived from the same variables the --model flags use. REQUIRED:
+      # a missing policy is an error, and the agent-writable file is refused.
+      - PI_MODEL_ALLOW=${PI_FLEET_MODEL_1},${PI_FLEET_MODEL_2},${PI_FLEET_MODEL_3}
+      - PI_MODEL_PIN_REQUIRED=1
     # Default model (adjust the model ID to taste), and --continue to resume
     # the most recent session automatically (fresh start: /new inside pi):
     # Telemetry coupling (see x-otlp-depends): any agent run brings the
@@ -926,6 +985,7 @@ services:
        "--extension", "/repo-extensions/pi-obs/index.ts",
        "--extension", "/repo-extensions/git-status/git-status.ts",
        "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
+       "--extension", "/repo-extensions/whitelist-models/whitelist-models.ts",
        "--skill", "/repo-skills/best-practices-github",
        "--skill", "/repo-skills/best-practices-python",
        "--skill", "/repo-skills/write-code",
@@ -1018,6 +1078,11 @@ services:
       # Nudge capability (docs/nudge.md): the agent may schedule and stop
       # its own prompts. No default cadence — the agent decides whether to use it.
       - PI_NUDGE_TOOL=1
+      # Model allowlist (docs/whitelist-models.md): the three fleet models,
+      # derived from the same variables the --model flags use. REQUIRED:
+      # a missing policy is an error, and the agent-writable file is refused.
+      - PI_MODEL_ALLOW=${PI_FLEET_MODEL_1},${PI_FLEET_MODEL_2},${PI_FLEET_MODEL_3}
+      - PI_MODEL_PIN_REQUIRED=1
     # Default model (adjust the model ID to taste), and --continue to resume
     # the most recent session automatically (fresh start: /new inside pi):
     # Telemetry coupling (see x-otlp-depends): any agent run brings the
@@ -1037,6 +1102,7 @@ services:
        "--extension", "/repo-extensions/pi-obs/index.ts",
        "--extension", "/repo-extensions/git-status/git-status.ts",
        "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
+       "--extension", "/repo-extensions/whitelist-models/whitelist-models.ts",
        "--skill", "/repo-skills/best-practices-github",
        "--skill", "/repo-skills/best-practices-python",
        "--skill", "/repo-skills/write-code",
@@ -1216,6 +1282,11 @@ services:
       # Nudge capability (docs/nudge.md): the agent may schedule and stop
       # its own prompts. No default cadence — the agent decides whether to use it.
       - PI_NUDGE_TOOL=1
+      # Model allowlist (docs/whitelist-models.md): the three fleet models,
+      # derived from the same variables the --model flags use. REQUIRED:
+      # a missing policy is an error, and the agent-writable file is refused.
+      - PI_MODEL_ALLOW=${PI_FLEET_MODEL_1},${PI_FLEET_MODEL_2},${PI_FLEET_MODEL_3}
+      - PI_MODEL_PIN_REQUIRED=1
     networks:
       - default
       - proxy-workers-net   # the pool's own proxy: team-independent
@@ -1231,6 +1302,7 @@ services:
        "--extension", "/repo-extensions/pi-obs/index.ts",
        "--extension", "/repo-extensions/git-status/git-status.ts",
        "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
+       "--extension", "/repo-extensions/whitelist-models/whitelist-models.ts",
        "--skill", "/repo-skills/best-practices-github",
        "--skill", "/repo-skills/run-task",
        "--skill", "/repo-skills/write-ticket",
@@ -1305,6 +1377,11 @@ services:
       # Nudge capability (docs/nudge.md): the agent may schedule and stop
       # its own prompts. No default cadence — the agent decides whether to use it.
       - PI_NUDGE_TOOL=1
+      # Model allowlist (docs/whitelist-models.md): the three fleet models,
+      # derived from the same variables the --model flags use. REQUIRED:
+      # a missing policy is an error, and the agent-writable file is refused.
+      - PI_MODEL_ALLOW=${PI_FLEET_MODEL_1},${PI_FLEET_MODEL_2},${PI_FLEET_MODEL_3}
+      - PI_MODEL_PIN_REQUIRED=1
     networks:
       - default
       - proxy-workers-net   # the pool's own proxy: team-independent
@@ -1320,6 +1397,7 @@ services:
        "--extension", "/repo-extensions/pi-obs/index.ts",
        "--extension", "/repo-extensions/git-status/git-status.ts",
        "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
+       "--extension", "/repo-extensions/whitelist-models/whitelist-models.ts",
        "--skill", "/repo-skills/best-practices-github",
        "--skill", "/repo-skills/run-task",
        "--skill", "/repo-skills/write-ticket",
@@ -1394,6 +1472,11 @@ services:
       # Nudge capability (docs/nudge.md): the agent may schedule and stop
       # its own prompts. No default cadence — the agent decides whether to use it.
       - PI_NUDGE_TOOL=1
+      # Model allowlist (docs/whitelist-models.md): the three fleet models,
+      # derived from the same variables the --model flags use. REQUIRED:
+      # a missing policy is an error, and the agent-writable file is refused.
+      - PI_MODEL_ALLOW=${PI_FLEET_MODEL_1},${PI_FLEET_MODEL_2},${PI_FLEET_MODEL_3}
+      - PI_MODEL_PIN_REQUIRED=1
     networks:
       - default
       - proxy-workers-net   # the pool's own proxy: team-independent
@@ -1409,6 +1492,7 @@ services:
        "--extension", "/repo-extensions/pi-obs/index.ts",
        "--extension", "/repo-extensions/git-status/git-status.ts",
        "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
+       "--extension", "/repo-extensions/whitelist-models/whitelist-models.ts",
        "--skill", "/repo-skills/best-practices-github",
        "--skill", "/repo-skills/run-task",
        "--skill", "/repo-skills/write-ticket",
@@ -1483,6 +1567,11 @@ services:
       # Nudge capability (docs/nudge.md): the agent may schedule and stop
       # its own prompts. No default cadence — the agent decides whether to use it.
       - PI_NUDGE_TOOL=1
+      # Model allowlist (docs/whitelist-models.md): the three fleet models,
+      # derived from the same variables the --model flags use. REQUIRED:
+      # a missing policy is an error, and the agent-writable file is refused.
+      - PI_MODEL_ALLOW=${PI_FLEET_MODEL_1},${PI_FLEET_MODEL_2},${PI_FLEET_MODEL_3}
+      - PI_MODEL_PIN_REQUIRED=1
     networks:
       - default
       - proxy-workers-net   # the pool's own proxy: team-independent
@@ -1498,6 +1587,7 @@ services:
        "--extension", "/repo-extensions/pi-obs/index.ts",
        "--extension", "/repo-extensions/git-status/git-status.ts",
        "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
+       "--extension", "/repo-extensions/whitelist-models/whitelist-models.ts",
        "--skill", "/repo-skills/best-practices-github",
        "--skill", "/repo-skills/run-task",
        "--skill", "/repo-skills/write-ticket",
