@@ -501,6 +501,18 @@ refusing: volume 'pentest-lab-2_strix-runs' is not in your scope —
           pi-testing-2-*), or ask the operator for a volume policy entry
 ```
 
+**Checking whether a volume is in use needs no volume grant.** `docker ps` is a
+`CONTAINERS` verb, so an agent can ask the daemon who holds a volume without
+`VOLUMES=1`:
+
+```bash
+docker ps -a --filter volume=pi-testing-2-pentest-lab-2_strix-runs   # empty = removable
+docker ps -a --filter volume=pentest-lab-2_strix-runs                # the lab's holder
+```
+
+That is how a leftover was cleared without granting anything: the agent proved
+nothing held it, and the operator ran the `rm`.
+
 Reading a lab's volume is **not** supported today: `VOLUMES` is not granted on any
 proxy, and a grant would need the same policy treatment as containers and networks
 before it could be safe. A grant alone would not fix the namespace mismatch — the
