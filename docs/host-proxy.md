@@ -103,7 +103,8 @@ to the proxy means removing it from `dind-N-net` and dropping its
 | bind source | `/pi-agents/<agent>` only, no `..` | — (no mounts in read verbs) | `$PI_HOST_AGENTS_ROOT/<agent>` only, no `..` |
 | named volume | must already be `pi-<agent>-<name>` — **never rewritten** | — | must already be `pi-<agent>-<name>` |
 | `--network` | `bridge`, `none`; `host` and `container:<peer>` refused | — | `bridge`, `none`, `pi-<agent>-*`; **`host`, `container:<peer>` and every fleet network refused** |
-| `--privileged`, `--cap-add`, `--device`, `--security-opt` | refused | refused | refused |
+| `--privileged`, `--cap-add`, `--device` | refused | refused | refused |
+| `--security-opt` | only `no-new-privileges` (it **restricts**) | same | same |
 | `--pid/--ipc/--uts/--userns host` | refused | refused | refused |
 | bind of `/var/run/docker.sock` | refused | refused | refused |
 | `--restart` | — | — | only `no` (a container that outlives the agent is host persistence) |
@@ -461,6 +462,22 @@ decision, because it changes the risk class of every container that agent starts
 It is **not** granted on request, and an agent should report the need rather than
 improvise around it.
 
+### A refusal must never forbid a restriction
+
+Two refusals were over-broad in the same way, both found by an agent doing real work:
+
+| Refused | Why that was wrong | Now |
+|---|---|---|
+| `docker compose version` | reads no file, runs nothing | allowed |
+| `--security-opt no-new-privileges:true` | **hardens** the container — it removes the ability to gain privilege | allowed |
+
+The rule that follows: **before refusing a flag, ask which direction it moves the
+boundary.** A flag that narrows what the container can do is not a threat to the
+guard; refusing it teaches agents that hardening is unavailable, which is worse than
+the flag itself. `no-new-privileges` is the only `--security-opt` in that category —
+`seccomp=unconfined`, `apparmor=unconfined`, `label=disable` and friends all relax
+something and stay refused.
+
 ### What the guard does *not* decide
 
 Two of the questions a lab dispatch raises are not the guard's:
@@ -621,6 +638,7 @@ write profile — attachments
   --cap-add NET_ADMIN             → refused
   --device /dev/kvm               → refused
   --security-opt seccomp=unconfined → refused
+  --security-opt no-new-privileges:true → ALLOWED (it only restricts)
   --pid host                      → refused
   --restart always                → refused
 

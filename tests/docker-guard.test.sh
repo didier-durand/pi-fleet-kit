@@ -156,6 +156,12 @@ run_case "--pid=host refused"               "not allowed" pi-testing-1 tcp://pi-
 run_case "--net=host refused"               "not allowed" pi-testing-1 tcp://pi-dind-1:2375 run --rm --net=host alpine true
 run_case "--cap-add refused"                "not allowed" pi-testing-1 tcp://pi-dind-1:2375 run --rm --cap-add=SYS_ADMIN alpine true
 run_case "--device refused"                 "not allowed" pi-testing-1 tcp://pi-dind-1:2375 run --rm --device /dev/sda alpine true
+run_case "security-opt no-new-privileges allowed (it only restricts)" \
+	"EXEC run --name pi-testing-1-* --rm --security-opt no-new-privileges:true alpine true" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --rm --security-opt no-new-privileges:true alpine true
+run_case "security-opt no-new-privileges= form allowed" \
+	"EXEC run --name pi-testing-1-* --rm --security-opt=no-new-privileges alpine true" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --rm --security-opt=no-new-privileges alpine true
 run_case "--security-opt refused"           "not allowed" pi-testing-1 tcp://pi-dind-1:2375 run --rm --security-opt seccomp=unconfined alpine true
 
 echo "docker-guard: every target is checked, not just the first"

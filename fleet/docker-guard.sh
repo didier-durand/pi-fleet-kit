@@ -452,6 +452,13 @@ deny_dangerous_flags() {
 					--net|--network)
 						[[ "$val" == "host" || "$val" == container:* ]] \
 							&& refuse "$verb: '$a $val' is not allowed in a fleet container" ;;
+					--security-opt)
+						# no-new-privileges only RESTRICTS: refusing it would forbid
+						# hardening, which is the opposite of this guard's purpose
+						case "$val" in
+							no-new-privileges|no-new-privileges:true|no-new-privileges:false) : ;;
+							*) refuse "$verb: '--security-opt $val' is not allowed in a fleet container (only no-new-privileges is)" ;;
+						esac ;;
 					*)
 						refuse "$verb: '$a $val' is not allowed in a fleet container" ;;
 				esac
@@ -466,9 +473,14 @@ deny_dangerous_flags() {
 			--pid=*|--ipc=*|--uts=*|--userns=*|--cgroupns=*|\
 			--net=host|--network=host|--net=container:*|--network=container:*|\
 			--device|--device=*|--device-cgroup-rule=*|\
-			--cap-add|--cap-add=*|--security-opt|--security-opt=*|\
+			--cap-add|--cap-add=*|\
 			--volumes-from|--volumes-from=*|--runtime=*|--link|--link=*)
 				refuse "$verb: '$a' is not allowed in a fleet container" ;;
+			--security-opt=*)
+				case "${a#--security-opt=}" in
+					no-new-privileges|no-new-privileges:true|no-new-privileges:false) : ;;
+					*) refuse "$verb: '$a' is not allowed in a fleet container (only no-new-privileges is)" ;;
+				esac ;;
 		esac
 	done
 }
