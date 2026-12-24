@@ -1,0 +1,361 @@
+# The host-daemon profile: reaching the host engine through a socket proxy
+
+**Status:** spec — not implemented. Implementation follows this document.
+**Supersedes nothing:** the per-team DinD design ([dind.md](dind.md)) stays the
+default for every agent. This adds a second, narrower profile.
+
+## Why
+
+Two concrete demands, both from the pentest workflow:
+
+1. **`exec` into a pentest-lab instance** — the lab containers run on the host
+   engine (they are created by the operator or by Strix, not by the agent), so a
+   per-team DinD daemon cannot see them at all.
+2. **Extract files from those instances** — the loot has to come back into the
+   agent's workspace, where `run-task` turns it into a bundled deliverable.
+
+Neither is possible against a DinD daemon: it has its own storage and its own
+container namespace. The host engine is the only place those containers exist.
+
+## The model
+
+```text
+agent (pi-testing-1)          proxy (per team)              host engine
+      │                             │                            │
+      │ DOCKER_HOST=                │ /var/run/docker.sock:ro    │
+      │ tcp://pi-docker-proxy-1:2375│ (only the proxy holds it)  │
+      └────────── dind-1-net ───────┴───────────► /var/run/docker.sock
+```
+
+- **The proxy is the boundary.** It is the only thing that touches the host
+  socket, and it exposes a *filtered* API surface (`CONTAINERS`, `IMAGES`,
+  `NETWORKS`, `VOLUMES`, `EXEC`, `POST`…). A bypass of the guard gains exactly
+  what the proxy allows — nothing more.
+- **The guard stays in `PATH`** and becomes the *legible* path: it refuses early
+  with a reason, prefixes what it creates, and logs the dangerous verbs.
+- **Two modes per team**: `read` (proxy `POST=0`) and `write` (proxy `POST=1`).
+  Read is the default and the only mode that should exist until a task needs more.
+
+## Profile selection — derived, fail-closed
+
+The guard derives the profile from `DOCKER_HOST`; there is no knob to set it
+wrongly:
+
+| `DOCKER_HOST` | Profile |
+|---|---|
+| `tcp://pi-dind-<n>:2375` | `dind` (today's behaviour, unchanged) |
+| `tcp://pi-docker-proxy-<n>:2375` | `host-proxy` |
+| anything else | **refused** (as today) |
+
+One env the guard cannot infer, and which therefore must be declared:
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `PI_HOST_AGENTS_ROOT` | the **host** path of the agents root (`$PI_FLEET_KIT_HOME/pi-agents`), interpolated by compose | unset → **every bind and every `cp` local side is refused** |
+| `PI_GUARD_EXEC_ALLOW` | comma-separated glob list of containers this agent may `exec`/`cp` into | empty → none |
+| `PI_GUARD_READONLY` | `1` when the proxy runs `POST=0`; used for clear refusals only | unset |
+
+`PI_GUARD_READONLY` is **not** a security control: the proxy is. If the two
+disagree, the proxy wins and the agent sees a 403 instead of a guard message.
+
+## Delta against today's guard
+
+The matrix below describes the *target* state. Today's guard (`fleet/docker-guard.sh`)
+does **not** implement all of it, and an implementer needs to know what is new:
+
+| Piece | Today | This spec |
+|---|---|---|
+| profile selection | one profile, `pi-dind-<n>` only | derived: `dind` \| `host-proxy`, unknown refused |
+| verbs allowed | `build`, `run`/`create`, `rm`/`rmi`/`exec`/`logs`/`stop`/`start`/`restart`/`inspect`/`stats`, `ps`/`images`/`version`/`info`/`pull` | **+ `cp`, `top`, `port`, `tag`, `network`, `volume`** (write profile), and a **read subset** that refuses every write verb |
+| `cp` | refused (falls through to "verb not allowed") | allowed with a direction-aware local-path rule |
+| target rule | `pi-<agent>-*` for `rm`/`rmi`/`exec`/`logs`/`stop`/`start`/`restart`/`inspect`/`stats` | same, **plus** the protected floor and `PI_GUARD_EXEC_ALLOW` for `exec`/`cp` |
+| workspace root | hardcoded `/pi-agents/<agent>` | `$PI_HOST_AGENTS_ROOT/<agent>` in `host-proxy`; unset ⇒ refuse |
+| new env | — | `PI_HOST_AGENTS_ROOT`, `PI_GUARD_EXEC_ALLOW`, `PI_GUARD_READONLY` |
+| startup validation | — | an allowlist pattern matching a protected name aborts the guard |
+| audit | — | one stderr line per `exec`/`cp` |
+
+### The profile is not a capability boundary
+
+`DOCKER_HOST` is an environment variable **inside the agent's own container** — an
+agent can export a different value and the guard will happily derive the other
+profile. So profile selection is *convenience and legibility*, never a grant. The
+grant is **network membership**:
+
+| Agent is on | Can reach | Therefore |
+|---|---|---|
+| `dind-N-net` | `pi-dind-N` | `dind` profile |
+| the proxy's network | `pi-docker-proxy-N` | `host-proxy` profile |
+| both | both | **forbidden** — the agent could pick its profile by choosing the endpoint |
+
+Hard rule, enforced by `utils/check-compose-consistency.sh` (new assertion): **no
+agent is a member of both a `dind-*` network and a proxy network.** Moving an agent
+to the proxy means removing it from `dind-N-net` and dropping its
+`depends_on: pi-dind-N`, not just changing `DOCKER_HOST`.
+
+## The matrix
+
+| Attachment / verb | `dind` | `host-proxy` **read** | `host-proxy` **write** |
+|---|---|---|---|
+| bind source | `/pi-agents/<agent>` only, no `..` | — (no mounts in read verbs) | `$PI_HOST_AGENTS_ROOT/<agent>` only, no `..` |
+| named volume | `pi-<agent>-<name>` | — | `pi-<agent>-<name>` |
+| `--network` | `bridge`, `none`; `host` and `container:<peer>` refused | — | `bridge`, `none`, `pi-<agent>-*`; **`host`, `container:<peer>` and every fleet network refused** |
+| `--privileged`, `--cap-add`, `--device`, `--security-opt` | refused | refused | refused |
+| `--pid/--ipc/--uts/--userns host` | refused | refused | refused |
+| bind of `/var/run/docker.sock` | refused | refused | refused |
+| `--restart` | — | — | only `no` (a container that outlives the agent is host persistence) |
+| `ps images version info` (no target) | allowed | allowed | allowed |
+| `inspect logs stats top port` (names a container) | own prefix only | own prefix **or** allowlist | own prefix **or** allowlist |
+| `run build pull create` | allowed | **refused** (read-only) | allowed |
+| `rm rmi tag stop start restart network volume` | allowed | **refused** | allowed |
+| `exec cp` | own prefix only | **refused** | own prefix **or** allowlist (below) |
+| `compose` | refused | refused | refused |
+| `prune system swarm node plugin context` | refused | refused | refused |
+
+**Read verbs that name a container obey the target rule**, exactly like `exec`:
+`logs pi-review-1` would otherwise hand one agent another's transcript. Only the
+listing verbs (`ps`, `images`) are unfiltered, and that is a deliberate
+disclosure: `ps` reveals the fleet's container names and states. An operator who
+cannot accept that disclosure turns the proxy's `CONTAINERS` section off and
+relies on `logs`/`inspect` against allowlisted names only.
+
+Three rules are new because a host engine has surfaces a DinD daemon never had:
+
+1. **Fleet networks are off limits.** `docker run --network pi-fleet-kit_default`
+   would place a container beside every agent. Only `bridge`, `none` and
+   `pi-<agent>-*` are allowed.
+2. **Host paths.** Bind sources and `cp`'s local side are host paths, so the
+   workspace root must be passed in (`PI_HOST_AGENTS_ROOT`). Without it the
+   profile refuses rather than guesses.
+3. **No restart policies.** Persistence on the host engine is a capability the
+   fleet does not grant.
+
+## `exec` and `cp`: the protected floor plus an allowlist
+
+The prefix rule (`pi-<agent>-*`) is what keeps `exec` off the fleet. It is
+**never** relaxed. Cross-container access is a separate, explicit grant:
+
+```text
+target_ok(name):
+  1. name is protected  → REFUSE   (checked first, whatever the allowlist says)
+  2. name starts with "<agent>-"   → ALLOW   (own containers, as today)
+  3. name matches a PI_GUARD_EXEC_ALLOW glob → ALLOW
+  4. otherwise → REFUSE
+```
+
+**Protected names** — read from `/fleet/agent-registry.md` (already mounted and
+generated), plus the plumbing:
+
+```text
+every agent id in the registry      pi-review-1, pi-coding-1, pi-worker-a, …
+pi-dind-*            pi-docker-proxy-*
+otlp-collector       jaeger            otel-watchdog
+```
+
+**Startup validation:** if any `PI_GUARD_EXEC_ALLOW` pattern matches a protected
+name (e.g. `pi-*`), the guard refuses to run at all. An operator cannot widen the
+grant into the fleet by accident.
+
+### Two ways a lab container becomes reachable
+
+| Origin | Resulting name | Reached by |
+|---|---|---|
+| created **through** the guard (`docker run --name pentest-lab-1 …`) | `pi-<agent>-pentest-lab-1` (the guard prefixes) | own-prefix rule |
+| created by the **host operator** or by Strix | `pentest-lab-1` | `PI_GUARD_EXEC_ALLOW` |
+
+Both are needed: a lab the agent builds itself is already covered, and the
+operator's pre-existing labs are the reason the allowlist exists at all.
+
+### `cp` is direction-aware
+
+| Form | Rule |
+|---|---|
+| `cp <target>:<path> <local>` (**extraction**) | `<local>` must be inside `$PI_HOST_AGENTS_ROOT/<agent>` |
+| `cp <local> <target>:<path>` (injection) | `<local>` must be inside the same root |
+| `cp <target>:<path> -` (stdout) | allowed — nothing is written to the host |
+
+**The local side is resolved, not string-matched.** A textual prefix check is
+bypassable in one line:
+
+```bash
+ln -s /etc "$WS/out"                       # the agent can create this
+docker cp lab:/x "$WS/out/passwd"          # textual check passes, write lands in /etc
+```
+
+So the guard runs `realpath -m` on the local side (creating nothing) and compares
+the **resolved** path against the resolved workspace root; a path that traverses a
+symlink out of the workspace is refused. The same resolution applies to bind
+sources in the write profile, for the same reason.
+
+Symlinks *inside* the target are a different matter: `docker cp` copies a symlink
+as a symlink, and `-L` follows it **inside the target container's** filesystem —
+neither reaches the host. An extracted symlink that the agent later follows is a
+workspace hygiene problem, not a guard bypass, and it is why the extraction
+destination should be `03-artifacts/` rather than a path the agent will execute.
+
+Extraction therefore lands in the agent's own workspace, which is where
+`run-task`'s `03-artifacts/` lives: **exec → cp → `bundle.sh` → one archive**.
+
+### Audit
+
+`exec` and `cp` are the highest-risk verbs in the matrix. Each logs one line to
+the session (stderr), never into the exchange dir:
+
+```text
+[guard] exec pi-worker-a → pentest-lab-1: nmap -sV 10.0.0.5
+[guard] cp   pi-worker-a ← pentest-lab-1:/root/loot.json → /pi-agents/pi-worker-a/runs/…/03-artifacts/
+```
+
+## Compose wiring
+
+```yaml
+  # one per team; the ONLY holder of the host socket
+  pi-docker-proxy-1:
+    image: tecnativa/docker-socket-proxy:<pinned>   # pinned by digest at implementation
+    container_name: pi-docker-proxy-1
+    restart: unless-stopped
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    environment:
+      - CONTAINERS=1
+      - IMAGES=1
+      - NETWORKS=1
+      - VOLUMES=1
+      - POST=0            # read-only; POST=1 only for a write-profile team
+    networks: [dind-1-net]
+
+  pi-testing-1:
+    environment:
+      - DOCKER_HOST=tcp://pi-docker-proxy-1:2375
+      - PI_DIND_TEAM=1
+      - PI_GUARD_READONLY=1
+      - PI_HOST_AGENTS_ROOT=${PI_FLEET_KIT_HOME:-$HOME}/pi-agents
+      # write profile only:
+      # - PI_GUARD_EXEC_ALLOW=pentest-lab-*
+```
+
+The DinD services stay exactly as they are; a team can have both, and an agent is
+wired to one endpoint at a time. The capability marker follows the wiring:
+`PI_DIND=1` means "wired to a per-team daemon", so a host-proxy agent carries
+`PI_DIND=0` and `PI_GUARD_READONLY=1|0` instead — a marker that lies is worse than
+no marker.
+
+## When the proxy is down
+
+The guard does **not** pre-check connectivity. A dead proxy produces Docker's own
+`connection refused`, which is the honest error: the guard's job is policy, not
+liveness. The distinction matters:
+
+- **policy failure → refuse** (the guard's own message, exit 1, nothing attempted);
+- **reachability failure → propagate** (Docker's error, unchanged exit code).
+
+Translating a network error into a guard refusal would hide an infrastructure
+fault behind a security message — the same mistake as a masked `|| true`.
+
+## Hardening the proxy itself
+
+The proxy is now the most privileged process in the fleet's Docker story: it holds
+`/var/run/docker.sock`. Treat it as such.
+
+- **Pinned by digest** in compose (a tag can move — `docker:dind` did, 27 → 29).
+- **No extra capabilities, no `--privileged`**, read-only socket mount.
+- **On the team network only**, never published to a host port: an exposed
+  `2375` would hand the host engine to anything that can reach the machine.
+- **One proxy per team**, so a compromise is bounded by the same network
+  isolation the DinD daemons rely on.
+- **`POST=0` unless a task demands otherwise** — then the grant is one team, one
+  agent, one allowlist.
+
+## What this profile does **not** claim
+
+> The proxy is the boundary. The guard makes the intended path safe, legible and
+> prefixed; it does not make a bypass impossible, and it never did.
+
+- **No command filtering inside `exec`.** `docker exec lab sh -c '…'` is arbitrary
+  by design; the control is *which container*, not *which command*.
+- **No protection against a privileged target.** If the operator creates a lab
+  container with the host socket or `--privileged`, `exec` into it is a host
+  escape. The allowlist is the operator's statement that the container is fair
+  game; the spec does not pretend to audit it.
+- **No `compose`.** A compose file declares mounts, privileges and namespaces —
+  the exact things this guard constrains — and there is still no file validator.
+
+## Test plan — one case per cell
+
+**Regression first:** the 76 existing cases must keep passing **unmodified** — they
+are the `dind` profile's contract, and a spec that changes them silently is a spec
+that broke DinD. The new cases go in their own block, and the suite reports both
+counts (`dind: 76 passed`, `host-proxy: N passed`) so a reader sees which contract
+was exercised.
+
+```text
+profile selection
+  tcp://pi-dind-1:2375            → dind
+  tcp://pi-docker-proxy-1:2375    → host-proxy
+  unix:///var/run/docker.sock     → refused
+  tcp://host.docker.internal:2375 → refused
+
+read profile
+  ps / logs / inspect             → allowed
+  run / exec / cp / rm            → refused with "profile is read-only"
+
+write profile — attachments
+  -v $PI_HOST_AGENTS_ROOT/<agent> → allowed
+  -v $PI_HOST_AGENTS_ROOT/<peer>  → refused
+  -v /etc                         → refused
+  -v /var/run/docker.sock         → refused
+  --network host                  → refused
+  --network pi-fleet-kit_default  → refused
+  --network pi-<agent>-lab        → allowed
+  --privileged                    → refused
+  --cap-add NET_ADMIN             → refused
+  --device /dev/kvm               → refused
+  --security-opt seccomp=unconfined → refused
+  --pid host                      → refused
+  --restart always                → refused
+
+exec / cp
+  exec <own prefix>               → allowed
+  exec pentest-lab-1 (allowlist)  → allowed
+  exec pentest-lab-1 (no allowlist) → refused
+  exec pi-review-1                → refused (protected)
+  exec pi-worker-b-x              → refused (another agent's prefix)
+  PI_GUARD_EXEC_ALLOW=pi-*        → guard refuses to start
+  cp lab:/x /etc/passwd           → refused (local side outside the workspace)
+  cp lab:/x $WS/03-artifacts/l    → allowed
+  cp $WS/payload.sh lab:/tmp/     → allowed
+  cp lab:/x -                     → allowed (stdout)
+  ln -s /etc $WS/out; cp lab:/x $WS/out/passwd → refused (resolved local side escapes)
+  -v $WS/link:/dest  where $WS/link → /etc        → refused (bind source resolved)
+  cp -L lab:/link $WS/03-artifacts/             → allowed (resolves inside the target)
+  PI_HOST_AGENTS_ROOT unset + any bind/cp → refused
+```
+
+## Rollout
+
+1. **Read-only for one team** (`pi-testing-1`): `ps`, `logs`, `inspect` on the
+   host engine. Nothing can be created, executed or removed.
+2. **Write for one agent** (`pi-worker-a`, the pentest runner) with
+   `PI_GUARD_EXEC_ALLOW=pentest-lab-*`.
+3. Only then consider a second team. Every step is a compose edit plus a
+   `docker compose up -d --force-recreate` of the affected services.
+
+## Non-goals
+
+- Replacing DinD. The default stays per-team DinD; this is an exception with a
+  narrower grant.
+- Giving agents the fleet as a target. `exec`/`cp` on fleet containers is refused
+  by construction, and the allowlist cannot be widened into it.
+- A general-purpose host escape hatch. If a task needs more than read + a named
+  lab container, that is a new profile with its own spec.
+
+## Open questions
+
+1. **Proxy image and digest.** `tecnativa/docker-socket-proxy` is the reference
+   implementation; the exact tag/digest and its flag names (`EXEC` vs
+   `CONTAINERS`) are resolved at implementation time and recorded in compose.
+2. **Does the write profile need `VOLUMES=1`?** Named volumes are prefixed
+   `pi-<agent>-`, so they are safe, but a lab workflow may not need them at all —
+   default to `0` unless a task requires it.
+3. ~~Should `cp` be allowed in the read profile?~~ **Resolved: no.** `cp` is a
+   POST at the API level, so `POST=0` blocks it; the guard refuses it first with a
+   readable message rather than letting the proxy answer 403.
