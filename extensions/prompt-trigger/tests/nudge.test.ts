@@ -82,7 +82,11 @@ test("the tool is off unless explicitly enabled", () => {
 
 test("the prompt identifies itself: tick, budget, cadence, time", () => {
 	const p = nudgePrompt(state({ minutes: 2, maxTicks: 20, text: "look" }), 3, T0);
-	assert.match(p, /^\[prompt-trigger nudge n1 #3\/20 · every 2m · \d\d:\d\d:\d\dZ\] look$/, "the id is in the prompt: several schedules can be running");
+	assert.match(
+		p,
+		/^\[prompt-trigger nudge n1 #3\/20 · every 2m · since \d\d:\d\dZ · \d\d:\d\d:\d\dZ\] look$/,
+		"the id and the start time are in every tick: a compacted context can still place the schedule",
+	);
 	// sub-minute cadences read in seconds, not "0.1m"
 	assert.match(nudgePrompt(state({ minutes: 0.5 }), 1, T0), /every 30s/);
 });

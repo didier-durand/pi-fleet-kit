@@ -760,6 +760,15 @@ export default function (pi: ExtensionAPI) {
 		}
 		const s = newSchedule(nudgeStates, minutes, text, maxTicks, Date.now());
 		nudgeStates.push(s);
+		// the id is a handle; the TEXT is the reason. Record it at start, because a
+		// compacted context would otherwise see a nudge with no memory of why.
+		pi.appendEntry("prompt-trigger-nudge", {
+			started: s.id,
+			minutes: s.minutes,
+			maxTicks: s.maxTicks,
+			reason: s.text,
+			at: s.startedAt,
+		});
 		ensureTicker();
 		persistNudge();
 		renderMailStatus();

@@ -88,7 +88,8 @@ export function nudgePrompt(state: NudgeState, tick: number, nowMs: number): str
 	const stamp = new Date(nowMs).toISOString().slice(11, 19);
 	const every = state.minutes < 1 ? `${Math.round(state.minutes * 60)}s` : `${state.minutes}m`;
 	const id = state.id !== "" ? ` ${state.id}` : "";
-	return `[prompt-trigger nudge${id} #${tick}/${state.maxTicks} · every ${every} · ${stamp}Z] ${state.text}`;
+	const since = new Date(state.startedAt).toISOString().slice(11, 16);
+	return `[prompt-trigger nudge${id} #${tick}/${state.maxTicks} · every ${every} · since ${since}Z · ${stamp}Z] ${state.text}`;
 }
 
 const statePath = (exchangeDir: string) => path.join(exchangeDir, ".nudge.json");

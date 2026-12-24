@@ -144,14 +144,27 @@ Env only, per agent, from compose — the fleet's convention.
 - **Visible state**: the footer widget gains `nudge: every 2m 3/20 · 1 skipped`, and
   each tick is a `prompt-trigger-nudge` custom message in the transcript.
 
-## What the agent sees
+## What the agent sees — and what it can remember
 
-A tick is self-identifying, like the mailbox header — the model must be able to tell a
-nudge from an order, and the transcript must show the cadence without a lookup:
+A tick is self-identifying, like the mailbox header:
 
 ```text
-[prompt-trigger nudge #3/20 · every 2m · 12:34:56Z] <PI_NUDGE_TEXT>
+[prompt-trigger nudge n2 #3/20 · every 30m · since 12:00Z · 13:30:04Z] <text>
 ```
+
+**The id is a handle, not a reason.** `n2` says which schedule fired; it cannot say
+why it exists. Three things carry the reason, in order of durability:
+
+| Carrier | Survives | Holds |
+|---|---|---|
+| the `text` in every tick | always — it is in the prompt | the instruction itself, which *is* the reason |
+| `since HH:MM` in every tick | always | when the schedule started, so a compacted context can place it |
+| the `started` session entry | the transcript | `{ started, minutes, maxTicks, reason, at }` — the full record, written once |
+
+The `started` entry exists because the first version recorded only *stops*: after a
+context compaction the model would see a nudge firing with no memory of having
+scheduled it, and nothing in the session to look up. A schedule that cannot explain
+itself is a schedule the agent will eventually cancel out of confusion.
 
 The default text is a check-in: *"Check-in: report anything that needs the operator's
 attention, then continue."* — deliberately short, because it is paid for on every tick.
