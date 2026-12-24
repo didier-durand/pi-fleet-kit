@@ -254,6 +254,27 @@ if (( ! NO_INSTALL )); then
   fi
 fi
 
+# --- 1b. The external skills overlay must be SAFE before any tab opens -------
+# It is a capability channel (docs/extra-skills.md §4): a file that can add a mount
+# can add the docker socket. Refuse to launch on a violation, AND on "could not
+# check" — the three-outcome rule: unverified is not fine.
+COMPOSE_EXTRA="${PI_COMPOSE_EXTRA:-$(dirname "${PI_COMPOSE_FILE:-$WARP_DIR/../compose.yml}")/compose.extra.yml}"
+if [[ -f "$COMPOSE_EXTRA" ]]; then
+  extra_out="$("$WARP_DIR/../utils/check-compose-extra.sh" "${PI_COMPOSE_FILE:-$WARP_DIR/../compose.yml}" "$COMPOSE_EXTRA" 2>&1)"
+  rc=$?
+  if (( rc != 0 )); then
+    echo "$extra_out" >&2
+    if (( rc == 2 )); then
+      echo "error: could not verify $COMPOSE_EXTRA — refusing to launch unchecked" >&2
+    else
+      echo "error: $COMPOSE_EXTRA violates the overlay rules — refusing to launch" >&2
+    fi
+    echo "       fix it in R (rerun apply.sh) or remove the file." >&2
+    exit 1
+  fi
+  echo "Extra skills: $(grep -c -- '- ' "$COMPOSE_EXTRA" 2>/dev/null || echo 0) mount(s) from $(basename "$COMPOSE_EXTRA")"
+fi
+
 # --- 2. Open one tab per agent ----------------------------------------------
 
 # Bring the running Warp window to the front (no new window, no new tab).

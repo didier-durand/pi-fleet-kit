@@ -1,0 +1,11 @@
+# assignments.yml — which agent of the fleet wears which skill from this repo.
+#
+# Copy to <R>/fleet/assignments.yml and run fleet/apply.sh.
+# An agent that is not listed gets no extra skills — a statement, not an omission.
+# One root, personal only (docs/extra-skills.md R6): every listed skill mounts
+# read-only at /home/pi/.pi/agent/skills/<name> inside that one agent's container.
+agents:
+  pi-review-1: [adversarial-review, findings-first]
+  pi-review-2: [adversarial-review]
+  pi-worker-a: [evidence-discipline]
+  pi-research:  [source-first]

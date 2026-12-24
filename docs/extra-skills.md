@@ -381,8 +381,8 @@ Collapsing the two would either nag on every content commit or hide a real reass
 
 | Suite | Cases |
 |---|---|
-| `tests/compose-extra.test.sh` | valid overlay (several agents); target under `~/.agents/skills` → **refused** (single root); absent file → exit 0; unparseable → exit 1; missing `:ro`; target outside the root; `/repo-skills/*` target; `privileged`; `cap_add`; `devices`; `security_opt: seccomp=unconfined` → refused; `security_opt: no-new-privileges` → **allowed**; `environment:`; `command:`; `env_file:`; unknown service; non-agent service (proxy, dind, collector); two mounts with one target (C6); target name `../x` and `BadName` (C7); cannot-check path → exit 2 |
-| `R/fleet/apply.sh --self-test` | unknown skill; unknown agent; duplicate entry (deduped, not an error); two directories declaring one name → error; skill name with `..` or `/` → error; missing `description` → error; symlinked skill → error; dirty tree → warning, `--require-clean` → error; an agent with an empty list; an agent absent from the manifest; the same skill for two agents → allowed; deterministic output; `--check` clean / stale / violating |
+| `tests/compose-extra.test.sh` (49 cases) | valid overlay (several agents); target under `~/.agents/skills` → **refused** (single root); absent file → exit 0; unparseable → exit 1; missing `:ro`; target outside the root; `/repo-skills/*` target; `privileged`; `cap_add`; `devices`; `security_opt: seccomp=unconfined` → refused; `security_opt: no-new-privileges` → **allowed**; `environment:`; `command:`; `env_file:`; unknown service; non-agent service (proxy, dind, collector); two mounts with one target (C6); target name `../x` and `BadName` (C7); cannot-check path → exit 2 |
+| `tests/extra-skills-apply.test.sh` (25 cases; runs the reference `apply.sh` against a fixture R and a copy of `compose.yml`) | unknown skill; unknown agent; duplicate entry (deduped, not an error); two directories declaring one name → error; skill name with `..` or `/` → error; missing `description` → error; symlinked skill → error; dirty tree → warning, `--require-clean` → error; an agent with an empty list; an agent absent from the manifest; the same skill for two agents → allowed; deterministic output; `--check` clean / stale / violating |
 
 No docker is needed for either suite: one reads YAML shape, the other a fixture tree.
 
@@ -412,9 +412,11 @@ No docker is needed for either suite: one reads YAML shape, the other a fixture 
 |---|---|---|
 | `warp/agent_run.sh` | merge `compose.extra.yml` when present | 2 lines |
 | `warp/agents_start.sh` | pre-flight the shape checker; report the overlay in the summary | ~10 lines |
-| `utils/check-compose-extra.sh` | the shape checker (§4, C1–C7) | new, ~120 lines |
-| `tests/compose-extra.test.sh` | the case table in §10 | new, ~150 lines |
-| `warp/fleet_doctor.sh` | overlay line | ~10 lines |
+| `utils/check-compose-extra.sh` | the shape checker (§4, C1–C8) | new, ~180 lines |
+| `tests/compose-extra.test.sh` | the checker cases (49) | new, ~130 lines |
+| `tools/extra-skills/` | **reference** R side: `apply.sh`, `assignments.example.yml`, README — copied into R, tested here | new, ~250 lines |
+| `tests/extra-skills-apply.test.sh` | the apply.sh cases (25) | new, ~130 lines |
+| `warp/fleet_doctor.sh` | overlay line per agent | ~15 lines |
 | `.gitignore` | `compose.extra.yml` | 1 line |
 | `docs/extra-skills.md` | this file | — |
 
