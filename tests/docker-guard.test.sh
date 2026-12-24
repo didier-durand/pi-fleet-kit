@@ -143,8 +143,8 @@ run_case "peer workspace via --volume= refused" "outside your workspace" \
 	pi-testing-1 tcp://pi-dind-1:2375 run --rm --volume=/pi-agents/pi-coding-2:/x alpine ls /x
 run_case "peer workspace via --mount refused"   "outside your workspace" \
 	pi-testing-1 tcp://pi-dind-1:2375 run --rm --mount type=bind,source=/pi-agents/pi-coding-2,target=/x alpine ls /x
-run_case "named volume via --mount prefixed" "EXEC run --name pi-testing-1-x --rm --mount type=volume,source=pi-testing-1-mydata,target=/x alpine ls /x" \
-	pi-testing-1 tcp://pi-dind-1:2375 run --name x --rm --mount type=volume,source=mydata,target=/x alpine ls /x
+run_case "named volume via --mount must be in scope" "is not in your scope" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --rm --mount type=volume,source=mydata,target=/x alpine ls /x
 run_case "volumes-from refused"             "not allowed" \
 	pi-testing-1 tcp://pi-dind-1:2375 run --rm --volumes-from pi-coding-2-x alpine ls /
 run_case "host path refused"                "outside your workspace" \
@@ -184,8 +184,8 @@ run_case ".. traversal via --mount refused"  "must not contain" \
 	pi-testing-1 tcp://pi-dind-1:2375 run --rm --mount type=bind,source=/pi-agents/pi-testing-1/../pi-coding-2,target=/x alpine ls /x
 run_case "anonymous volume allowed"          "EXEC run --name pi-testing-1-x -v /data alpine ls /data" \
 	pi-testing-1 tcp://pi-dind-1:2375 run --name x -v /data alpine ls /data
-run_case "named volume prefixed"             "EXEC run --name pi-testing-1-x -v pi-testing-1-mydata:/data alpine ls /data" \
-	pi-testing-1 tcp://pi-dind-1:2375 run --name x -v mydata:/data alpine ls /data
+run_case "named volume must be in scope"        "is not in your scope" \
+	pi-testing-1 tcp://pi-dind-1:2375 run --rm -v mydata:/data alpine ls /data
 
 echo "docker-guard: compose is refused until a validator exists"
 run_case "compose up refused"                "not available through the guard" \
@@ -208,8 +208,7 @@ run_case "namespace: --net=container peer refused"     "not allowed" \
 run_case "namespace: --ipc=container peer refused"     "not allowed" \
 	pi-testing-1 tcp://pi-dind-1:2375 run --rm --ipc=container:pi-coding-2-theirs alpine true
 # volume
-run_case "volume: peer's named volume unreachable (prefixed)" \
-	"EXEC run --name pi-testing-1-x -v pi-testing-1-pi-coding-2-data:/x alpine ls" \
+run_case "volume: peer volume refused, not rewritten" "is not in your scope" \
 	pi-testing-1 tcp://pi-dind-1:2375 run --name x -v pi-coding-2-data:/x alpine ls
 run_case "volume: relative source refused" "absolute path or a plain volume name" \
 	pi-testing-1 tcp://pi-dind-1:2375 run --rm -v ../pi-coding-2:/x alpine ls
@@ -382,13 +381,16 @@ vol_audit() {  # vol_audit <name> <expect-substring> <args…>
 		fail=$((fail + 1))
 	fi
 }
-vol_audit "foreign volume: rewrite is announced" \
-	"[guard] volume 'pentest-lab-2_strix-runs' → 'pi-worker-a-pentest-lab-2_strix-runs'" \
+vol_audit "foreign volume: refused, not silently rewritten" \
+	"is not in your scope" \
 	run --rm -v pentest-lab-2_strix-runs:/r:ro alpine ls /r
-vol_audit "foreign volume via --mount: also announced" \
-	"[guard] volume 'pentest-lab-2_strix-runs' →" \
+vol_audit "unprefixed volume: refused with the correct form" \
+	"write 'pi-worker-a-mydata:/dest'" \
+	run --rm -v mydata:/x alpine ls /x
+vol_audit "foreign volume via --mount: refused" \
+	"is not in your scope" \
 	run --rm --mount type=volume,source=pentest-lab-2_strix-runs,target=/r alpine ls /r
-vol_audit "own volume: no rewrite, no noise" \
+vol_audit "own volume: allowed, unchanged" \
 	"-v pi-worker-a-data:/d" \
 	run --rm -v pi-worker-a-data:/d alpine ls /d
 

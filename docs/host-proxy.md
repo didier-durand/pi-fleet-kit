@@ -101,7 +101,7 @@ to the proxy means removing it from `dind-N-net` and dropping its
 | Attachment / verb | `dind` | `host-proxy` **read** | `host-proxy` **write** |
 |---|---|---|---|
 | bind source | `/pi-agents/<agent>` only, no `..` | — (no mounts in read verbs) | `$PI_HOST_AGENTS_ROOT/<agent>` only, no `..` |
-| named volume | `pi-<agent>-<name>` | — | `pi-<agent>-<name>` |
+| named volume | must already be `pi-<agent>-<name>` — **never rewritten** | — | must already be `pi-<agent>-<name>` |
 | `--network` | `bridge`, `none`; `host` and `container:<peer>` refused | — | `bridge`, `none`, `pi-<agent>-*`; **`host`, `container:<peer>` and every fleet network refused** |
 | `--privileged`, `--cap-add`, `--device`, `--security-opt` | refused | refused | refused |
 | `--pid/--ipc/--uts/--userns host` | refused | refused | refused |
@@ -489,15 +489,22 @@ Docker then **creates empty**. The observed shape was `rc=0` and an empty direct
 no error, wrong data — the worst failure mode for a skill that "reads its fixtures
 from a declared volume". The guard now announces every rewrite:
 
+The first fix was to *announce* that substitution. The second, and final, is to
+**refuse it**: prefixing created a volume the agent can neither list nor remove
+(`VOLUMES` is granted nowhere), so it is an invisible resource — and when the name
+belonged to a lab it was also the wrong data, reported as an empty listing. A named
+volume must now already be in the agent's scope:
+
 ```text
-[guard] volume 'pentest-lab-2_strix-runs' → 'pi-testing-2-pentest-lab-2_strix-runs'
-        (agent scope: a different volume, created empty if absent)
+refusing: volume 'pentest-lab-2_strix-runs' is not in your scope —
+          write 'pi-testing-2-pentest-lab-2_strix-runs:/dest' (your own volumes are
+          pi-testing-2-*), or ask the operator for a volume policy entry
 ```
 
-so the substitution is visible in the record instead of being inferred from an empty
-listing. Reading a lab's volume is **not** supported today: `VOLUMES` is not granted
-on any proxy, and a grant would need the same policy treatment as containers and
-networks before it could be safe.
+Reading a lab's volume is **not** supported today: `VOLUMES` is not granted on any
+proxy, and a grant would need the same policy treatment as containers and networks
+before it could be safe. A grant alone would not fix the namespace mismatch — the
+name resolution differs between compose, the guard and the daemon.
 
 Three consequences a skill author must accept:
 

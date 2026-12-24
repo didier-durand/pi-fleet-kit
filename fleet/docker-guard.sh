@@ -324,12 +324,12 @@ rewrite_volume_spec() {
 			if [[ "$src" == "$prefix"* ]]; then
 				printf '%s' "$spec"          # already ours: unchanged
 			else
-				# NOT the volume the caller named: Docker will create an empty
-				# one under the agent's scope. Silent substitution is the worst
-				# failure mode here (a skill reading "its" fixtures gets an empty
-				# directory and no error), so it is announced.
-				echo "[guard] volume '$src' → '${prefix}${src}' (agent scope: a different volume, created empty if absent)" >&2
-				printf '%s%s:%s' "$prefix" "$src" "$rest"
+				# No silent rewrite. Prefixing created a volume the agent can
+				# neither list nor remove (VOLUMES is granted nowhere) — an
+				# invisible resource — and when the name belonged to a lab it was
+				# also the wrong data, reported as an empty listing. The agent
+				# must name its own scope, or the operator grants the name.
+				refuse "volume '$src' is not in your scope — write '${prefix}${src}:/dest' (your own volumes are ${prefix}*), or ask the operator for a volume policy entry (docs/host-proxy.md)"
 			fi ;;
 	esac
 }
@@ -356,7 +356,7 @@ rewrite_mount_spec() {
 			[[ "$src" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] \
 				|| refuse "volume source '$src' must be a plain volume name"
 			if [[ "$src" == "$prefix"* ]]; then printf '%s' "$spec"; return 0; fi
-			echo "[guard] volume '$src' → '${prefix}${src}' (agent scope: a different volume, created empty if absent)" >&2
+			refuse "volume '$src' is not in your scope — write 'source=${prefix}${src}' (your own volumes are ${prefix}*), or ask the operator for a volume policy entry (docs/host-proxy.md)"
 			for part in "${parts[@]}"; do
 				case "$part" in
 					source=*) kept+=("source=${prefix}${src}") ;;
