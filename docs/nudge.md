@@ -229,6 +229,27 @@ not applied to tool arguments.
 | off removes the file | `nudge off` deletes `.nudge.json`; a shutdown does not |
 | floor | `minutes < 0.1` is refused, not clamped silently |
 
+## Fleet wiring: the capability on every agent, no cadence anywhere
+
+`PI_NUDGE_TOOL=1` is set on **all 15 agents** (compose), and `PI_NUDGE_MINUTES` on
+**none**. That is the deliberate split the design argues for:
+
+- every agent may **schedule and stop its own** prompts — the capability;
+- no agent gets a **default cadence** — a fleet-wide interval would fire in every
+  session, including unrelated work, and every tick is a paid model call.
+
+So a nudge exists only when an agent decides it needs one, and stops when the agent
+decides it is done (or the budget runs out, or the operator stops it).
+
+**The consequence, stated plainly:** 15 agents can now continue working after their
+order is done. The brakes are `max_ticks` (default 20, hard cap 500), the 4-schedule
+cap, the idle-only rule, and `/pi-trigger nudge off` from the operator. An agent that
+schedules itself without a stop condition is a bill with a heartbeat — the nudge text
+should always say what ends it.
+
+The capability is visible per agent in the generated registry (`Nudge` column), so
+"what can this agent do" stays answerable without reading compose.
+
 ## Where this lands
 
 - `prompt-trigger` **0.8.0** (new feature, minor bump), with **R17** in

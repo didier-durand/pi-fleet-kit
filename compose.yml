@@ -124,6 +124,9 @@ services:
       # Mailbox bridge: ACTIVE on this agent (PI_MAILBOX=1 - the entrypoint
       # derives the mail dir /exchange/<agent id> from the service identity).
       - PI_MAILBOX=1
+      # Nudge capability (docs/nudge.md): the agent may schedule and stop
+      # its own prompts. No default cadence — the agent decides whether to use it.
+      - PI_NUDGE_TOOL=1
       # Default model (adjust the model ID to taste), and --continue to resume
       # the most recent session automatically (fresh start: /new inside pi):
     # Telemetry coupling (see x-otlp-depends): any agent run brings the
@@ -210,6 +213,9 @@ services:
       # Mailbox bridge: ACTIVE on this agent (PI_MAILBOX=1 - the entrypoint
       # derives the mail dir /exchange/<agent id> from the service identity).
       - PI_MAILBOX=1
+      # Nudge capability (docs/nudge.md): the agent may schedule and stop
+      # its own prompts. No default cadence — the agent decides whether to use it.
+      - PI_NUDGE_TOOL=1
     # Default model (adjust the model ID to taste), and --continue to resume
     # the most recent session automatically (fresh start: /new inside pi):
     # Telemetry coupling (see x-otlp-depends): any agent run brings the
@@ -297,6 +303,9 @@ services:
       # Mailbox bridge: ACTIVE on this agent (PI_MAILBOX=1 - the entrypoint
       # derives the mail dir /exchange/<agent id> from the service identity).
       - PI_MAILBOX=1
+      # Nudge capability (docs/nudge.md): the agent may schedule and stop
+      # its own prompts. No default cadence — the agent decides whether to use it.
+      - PI_NUDGE_TOOL=1
     # Default model (adjust the model ID to taste), and --continue to resume
     # the most recent session automatically (fresh start: /new inside pi):
     # Telemetry coupling (see x-otlp-depends): any agent run brings the
@@ -378,6 +387,9 @@ services:
       # Mailbox bridge: ACTIVE on this agent (PI_MAILBOX=1 - the entrypoint
       # derives the mail dir /exchange/<agent id> from the service identity).
       - PI_MAILBOX=1
+      # Nudge capability (docs/nudge.md): the agent may schedule and stop
+      # its own prompts. No default cadence — the agent decides whether to use it.
+      - PI_NUDGE_TOOL=1
     # Default model (adjust the model ID to taste), and --continue to resume
     # the most recent session automatically (fresh start: /new inside pi):
     # Telemetry coupling (see x-otlp-depends): any agent run brings the
@@ -459,6 +471,9 @@ services:
       # Mailbox bridge: ACTIVE on this agent (PI_MAILBOX=1 - the entrypoint
       # derives the mail dir /exchange/<agent id> from the service identity).
       - PI_MAILBOX=1
+      # Nudge capability (docs/nudge.md): the agent may schedule and stop
+      # its own prompts. No default cadence — the agent decides whether to use it.
+      - PI_NUDGE_TOOL=1
     # Default model (adjust the model ID to taste), and --continue to resume
     # the most recent session automatically (fresh start: /new inside pi):
     # Telemetry coupling (see x-otlp-depends): any agent run brings the
@@ -533,6 +548,9 @@ services:
       # Mailbox bridge: ACTIVE on this agent (PI_MAILBOX=1 - the entrypoint
       # derives the mail dir /exchange/<agent id> from the service identity).
       - PI_MAILBOX=1
+      # Nudge capability (docs/nudge.md): the agent may schedule and stop
+      # its own prompts. No default cadence — the agent decides whether to use it.
+      - PI_NUDGE_TOOL=1
     # Default model (adjust the model ID to taste), and --continue to resume
     # the most recent session automatically (fresh start: /new inside pi):
     # Telemetry coupling (see x-otlp-depends): any agent run brings the
@@ -604,6 +622,9 @@ services:
       # Mailbox bridge: ACTIVE on this agent (PI_MAILBOX=1 - the entrypoint
       # derives the mail dir /exchange/<agent id> from the service identity).
       - PI_MAILBOX=1
+      # Nudge capability (docs/nudge.md): the agent may schedule and stop
+      # its own prompts. No default cadence — the agent decides whether to use it.
+      - PI_NUDGE_TOOL=1
     # Default model (adjust the model ID to taste), and --continue to resume
     # the most recent session automatically (fresh start: /new inside pi):
     # Telemetry coupling (see x-otlp-depends): any agent run brings the
@@ -679,6 +700,9 @@ services:
       # Mailbox bridge: ACTIVE on this agent (PI_MAILBOX=1 - the entrypoint
       # derives the mail dir /exchange/<agent id> from the service identity).
       - PI_MAILBOX=1
+      # Nudge capability (docs/nudge.md): the agent may schedule and stop
+      # its own prompts. No default cadence — the agent decides whether to use it.
+      - PI_NUDGE_TOOL=1
     # Default model (adjust the model ID to taste), and --continue to resume
     # the most recent session automatically (fresh start: /new inside pi):
     # Telemetry coupling (see x-otlp-depends): any agent run brings the
@@ -770,6 +794,9 @@ services:
       # Mailbox bridge: ACTIVE on this agent (PI_MAILBOX=1 - the entrypoint
       # derives the mail dir /exchange/<agent id> from the service identity).
       - PI_MAILBOX=1
+      # Nudge capability (docs/nudge.md): the agent may schedule and stop
+      # its own prompts. No default cadence — the agent decides whether to use it.
+      - PI_NUDGE_TOOL=1
     # Default model (adjust the model ID to taste), and --continue to resume
     # the most recent session automatically (fresh start: /new inside pi):
     # Telemetry coupling (see x-otlp-depends): any agent run brings the
@@ -877,6 +904,9 @@ services:
       # Mailbox bridge: ACTIVE on this agent (PI_MAILBOX=1 - the entrypoint
       # derives the mail dir /exchange/<agent id> from the service identity).
       - PI_MAILBOX=1
+      # Nudge capability (docs/nudge.md): the agent may schedule and stop
+      # its own prompts. No default cadence — the agent decides whether to use it.
+      - PI_NUDGE_TOOL=1
     # Default model (adjust the model ID to taste), and --continue to resume
     # the most recent session automatically (fresh start: /new inside pi):
     # Telemetry coupling (see x-otlp-depends): any agent run brings the
@@ -985,6 +1015,9 @@ services:
       # Mailbox bridge: ACTIVE on this agent (PI_MAILBOX=1 - the entrypoint
       # derives the mail dir /exchange/<agent id> from the service identity).
       - PI_MAILBOX=1
+      # Nudge capability (docs/nudge.md): the agent may schedule and stop
+      # its own prompts. No default cadence — the agent decides whether to use it.
+      - PI_NUDGE_TOOL=1
     # Default model (adjust the model ID to taste), and --continue to resume
     # the most recent session automatically (fresh start: /new inside pi):
     # Telemetry coupling (see x-otlp-depends): any agent run brings the
@@ -1180,6 +1213,9 @@ services:
       - PI_GUARD_POLICY_DIR=/fleet-policy
       # Mailbox bridge: ACTIVE (the entrypoint derives /exchange/<agent id>)
       - PI_MAILBOX=1
+      # Nudge capability (docs/nudge.md): the agent may schedule and stop
+      # its own prompts. No default cadence — the agent decides whether to use it.
+      - PI_NUDGE_TOOL=1
     networks:
       - default
       - proxy-workers-net   # the pool's own proxy: team-independent
@@ -1266,6 +1302,9 @@ services:
       - PI_GUARD_POLICY_DIR=/fleet-policy
       # Mailbox bridge: ACTIVE (the entrypoint derives /exchange/<agent id>)
       - PI_MAILBOX=1
+      # Nudge capability (docs/nudge.md): the agent may schedule and stop
+      # its own prompts. No default cadence — the agent decides whether to use it.
+      - PI_NUDGE_TOOL=1
     networks:
       - default
       - proxy-workers-net   # the pool's own proxy: team-independent
@@ -1352,6 +1391,9 @@ services:
       - PI_GUARD_POLICY_DIR=/fleet-policy
       # Mailbox bridge: ACTIVE (the entrypoint derives /exchange/<agent id>)
       - PI_MAILBOX=1
+      # Nudge capability (docs/nudge.md): the agent may schedule and stop
+      # its own prompts. No default cadence — the agent decides whether to use it.
+      - PI_NUDGE_TOOL=1
     networks:
       - default
       - proxy-workers-net   # the pool's own proxy: team-independent
@@ -1438,6 +1480,9 @@ services:
       - PI_GUARD_POLICY_DIR=/fleet-policy
       # Mailbox bridge: ACTIVE (the entrypoint derives /exchange/<agent id>)
       - PI_MAILBOX=1
+      # Nudge capability (docs/nudge.md): the agent may schedule and stop
+      # its own prompts. No default cadence — the agent decides whether to use it.
+      - PI_NUDGE_TOOL=1
     networks:
       - default
       - proxy-workers-net   # the pool's own proxy: team-independent
