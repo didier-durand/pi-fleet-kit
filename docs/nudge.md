@@ -144,6 +144,37 @@ Env only, per agent, from compose — the fleet's convention.
 - **Visible state**: the footer widget gains `nudge: every 2m 3/20 · 1 skipped`, and
   each tick is a `prompt-trigger-nudge` custom message in the transcript.
 
+## How a nudge appears — and why it is not a user prompt
+
+A nudge is injected with `pi.sendMessage({ customType: "prompt-trigger-nudge", … },
+{ deliverAs: "followUp", triggerTurn: true })`. That makes it a **custom message**,
+not a user message, and the difference is visible in three places:
+
+| Source | Mechanism | Looks like | `agent_start.messageType` |
+|---|---|---|---|
+| a human typing | user message | a typed prompt | `"user"` |
+| **a mailbox delivery** | `pi.sendUserMessage` | a typed prompt, with a `[mailbox …]` header | `"user"` |
+| **a nudge** | `pi.sendMessage` + `customType` | an **extension message**, `display: true` | `"custom"` |
+
+So: **it shows up as a prompt from prompt-trigger, not as a user prompt.** The
+transcript carries the bracketed header (`[prompt-trigger nudge n1 #3/20 · every 5m ·
+since 12:00Z · 13:30:04Z] …`), and with `triggerTurn: true` it starts a turn when the
+agent is idle.
+
+Three consequences, all intended:
+
+- **Hooks keyed on user input do not fire** for a nudge, and prompt templates are not
+  expanded — a nudge cannot accidentally run a `/command` that happens to appear in its
+  text.
+- **It cannot masquerade as a human instruction.** The fleet's attribution rule is that
+  every message says who sent it; a nudge says *prompt-trigger*, and a mailbox message
+  says `[mailbox …]`.
+- **The model still receives the content** as conversation context, which is what
+  `triggerTurn` acts on.
+
+The alternative — `pi.sendUserMessage` — would make a nudge look *typed*, which reads
+as a stronger instruction but destroys exactly the distinction above. It is not used.
+
 ## What the agent sees — and what it can remember
 
 A tick is self-identifying, like the mailbox header:
