@@ -122,6 +122,12 @@ export default function (pi: ExtensionAPI) {
 	// nudge state (docs/nudge.md): a self-triggered prompt on an interval. Off unless
 	// PI_NUDGE_MINUTES is set; persisted next to the mailbox state so a recreated
 	// session resumes the cadence instead of silently losing it.
+	// Reload (SPECS R18): a directive, not a prompt. Pi cannot reload while the agent
+	// is running, and only a COMMAND handler gets the context that can (ctx.reload()).
+	// So a /reload request is recorded, and dispatched as our own command once the
+	// agent settles — the pattern the Pi docs prescribe.
+	let reloadPending = false;
+
 	let nudgeTimer: ReturnType<typeof setInterval> | undefined;
 	// several schedules may coexist (docs/nudge.md): each fires on its own cadence
 	let nudgeStates: NudgeState[] = [];
@@ -458,6 +464,20 @@ export default function (pi: ExtensionAPI) {
 				requeueOrFail(d, claimed, { ...env, attempts: env.attempts + 1 });
 			}
 		};
+		// R18: /reload is a DIRECTIVE — it never reaches the model as a prompt, and it
+		// costs no model call. A REQUEST is answered by the extension itself: waiting
+		// for a turn that will never happen is how a request times out into a failure.
+		if (env.body.trim() === "/reload") {
+			moveTo(claimed, path.join(d, "processed", path.basename(claimed)));
+			ledgerAppend(d, env.id, "handled: reload requested");
+			if (env.type === "request") {
+				const sent = writeReply(d, selfId, env, "reload requested; the runtime reloads when this agent is idle");
+				ledgerAppend(d, env.id, sent ? "replied: reload requested" : "failed: sender unreachable");
+			}
+			requestReload(pi, ctx, `mailbox ${env.id} from ${env.from}`);
+			return;
+		}
+
 		// directives apply to the body, same as legacy (R5)
 		if (env.body === "/new" || env.body.startsWith("/new ")) {
 			const kickoff = env.body === "/new" ? "" : env.body.slice("/new ".length).trim();
@@ -537,6 +557,13 @@ export default function (pi: ExtensionAPI) {
 		}
 		if (!content) {
 			tryDelete(file);
+			return;
+		}
+
+		// Directive: /reload — reload extensions, skills, prompts and context files.
+		if (content === "/reload") {
+			tryDelete(file);
+			requestReload(pi, ctx, `trigger file ${path.basename(file)}`);
 			return;
 		}
 
@@ -708,6 +735,32 @@ export default function (pi: ExtensionAPI) {
 		return stopped === 0 ? `nudge: no schedule ${id ?? ""} to stop`.trim() : `nudge: stopped ${id ?? "all schedules"}`;
 	}
 
+	/** Fire the pending reload: dispatch OUR command, because `expandPromptTemplates:
+	 *  true` runs only registered extension commands — never a built-in name. */
+	function fireReload(pi: ExtensionAPI, ctx: ExtensionContext): void {
+		if (!reloadPending) return;
+		reloadPending = false;
+		pi.appendEntry("prompt-trigger", { event: "reload", at: Date.now() });
+		if (ctx.hasUI) ctx.ui.notify("[prompt-trigger] reloading extensions, skills and prompts", "info");
+		pi.sendUserMessage("/pi-trigger reload", { expandPromptTemplates: true } as never);
+	}
+
+	/** Ask for a reload. Coalesced: a second request while one is pending is DROPPED,
+	 *  not queued — 15 agents reloading their mounts repeatedly is a storm, and the
+	 *  first reload already reads everything. */
+	function requestReload(pi: ExtensionAPI, ctx: ExtensionContext, reason: string): boolean {
+		if (reloadPending) {
+			if (ctx.hasUI) ctx.ui.notify(`[prompt-trigger] reload already pending (${reason}) — ignored`, "warning");
+			pi.appendEntry("prompt-trigger", { event: "reload-coalesced", reason, at: Date.now() });
+			return false;
+		}
+		reloadPending = true;
+		pi.appendEntry("prompt-trigger", { event: "reload-requested", reason, at: Date.now() });
+		if (!nudgeBusy) fireReload(pi, ctx);   // idle: nothing to wait for
+		else if (ctx.hasUI) ctx.ui.notify("[prompt-trigger] reload requested — runs when the agent settles", "info");
+		return true;
+	}
+
 	/** One tick for one schedule. Idle-only: a tick that lands mid-turn is counted as
 	 *  skipped, never queued (docs/nudge.md §Behaviour). */
 	function fireNudge(s: NudgeState, reason: string): void {
@@ -848,6 +901,12 @@ export default function (pi: ExtensionAPI) {
 			}
 		} catch { /* observation must never block a tool result (R1) */ }
 	});
+	pi.on("agent_settled", async (_event, ctx) => {
+		// the documented place to send a command from a handler; a reload requested
+		// mid-turn must wait until nothing is running (Pi cannot reload while it is)
+		if (reloadPending) fireReload(pi, ctx);
+	});
+
 	pi.on("agent_end", async (_event, ctx) => {
 		nudgeBusy = false;
 		busy = false;
@@ -934,6 +993,20 @@ export default function (pi: ExtensionAPI) {
 		handler: (async (args: string, ctx: ExtensionCommandContext) => {
 			const parts = args.trim().split(/\s+/).filter(Boolean);
 			const sub = parts[0] || "list";
+
+			if (sub === "reload") {
+				// TERMINAL: `ctx.reload()` tears this runtime down and reloads every
+				// resource; anything after the await would run from the PRE-reload code.
+				// It is also how an injected `/reload` directive is dispatched, because
+				// only a command handler is given the context that can reload.
+				if (typeof ctx.reload !== "function") {
+					ctx.ui.notify("[prompt-trigger] reload is unavailable in this runtime", "error");
+					return;
+				}
+				reloadPending = false;
+				await ctx.reload();
+				return;
+			}
 			if (sub === "nudge") {
 				const action = parts[1] || "status";
 				const say = (m: string, level: "info" | "warning" = "info") => ctx.ui.notify(`[prompt-trigger] ${m}`, level);

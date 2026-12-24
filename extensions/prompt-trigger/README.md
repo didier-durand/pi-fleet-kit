@@ -46,6 +46,7 @@ The first line of the file may be a control directive:
 
 | First line | Effect | Token cost |
 |---|---|---|
+| `/reload` | Reload extensions, skills, prompts, themes, context files — the way to pick up an edited skill's new description without reopening a tab | zero |
 | `/new` | Start a **fresh session** (empty context, no model call) | zero |
 | `/new <kickoff>` | Fresh session, then `<kickoff>` sent as the first message | kickoff only |
 | anything else | Whole content injected as a user prompt | the prompt |
@@ -84,6 +85,30 @@ schedule a check-in **and stop it when the goal is reached**.
 
 Full design, including why `WHEN_BUSY` was refused and what a nudge can and cannot
 remember: [`docs/nudge.md`](../../docs/nudge.md).
+
+### `/reload`: refreshing skills fleet-wide
+
+`/reload` as a mail body reloads the runtime — extensions, skills, prompts, themes and
+context files. It is a **directive**: it is never injected as a prompt and costs no model
+call.
+
+```bash
+for a in $(utils/list-agents.sh); do
+  extensions/prompt-trigger/send.sh "$a" "/reload" --type=request
+done
+```
+
+Three behaviours worth knowing:
+
+- **A request is answered by the extension immediately** with a fixed reply. The agent
+  produces no turn, so the normal reply path would have timed out into a false failure.
+- **It waits for the agent to settle.** Pi cannot reload while a turn is running, so a
+  request arriving mid-turn is dispatched from `agent_settled`.
+- **It is coalesced.** A second `/reload` while one is pending is dropped with a notice —
+  not queued. Reloads re-read every mounted resource; a queue across 15 agents is a storm.
+
+Cost: the extension restarts itself, so mail counters and dedupe markers reset. Nudge
+schedules survive because they are persisted in `<exchange>/.nudge.json`.
 
 ## What the agent sees
 

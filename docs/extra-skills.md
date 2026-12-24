@@ -283,7 +283,7 @@ the file on disk. The only thing that gets *cached* is the advertisement: each s
 |---|---|
 | the body of `SKILL.md` (instructions) | **none** — the model reads the file when it loads the skill |
 | `scripts/`, `references/`, assets | **none** — same files, same paths |
-| the `description:` (routing) | `/reload` per running tab, or reopen the tab — otherwise the model still sees the old description and may not reach for the skill |
+| the `description:` (routing) | `/reload` — one mail per agent (§7.3), or reopen the tab. Without it the model still sees the old description and may not reach for the skill |
 | `name:` | `/reload` (and beware: `/skill:<name>` changes; a stale tab keeps the old command) |
 | you **added or removed** a skill, or edited `assignments.yml` | `./fleet/apply.sh`, then reopen the affected agents' tabs (§7.1) — the mount set changed |
 
@@ -336,8 +336,9 @@ Costs that must be stated with the feature, not discovered afterwards:
   every mount. One request per agent, coalesced: a second `/reload` directive arriving while
   one is pending is dropped with a notice, not queued.
 
-Prerequisite: `prompt-trigger` ≥ 0.9.0. Until then the routes are `/reload` per tab, or
-`agents_start.sh -R`.
+Shipped in `prompt-trigger` **0.9.0** (SPECS R18): the directive, the `agent_settled`
+deferral, the coalescing and the `/pi-trigger reload` command are in `main` with 129 tests.
+The overlay's refresh matrix (§7.2) therefore has a real channel from day one.
 
 ## 8. Idempotence and the header
 

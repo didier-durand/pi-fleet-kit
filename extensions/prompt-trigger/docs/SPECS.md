@@ -414,6 +414,33 @@ turn, so every doubtful case sends. (Defect and rationale:
   younger than the window — pruning a young marker opens the gap between the
   check and the write that the window exists to close.
 
+### R18 — `/reload` is a directive: a fleet-wide refresh channel
+
+`/reload` as a mail body (or the whole content of a trigger file) reloads extensions, skills,
+prompts, themes and context files. This is the channel for "I edited a skill, refresh the
+agents" without reopening a tab.
+
+- **Directive, not a prompt.** The body is consumed and never injected; no model call is
+  made, and the memo is moved to `processed/` with a ledger note.
+- **A `request` is answered by the extension**, immediately and with fixed text. The agent
+  produces no turn, so a request left to the normal reply path would time out into a false
+  failure. `reply`/`error`-typed envelopes fire the reload with no reply.
+- **Deferred**: Pi cannot reload while the agent is running. A request arriving mid-turn is
+  recorded and dispatched from `agent_settled`.
+- **Coalesced**: while one is pending, a further `/reload` is dropped with a notification and
+  a `reload-coalesced` entry — never queued. Repeated reloads across 15 agents re-read every
+  watched mount; a queue is how that becomes a storm.
+- **The dispatch must be an extension command.** `pi.sendUserMessage(text, {
+  expandPromptTemplates: true })` dispatches *registered extension commands*; the built-in
+  `/reload` is not reachable from a handler. Hence `/pi-trigger reload`.
+- **The command is terminal.** `ctx.reload()` emits `session_shutdown` and rebuilds the
+  runtime; code after the `await` runs from the pre-reload version, so the handler returns
+  immediately.
+- **Costs, stated:** the extension restarts itself — mail counters and dedupe markers reset;
+  nudge schedules survive only because they are persisted in `<exchange>/.nudge.json`. A
+  reload requested by the operator is never lost silently: `reload-requested`, `reload` and
+  `reload-coalesced` are session entries.
+
 ### R17 — Nudge: a self-triggered prompt on an interval
 
 A session may prompt **itself** on a schedule, without occupying a turn. Design and
@@ -500,4 +527,5 @@ rationale: `docs/nudge.md`.
 | 1.4.1 | 2026-11-30 | Didier Durand | the dialog end to end: normative walkthrough of the round trip (send → catch → settle → re-catch) with the writer/asymmetry table; level-1 summary corrected — reply/error envelopes are built by the extension (R12), not `send.sh` |
 | 1.5.0 | 2026-12-01 | Didier Durand | self-identifying deliveries: the delivered prompt carries a mailbox header line (id, sender, correlated-reply recipe); multi-turn tasks specified — first-turn auto-reply is a status, the final report is a --type=reply correlated envelope (shipped v0.4.5) |
 | 1.6.0 | 2026-12-23 | Didier Durand | R16 specified and shipped in v0.7.0: fail-open duplicate-reply suppression (marker written after the send, bounded `PI_REPLY_DEDUPE_WINDOW`, errors and requests never deduped, receiver skips the *injection* but keeps the bookkeeping) — fixes the defect in `docs/duplicate-replies.md` |
+| 1.8.0 | 2026-12-24 | R18 specified and shipped in v0.9.0: `/reload` as a mail directive — directive-only (no model call), request answered by the extension, deferred to `agent_settled`, coalesced, dispatched as `/pi-trigger reload` because only extension commands dispatch from an injected message |
 | 1.7.0 | 2026-12-24 | Didier Durand | R17 specified and shipped in v0.8.0: nudge — a self-triggered prompt on an interval, persisted, capped, idle-only, delivered as followUp, never an envelope (integrates pi-personal's interval-nudge proposal as a feature of this extension rather than a second one) |
