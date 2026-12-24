@@ -437,6 +437,30 @@ calls, and it may only remove what it created.**
 | `volumes:` / `networks:` declared in the file | `docker network create pi-<agent>-<name>` (own prefix) or a network the policy names | nothing is created implicitly |
 | `depends_on`, healthchecks, profiles | not expressible | the skill must poll explicitly |
 
+### Capabilities: refused, and what that costs a scanner
+
+`--cap-add` is refused in every profile, and it is the one refusal a pentest
+workflow will hit repeatedly. The rule is deliberate — a capability is a change to
+what the container *is*, not to what it can reach, and `NET_ADMIN` on a container
+that ever shares a namespace is a host-level problem — but the cost is concrete:
+
+| Capability | Needed for | Without it |
+|---|---|---|
+| `NET_RAW` | SYN / half-open scans, custom packets, ARP | only **connect** scans (`nmap -sT`, `-sV` still work) |
+| `NET_ADMIN` | changing interfaces, routes, iptables *inside* the container | read-only network posture |
+
+So a scanner without capabilities is a **connect-only** scanner: slower, noisier in
+the target's logs, and unable to do half-open or crafted-packet techniques. That is
+a real limitation of the current policy, not a bug — and it is the trade for not
+having a capability policy at all.
+
+A capability grant, if it is ever wanted, needs the same shape as containers and
+networks — a per-agent policy file with an allowlist (`NET_RAW` only, never
+`SYS_ADMIN`/`SYS_PTRACE`/`DAC_READ_SEARCH`) and a floor — and it is an operator
+decision, because it changes the risk class of every container that agent starts.
+It is **not** granted on request, and an agent should report the need rather than
+improvise around it.
+
 ### What the guard does *not* decide
 
 Two of the questions a lab dispatch raises are not the guard's:
