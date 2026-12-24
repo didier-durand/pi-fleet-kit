@@ -56,7 +56,7 @@ One env the guard cannot infer, and which therefore must be declared:
 | Variable | Meaning | Default |
 |---|---|---|
 | `PI_HOST_AGENTS_ROOT` | the **host** path of the agents root (`$PI_FLEET_KIT_HOME/pi-agents`), interpolated by compose | unset → **every bind and every `cp` local side is refused** |
-| `PI_GUARD_EXEC_ALLOW` | comma-separated glob list of containers this agent may `exec`/`cp` into | empty → none |
+| `PI_GUARD_POLICY_DIR` | directory holding `<agent>.allow`, the operator's exec allowlist | `/fleet-policy` |
 | `PI_GUARD_READONLY` | `1` when the proxy runs `POST=0`; used for clear refusals only | unset |
 
 `PI_GUARD_READONLY` is **not** a security control: the proxy is. If the two
@@ -72,9 +72,9 @@ does **not** implement all of it, and an implementer needs to know what is new:
 | profile selection | one profile, `pi-dind-<n>` only | derived: `dind` \| `host-proxy`, unknown refused |
 | verbs allowed | `build`, `run`/`create`, `rm`/`rmi`/`exec`/`logs`/`stop`/`start`/`restart`/`inspect`/`stats`, `ps`/`images`/`version`/`info`/`pull` | **+ `cp`, `top`, `port`, `tag`, `network`, `volume`** (write profile), and a **read subset** that refuses every write verb |
 | `cp` | refused (falls through to "verb not allowed") | allowed with a direction-aware local-path rule |
-| target rule | `pi-<agent>-*` for `rm`/`rmi`/`exec`/`logs`/`stop`/`start`/`restart`/`inspect`/`stats` | same, **plus** the protected floor and `PI_GUARD_EXEC_ALLOW` for `exec`/`cp` |
+| target rule | `pi-<agent>-*` for `rm`/`rmi`/`exec`/`logs`/`stop`/`start`/`restart`/`inspect`/`stats` | same, **plus** the protected floor and the operator's policy file for `exec`/`cp` |
 | workspace root | hardcoded `/pi-agents/<agent>` | `$PI_HOST_AGENTS_ROOT/<agent>` in `host-proxy`; unset ⇒ refuse |
-| new env | — | `PI_HOST_AGENTS_ROOT`, `PI_GUARD_EXEC_ALLOW`, `PI_GUARD_READONLY` |
+| new env | — | `PI_HOST_AGENTS_ROOT`, `PI_GUARD_POLICY_DIR`, `PI_GUARD_READONLY` |
 | startup validation | — | an allowlist pattern matching a protected name aborts the guard |
 | audit | — | one stderr line per `exec`/`cp` |
 
@@ -116,7 +116,7 @@ to the proxy means removing it from `dind-N-net` and dropping its
 | `prune system swarm node plugin context` | refused | refused | refused |
 
 **Read verbs that name a container obey the target rule**, exactly like `exec`:
-protected floor → own prefix → `PI_GUARD_EXEC_ALLOW`. So `inspect`, `logs`,
+protected floor → own prefix → the policy file. So `inspect`, `logs`,
 `stats`, `top` and `port` work on a lab container the allowlist names, and
 `logs pi-review-1` is refused because the fleet is protected.
 
@@ -150,7 +150,7 @@ The prefix rule (`pi-<agent>-*`) is what keeps `exec` off the fleet. It is
 target_ok(name):
   1. name is protected  → REFUSE   (checked first, whatever the allowlist says)
   2. name starts with "<agent>-"   → ALLOW   (own containers, as today)
-  3. name matches a PI_GUARD_EXEC_ALLOW glob → ALLOW
+  3. name matches a pattern in ${PI_GUARD_POLICY_DIR}/<agent>.allow → ALLOW
   4. otherwise → REFUSE
 ```
 
@@ -163,7 +163,7 @@ pi-dind-*            pi-docker-proxy-*
 otlp-collector       jaeger            otel-watchdog
 ```
 
-**Startup validation:** if any `PI_GUARD_EXEC_ALLOW` pattern matches a protected
+**Startup validation:** if any policy pattern matches a protected
 name (e.g. `pi-*`), the guard refuses to run at all. An operator cannot widen the
 grant into the fleet by accident.
 

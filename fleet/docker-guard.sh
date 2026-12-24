@@ -169,23 +169,37 @@ is_protected() {
 
 # validate the allowlist at startup: a pattern that can match a protected name
 # would widen the grant into the fleet — refuse to run at all
+# The allowlist is POLICY, not configuration: PI_GUARD_EXEC_ALLOW lives in the
+# agent's own environment, so an agent can widen it with one `export` (verified:
+# `PI_GUARD_EXEC_ALLOW=artex docker exec artex id` was allowed, which is why that
+# variable no longer exists). The authoritative source is a file the agent cannot
+# write, mounted read-only from the host:
+#   ${PI_GUARD_POLICY_DIR:-/fleet-policy}/<agent>.allow    one pattern per line
+# Missing file ⇒ no foreign exec at all. A security control with no policy is not
+# a control, so this fails closed rather than falling back to something writable.
+allow_patterns() {
+	local f="${PI_GUARD_POLICY_DIR:-/fleet-policy}/${agent}.allow"
+	[[ -r "$f" ]] || return 1
+	awk '!/^[[:space:]]*#/ && NF {print}' "$f"
+}
+
 validate_exec_allow() {
 	local pat p
-	[[ -n "${PI_GUARD_EXEC_ALLOW:-}" ]] || return 0
+	local -a pats=()
+	while IFS= read -r p; do [[ -n "$p" ]] && pats+=("$p"); done < <(allow_patterns || true)
+	(( ${#pats[@]} )) || return 0
 	# The protected floor comes from the generated registry. Without it the floor
 	# is empty, so a broad allowlist (pi-*) would silently reach the fleet: an
 	# allowlist therefore requires the registry, and refuses to run without it.
 	[[ -r "${PI_FLEET_REGISTRY:-/fleet/agent-registry.md}" ]] \
 		|| refuse "PI_GUARD_EXEC_ALLOW is set but the fleet registry (${PI_FLEET_REGISTRY:-/fleet/agent-registry.md}) is unreadable — the protected floor cannot be enforced, so no exec grant can be validated"
-	local IFS=,
-	for pat in $PI_GUARD_EXEC_ALLOW; do
+	for pat in "${pats[@]}"; do
 		[[ -n "$pat" ]] || continue
 		while IFS= read -r p; do
 			# shellcheck disable=SC2254  # glob match is the point
 			case "$p" in $pat) refuse "PI_GUARD_EXEC_ALLOW pattern '$pat' matches the fleet container '$p' — refusing to start" ;; esac
 		done < <(protected_names)
 	done
-	unset IFS
 }
 validate_exec_allow
 
@@ -194,14 +208,12 @@ target_ok() {
 	local n="$1" pat
 	is_protected "$n" && refuse "$n is fleet infrastructure — not a target"
 	case "$n" in "$prefix"*) return 0 ;; esac
-	local IFS=,
-	for pat in ${PI_GUARD_EXEC_ALLOW:-}; do
+	while IFS= read -r pat; do
 		[[ -n "$pat" ]] || continue
 		# shellcheck disable=SC2254
 		case "$n" in $pat) return 0 ;; esac
-	done
-	unset IFS
-	refuse "$n is not yours and not in PI_GUARD_EXEC_ALLOW"
+	done < <(allow_patterns || true)
+	refuse "$n is not yours and not in this agent's exec allowlist (${PI_GUARD_POLICY_DIR:-/fleet-policy}/${agent}.allow — created by the operator on the host, docs/host-proxy.md)"
 }
 
 # rewrite_volume_spec <spec> → prints the (possibly prefixed) spec, or refuses.

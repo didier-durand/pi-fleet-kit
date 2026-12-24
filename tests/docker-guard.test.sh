@@ -27,6 +27,14 @@ exit 1
 STUB403
 chmod +x "$STUB_DIR/docker-403"
 
+# the exec allowlist is a read-only policy FILE (an env var would be
+# agent-writable, which is the hole this replaced)
+POLICY_DIR="$(mktemp -d)"
+printf '# labs the operator authorises\npentest-lab-*\n' > "$POLICY_DIR/pi-worker-a.allow"
+printf 'pentest-lab-*\n' > "$POLICY_DIR/pi-testing-1.allow"
+printf 'pentest-lab-*\n' > "$POLICY_DIR/pi-testing-2.allow"
+trap 'rm -rf "$STUB_DIR" "$POLICY_DIR"' EXIT
+
 pass=0
 fail=0
 
@@ -65,7 +73,7 @@ run_hp() {
 	out="$(PI_AGENT_ID="$agent" DOCKER_HOST="tcp://pi-docker-proxy-${TEAM:-1}:2375" \
 		PI_REAL_DOCKER="$STUB_DIR/docker" PI_DIND_TEAM="${TEAM:-}" \
 		PI_HOST_AGENTS_ROOT="${HP_ROOT-/host/pi-agents}" \
-		PI_GUARD_EXEC_ALLOW="${HP_ALLOW:-}" PI_GUARD_READONLY="${HP_RO:-0}" \
+		PI_GUARD_POLICY_DIR="${HP_POLICY:-$POLICY_DIR}" PI_GUARD_READONLY="${HP_RO:-0}" \
 		PI_PROXY_GRANT="${HP_GRANT-CONTAINERS,EXEC,IMAGES,NETWORKS,POST,ALLOW_START,ALLOW_STOP,ALLOW_RESTARTS}" \
 		PI_FLEET_REGISTRY="${HP_REGISTRY:-$REPO_DIR/fleet/agent-registry.md}" \
 		bash "$GUARD" "$@" 2>&1)"
@@ -258,7 +266,7 @@ run_pool() {
 	out="$(PI_AGENT_ID="$agent" DOCKER_HOST="tcp://pi-docker-proxy-workers:2375" \
 		PI_REAL_DOCKER="$STUB_DIR/docker" PI_DIND_TEAM="${TEAM:-}" \
 		PI_HOST_AGENTS_ROOT="${HP_ROOT-/host/pi-agents}" \
-		PI_GUARD_EXEC_ALLOW="${HP_ALLOW:-}" PI_GUARD_READONLY="${HP_RO:-0}" \
+		PI_GUARD_POLICY_DIR="${HP_POLICY:-$POLICY_DIR}" PI_GUARD_READONLY="${HP_RO:-0}" \
 		PI_PROXY_GRANT="${HP_GRANT-CONTAINERS,EXEC,IMAGES,POST}" \
 		PI_FLEET_REGISTRY="$REPO_DIR/fleet/agent-registry.md" \
 		bash "$GUARD" "$@" 2>&1)"
@@ -309,19 +317,21 @@ TEAM=1 run_hp "restart no allowed"                         exec   pi-testing-1 r
 TEAM=1 run_hp "bind: /workspace rewritten to the host path"  "EXEC run --name pi-testing-1-*-v /host/pi-agents/pi-testing-1:/src alpine ls /src" pi-testing-1 run -v /workspace:/src alpine ls /src
 TEAM=1 run_hp "bind: /workspace/sub rewritten"               "EXEC run --name pi-testing-1-*-v /host/pi-agents/pi-testing-1/runs:/r alpine ls /r" pi-testing-1 run -v /workspace/runs:/r alpine ls /r
 TEAM=1 run_hp "bind: /workspace/../etc still refused"        "must not contain" pi-testing-1 run -v /workspace/../etc:/s alpine ls
-HP_ALLOW=pentest-lab-* TEAM=1 run_hp "cp: /workspace dest rewritten" exec pi-testing-1 cp pentest-lab-1:/x /workspace/03-artifacts/x
+TEAM=1 run_hp "cp: /workspace dest rewritten" exec pi-testing-1 cp pentest-lab-1:/x /workspace/03-artifacts/x
 
 # --- exec / cp targets ------------------------------------------------------
 TEAM=1 run_hp "exec: own container"                        exec   pi-testing-1 exec pi-testing-1-x true
 TEAM=1 run_hp "exec: peer agent refused"                   "fleet infrastructure" pi-testing-1 exec pi-review-1 true
 TEAM=1 run_hp "exec: another agent's prefix refused"       "not yours" pi-testing-1 exec pi-worker-b-x true
-TEAM=1 run_hp "exec: lab without allowlist refused"        "not in PI_GUARD_EXEC_ALLOW" pi-testing-1 exec pentest-lab-1 true
-HP_ALLOW=pentest-lab-* TEAM=1 run_hp "exec: lab allowed by allowlist"  exec pi-testing-1 exec pentest-lab-1 true
-HP_ALLOW=pi-* TEAM=1 run_hp "allowlist matching the fleet aborts"      "matches the fleet container" pi-testing-1 ps
+EMPTY_POLICY="$(mktemp -d)"
+HP_POLICY="$EMPTY_POLICY" TEAM=1 run_hp "exec: lab without a policy file refused" "not in this agent's exec allowlist" pi-testing-1 exec pentest-lab-1 true
+TEAM=1 run_hp "exec: lab allowed by allowlist"  exec pi-testing-1 exec pentest-lab-1 true
+BAD_POLICY="$(mktemp -d)"; printf 'pi-*\n' > "$BAD_POLICY/pi-testing-1.allow"
+HP_POLICY="$BAD_POLICY" TEAM=1 run_hp "policy matching the fleet aborts"  "matches the fleet container" pi-testing-1 ps
 HP_ALLOW=pentest-lab-* HP_REGISTRY=/nonexistent TEAM=1 run_hp "allowlist without the registry refuses to run" "protected floor cannot be enforced" pi-testing-1 ps
-HP_ALLOW=pentest-lab-* TEAM=1 run_hp "cp: extract into workspace"      exec   pi-testing-1 cp pentest-lab-1:/root/loot.json /host/pi-agents/pi-testing-1/loot.json
-HP_ALLOW=pentest-lab-* TEAM=1 run_hp "cp: extract outside workspace refused" "resolves outside your workspace" pi-testing-1 cp pentest-lab-1:/etc/passwd /etc/passwd
-HP_ALLOW=pentest-lab-* TEAM=1 run_hp "cp: stdout allowed"              exec   pi-testing-1 cp pentest-lab-1:/x -
+TEAM=1 run_hp "cp: extract into workspace"      exec   pi-testing-1 cp pentest-lab-1:/root/loot.json /host/pi-agents/pi-testing-1/loot.json
+TEAM=1 run_hp "cp: extract outside workspace refused" "resolves outside your workspace" pi-testing-1 cp pentest-lab-1:/etc/passwd /etc/passwd
+TEAM=1 run_hp "cp: stdout allowed"              exec   pi-testing-1 cp pentest-lab-1:/x -
 HP_ROOT= TEAM=1 run_hp "cp: host root unset refuses"          "PI_HOST_AGENTS_ROOT is unset" pi-testing-1 cp pentest-lab-1:/x /tmp/x
 
 # --- the proxy's grant is the ceiling (BUILD=0, VOLUMES=0, no SYSTEM) ------
@@ -333,7 +343,7 @@ TEAM=1 run_hp "plugin refused"                             "not exposed" pi-test
 
 # --- per-proxy grants: the pool proxy is narrower than the team proxies -----
 HP_GRANT=CONTAINERS,EXEC,IMAGES,POST TEAM=1 run_hp "pool grant: network refused"    "needs NETWORKS=1" pi-worker-a network create lab
-HP_GRANT=CONTAINERS,EXEC,IMAGES,POST HP_ALLOW=pentest-lab-* TEAM=1 run_hp "pool grant: exec still allowed"  exec pi-worker-a exec pentest-lab-1 true
+HP_GRANT=CONTAINERS,EXEC,IMAGES,POST TEAM=1 run_hp "pool grant: exec still allowed"  exec pi-worker-a exec pentest-lab-1 true
 HP_GRANT=CONTAINERS,IMAGES,POST TEAM=1 run_hp "grant without EXEC: exec refused"     "needs EXEC=1" pi-testing-1 exec pentest-lab-1 true
 HP_GRANT= TEAM=1 run_hp "no grant declared: read verb refused"                      "declares no grant" pi-testing-1 ps
 HP_GRANT=IMAGES TEAM=1 run_hp "grant without CONTAINERS: ps refused"                 "needs CONTAINERS=1" pi-testing-1 ps
@@ -351,7 +361,7 @@ cp_audit() {  # cp_audit <name> <expect-substring> <args…>
 	local out
 	out="$(PI_AGENT_ID=pi-worker-a DOCKER_HOST="tcp://pi-docker-proxy-workers:2375" \
 		PI_REAL_DOCKER="$STUB_DIR/docker" PI_HOST_AGENTS_ROOT=/host/pi-agents \
-		PI_GUARD_EXEC_ALLOW=pentest-lab-* PI_PROXY_GRANT=CONTAINERS,EXEC,IMAGES,POST \
+		PI_GUARD_POLICY_DIR="$POLICY_DIR" PI_PROXY_GRANT=CONTAINERS,EXEC,IMAGES,POST \
 		PI_FLEET_REGISTRY="$REPO_DIR/fleet/agent-registry.md" \
 		bash "$GUARD" "$@" 2>&1)"
 	if [[ "$out" == *"$expect"* ]]; then
@@ -369,14 +379,14 @@ cp_audit "audit: injection shows → container ← host" \
 	cp /workspace/p pentest-lab-1:/tmp/p
 
 # --- read verbs honour the allowlist; mutating verbs do not ------------------
-HP_ALLOW=pentest-lab-* TEAM=1 run_hp "inspect a lab container (allowlist)"   exec pi-worker-a inspect pentest-lab-1
-HP_ALLOW=pentest-lab-* TEAM=1 run_hp "logs a lab container (allowlist)"      exec pi-worker-a logs --tail 5 pentest-lab-1
-HP_ALLOW=pentest-lab-* TEAM=1 run_hp "stats a lab container (allowlist)"     exec pi-worker-a stats pentest-lab-1
-HP_ALLOW=pentest-lab-* TEAM=1 run_hp "rm a lab container refused"            "never modified" pi-worker-a rm pentest-lab-1
-HP_ALLOW=pentest-lab-* TEAM=1 run_hp "stop a lab container refused"          "never modified" pi-worker-a stop pentest-lab-1
-HP_ALLOW=pentest-lab-* TEAM=1 run_hp "inspect the fleet refused"             "fleet infrastructure" pi-worker-a inspect pi-review-1
-HP_ALLOW=pentest-lab-* TEAM=1 run_hp "inspect a peer prefix refused"         "not in PI_GUARD_EXEC_ALLOW" pi-worker-a inspect pi-worker-b-x
-TEAM=1 run_hp "inspect a lab without allowlist refused"                      "not in PI_GUARD_EXEC_ALLOW" pi-worker-a inspect pentest-lab-1
+TEAM=1 run_hp "inspect a lab container (allowlist)"   exec pi-worker-a inspect pentest-lab-1
+TEAM=1 run_hp "logs a lab container (allowlist)"      exec pi-worker-a logs --tail 5 pentest-lab-1
+TEAM=1 run_hp "stats a lab container (allowlist)"     exec pi-worker-a stats pentest-lab-1
+TEAM=1 run_hp "rm a lab container refused"            "never modified" pi-worker-a rm pentest-lab-1
+TEAM=1 run_hp "stop a lab container refused"          "never modified" pi-worker-a stop pentest-lab-1
+TEAM=1 run_hp "inspect the fleet refused"             "fleet infrastructure" pi-worker-a inspect pi-review-1
+TEAM=1 run_hp "inspect a peer prefix refused"                              "not in this agent's exec allowlist" pi-worker-a inspect pi-worker-b-x
+HP_POLICY="$EMPTY_POLICY" TEAM=1 run_hp "inspect a lab without a policy file refused" "not in this agent's exec allowlist" pi-worker-a inspect pentest-lab-1
 
 # --- the refusal must be actionable: proxy name, flag, remedy ---------------
 TEAM=1 run_hp "refusal names the proxy"                  "[proxy pi-docker-proxy-1]" pi-testing-1 build -t x .

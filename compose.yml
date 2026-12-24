@@ -831,6 +831,8 @@ services:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-exchange:/exchange
       # Fleet registry + shared fleet-level files (read-only):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/fleet:/fleet:ro
+      # the operator's exec allowlist — read-only, so an agent cannot widen it:
+      - ${PI_FLEET_KIT_HOME:-$HOME}/.guard:/fleet-policy:ro
       # Agent signing key (the signing mandate — see docs/signing-attribution.md):
       - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing:/home/pi/.ssh/signing_key:ro
     environment:
@@ -859,8 +861,10 @@ services:
       # The sections this agent's proxy actually grants — the guard refuses
       # anything outside it (check-compose-consistency keeps the two in step):
       - PI_PROXY_GRANT=CONTAINERS,EXEC,IMAGES,NETWORKS,POST,ALLOW_START,ALLOW_STOP,ALLOW_RESTARTS
-      # Containers this agent may exec into / copy from, beyond its own:
-      - PI_GUARD_EXEC_ALLOW=pentest-lab-*
+      # The exec allowlist is POLICY, not configuration: it lives in a file the
+      # agent cannot write, mounted read-only below (docs/host-proxy.md). An env
+      # var here would be agent-writable, i.e. not a boundary.
+      - PI_GUARD_POLICY_DIR=/fleet-policy
       # Home team for the guard's boundary check (the name has no
       # numeric suffix to infer it from):
       # Home team for the guard's boundary check (the name has no
@@ -935,6 +939,8 @@ services:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-exchange:/exchange
       # Fleet registry + shared fleet-level files (read-only):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/fleet:/fleet:ro
+      # the operator's exec allowlist — read-only, so an agent cannot widen it:
+      - ${PI_FLEET_KIT_HOME:-$HOME}/.guard:/fleet-policy:ro
       # Agent signing key (the signing mandate — see docs/signing-attribution.md):
       - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing:/home/pi/.ssh/signing_key:ro
     environment:
@@ -963,8 +969,10 @@ services:
       # The sections this agent's proxy actually grants — the guard refuses
       # anything outside it (check-compose-consistency keeps the two in step):
       - PI_PROXY_GRANT=CONTAINERS,EXEC,IMAGES,NETWORKS,POST,ALLOW_START,ALLOW_STOP,ALLOW_RESTARTS
-      # Containers this agent may exec into / copy from, beyond its own:
-      - PI_GUARD_EXEC_ALLOW=pentest-lab-*
+      # The exec allowlist is POLICY, not configuration: it lives in a file the
+      # agent cannot write, mounted read-only below (docs/host-proxy.md). An env
+      # var here would be agent-writable, i.e. not a boundary.
+      - PI_GUARD_POLICY_DIR=/fleet-policy
       # Home team for the guard's boundary check (the name has no
       # numeric suffix to infer it from):
       # Home team for the guard's boundary check (the name has no
@@ -1136,6 +1144,8 @@ services:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-exchange:/exchange
       # Fleet registry + shared fleet-level files (read-only):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/fleet:/fleet:ro
+      # the operator's exec allowlist — read-only, so an agent cannot widen it:
+      - ${PI_FLEET_KIT_HOME:-$HOME}/.guard:/fleet-policy:ro
       # Agent signing key (the signing mandate):
       - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing:/home/pi/.ssh/signing_key:ro
     environment:
@@ -1164,8 +1174,10 @@ services:
       # The sections this agent's proxy actually grants — the guard refuses
       # anything outside it (check-compose-consistency keeps the two in step):
       - PI_PROXY_GRANT=CONTAINERS,EXEC,IMAGES,POST
-      # Containers this agent may exec into / copy from, beyond its own:
-      - PI_GUARD_EXEC_ALLOW=pentest-lab-*
+      # The exec allowlist is POLICY, not configuration: it lives in a file the
+      # agent cannot write, mounted read-only below (docs/host-proxy.md). An env
+      # var here would be agent-writable, i.e. not a boundary.
+      - PI_GUARD_POLICY_DIR=/fleet-policy
       # Mailbox bridge: ACTIVE (the entrypoint derives /exchange/<agent id>)
       - PI_MAILBOX=1
     networks:
@@ -1218,6 +1230,8 @@ services:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-exchange:/exchange
       # Fleet registry + shared fleet-level files (read-only):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/fleet:/fleet:ro
+      # the operator's exec allowlist — read-only, so an agent cannot widen it:
+      - ${PI_FLEET_KIT_HOME:-$HOME}/.guard:/fleet-policy:ro
       # Agent signing key (the signing mandate):
       - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing:/home/pi/.ssh/signing_key:ro
     environment:
@@ -1246,8 +1260,10 @@ services:
       # The sections this agent's proxy actually grants — the guard refuses
       # anything outside it (check-compose-consistency keeps the two in step):
       - PI_PROXY_GRANT=CONTAINERS,EXEC,IMAGES,POST
-      # Containers this agent may exec into / copy from, beyond its own:
-      - PI_GUARD_EXEC_ALLOW=pentest-lab-*
+      # The exec allowlist is POLICY, not configuration: it lives in a file the
+      # agent cannot write, mounted read-only below (docs/host-proxy.md). An env
+      # var here would be agent-writable, i.e. not a boundary.
+      - PI_GUARD_POLICY_DIR=/fleet-policy
       # Mailbox bridge: ACTIVE (the entrypoint derives /exchange/<agent id>)
       - PI_MAILBOX=1
     networks:
@@ -1300,6 +1316,8 @@ services:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-exchange:/exchange
       # Fleet registry + shared fleet-level files (read-only):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/fleet:/fleet:ro
+      # the operator's exec allowlist — read-only, so an agent cannot widen it:
+      - ${PI_FLEET_KIT_HOME:-$HOME}/.guard:/fleet-policy:ro
       # Agent signing key (the signing mandate):
       - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing:/home/pi/.ssh/signing_key:ro
     environment:
@@ -1328,8 +1346,10 @@ services:
       # The sections this agent's proxy actually grants — the guard refuses
       # anything outside it (check-compose-consistency keeps the two in step):
       - PI_PROXY_GRANT=CONTAINERS,EXEC,IMAGES,POST
-      # Containers this agent may exec into / copy from, beyond its own:
-      - PI_GUARD_EXEC_ALLOW=pentest-lab-*
+      # The exec allowlist is POLICY, not configuration: it lives in a file the
+      # agent cannot write, mounted read-only below (docs/host-proxy.md). An env
+      # var here would be agent-writable, i.e. not a boundary.
+      - PI_GUARD_POLICY_DIR=/fleet-policy
       # Mailbox bridge: ACTIVE (the entrypoint derives /exchange/<agent id>)
       - PI_MAILBOX=1
     networks:
@@ -1382,6 +1402,8 @@ services:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-exchange:/exchange
       # Fleet registry + shared fleet-level files (read-only):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/fleet:/fleet:ro
+      # the operator's exec allowlist — read-only, so an agent cannot widen it:
+      - ${PI_FLEET_KIT_HOME:-$HOME}/.guard:/fleet-policy:ro
       # Agent signing key (the signing mandate):
       - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing:/home/pi/.ssh/signing_key:ro
     environment:
@@ -1410,8 +1432,10 @@ services:
       # The sections this agent's proxy actually grants — the guard refuses
       # anything outside it (check-compose-consistency keeps the two in step):
       - PI_PROXY_GRANT=CONTAINERS,EXEC,IMAGES,POST
-      # Containers this agent may exec into / copy from, beyond its own:
-      - PI_GUARD_EXEC_ALLOW=pentest-lab-*
+      # The exec allowlist is POLICY, not configuration: it lives in a file the
+      # agent cannot write, mounted read-only below (docs/host-proxy.md). An env
+      # var here would be agent-writable, i.e. not a boundary.
+      - PI_GUARD_POLICY_DIR=/fleet-policy
       # Mailbox bridge: ACTIVE (the entrypoint derives /exchange/<agent id>)
       - PI_MAILBOX=1
     networks:
