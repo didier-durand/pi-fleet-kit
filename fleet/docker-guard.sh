@@ -143,8 +143,8 @@ in_ws() {
 # listed literally. Read once, used by exec/cp target validation.
 protected_names() {
 	{
-		[[ -r /fleet/agent-registry.md ]] &&
-			awk -F'|' '/^\| pi-/{gsub(/ /, "", $2); print $2}' /fleet/agent-registry.md
+		[[ -r "${PI_FLEET_REGISTRY:-/fleet/agent-registry.md}" ]] &&
+			awk -F'|' '/^\| pi-/{gsub(/ /, "", $2); print $2}' "${PI_FLEET_REGISTRY:-/fleet/agent-registry.md}"
 		printf '%s\n' pi-dind-1 pi-dind-2 pi-docker-proxy-1 pi-docker-proxy-2 \
 			otlp-collector jaeger otel-watchdog
 	} 2>/dev/null | sort -u
@@ -163,6 +163,11 @@ is_protected() {
 validate_exec_allow() {
 	local pat p
 	[[ -n "${PI_GUARD_EXEC_ALLOW:-}" ]] || return 0
+	# The protected floor comes from the generated registry. Without it the floor
+	# is empty, so a broad allowlist (pi-*) would silently reach the fleet: an
+	# allowlist therefore requires the registry, and refuses to run without it.
+	[[ -r "${PI_FLEET_REGISTRY:-/fleet/agent-registry.md}" ]] \
+		|| refuse "PI_GUARD_EXEC_ALLOW is set but the fleet registry (${PI_FLEET_REGISTRY:-/fleet/agent-registry.md}) is unreadable — the protected floor cannot be enforced, so no exec grant can be validated"
 	local IFS=,
 	for pat in $PI_GUARD_EXEC_ALLOW; do
 		[[ -n "$pat" ]] || continue

@@ -58,6 +58,7 @@ run_hp() {
 		PI_REAL_DOCKER="$STUB_DIR/docker" PI_DIND_TEAM="${TEAM:-}" \
 		PI_HOST_AGENTS_ROOT="${HP_ROOT-/host/pi-agents}" \
 		PI_GUARD_EXEC_ALLOW="${HP_ALLOW:-}" PI_GUARD_READONLY="${HP_RO:-0}" \
+		PI_FLEET_REGISTRY="${HP_REGISTRY:-$REPO_DIR/fleet/agent-registry.md}" \
 		bash "$GUARD" "$@" 2>&1)"
 	rc=$?
 	# the audit line ([guard] exec …) is expected output, not the result
@@ -275,6 +276,7 @@ TEAM=1 run_hp "exec: another agent's prefix refused"       "not yours" pi-testin
 TEAM=1 run_hp "exec: lab without allowlist refused"        "not in PI_GUARD_EXEC_ALLOW" pi-testing-1 exec pentest-lab-1 true
 HP_ALLOW=pentest-lab-* TEAM=1 run_hp "exec: lab allowed by allowlist"  exec pi-testing-1 exec pentest-lab-1 true
 HP_ALLOW=pi-* TEAM=1 run_hp "allowlist matching the fleet aborts"      "matches the fleet container" pi-testing-1 ps
+HP_ALLOW=pentest-lab-* HP_REGISTRY=/nonexistent TEAM=1 run_hp "allowlist without the registry refuses to run" "protected floor cannot be enforced" pi-testing-1 ps
 HP_ALLOW=pentest-lab-* TEAM=1 run_hp "cp: extract into workspace"      exec   pi-testing-1 cp pentest-lab-1:/root/loot.json /host/pi-agents/pi-testing-1/loot.json
 HP_ALLOW=pentest-lab-* TEAM=1 run_hp "cp: extract outside workspace refused" "resolves outside your workspace" pi-testing-1 cp pentest-lab-1:/etc/passwd /etc/passwd
 HP_ALLOW=pentest-lab-* TEAM=1 run_hp "cp: stdout allowed"              exec   pi-testing-1 cp pentest-lab-1:/x -
