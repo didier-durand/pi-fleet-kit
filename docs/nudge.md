@@ -60,7 +60,7 @@ silently disappears is a trap: the agent believes it is polling and nothing fire
 So the schedule lives in the agent's exchange dir, next to the mailbox state:
 
 ```text
-<exchange>/<agent>/.nudge.json     { minutes, text, max_ticks, ticks, skipped, lane, started_at }
+<exchange>/<agent>/.nudge.json     [ { id, minutes, text, maxTicks, ticks, skipped, startedAt, nextAt }, … ]
 ```
 
 Loaded at `session_start`, written on every start/stop/tick. A restart resumes the
@@ -126,7 +126,12 @@ Env only, per agent, from compose — the fleet's convention.
   carried over. One fewer way to misconfigure.
 - **Hard tick budget**: at `max_ticks` the schedule stops itself and records why. Every
   tick is a paid model call; an unbounded self-scheduled loop is a bill.
-- **One schedule per session**: starting a second replaces the first (and says so).
+- **Several schedules coexist** (up to `NUDGE_MAX_SCHEDULES = 4`), each with its own
+  cadence, text, budget and id (`n1`, `n2`, …). One 1 s ticker compares every
+  schedule's `nextAt` to the clock — N timers would be N things to cancel on shutdown,
+  and the granularity is irrelevant next to the 6 s floor. A new `start` **adds** a
+  schedule; it never replaces one. The cap is what keeps "piling up" from becoming an
+  unbounded bill: every tick is a paid model call.
 - **`unref()` the timer** so a headless `pi -p` run still exits promptly, and
   `clearInterval` on `session_shutdown` — which **keeps** `.nudge.json`, because the
   next session resumes from it. Only `/pi-trigger nudge off` (or the tool's
@@ -167,10 +172,10 @@ appends a session entry with the reason, so a model-started schedule is auditabl
 ## Operator surface
 
 ```text
-/pi-trigger nudge status              # on/off, interval, ticks, skipped, next in Ns
-/pi-trigger nudge on [minutes] [text] # start (defaults from env)
-/pi-trigger nudge off                 # stop, recorded with the reason
-/pi-trigger nudge now                 # fire one tick immediately, no schedule
+/pi-trigger nudge status              # every schedule: id, cadence, ticks/budget, skipped
+/pi-trigger nudge on [minutes] [text] # ADD a schedule (defaults from env), prints its id
+/pi-trigger nudge off [id]            # stop one (or all), recorded with the reason
+/pi-trigger nudge now [id]            # fire one tick immediately (first schedule by default)
 ```
 
 The model-callable tool (when enabled) exposes the same actions with validation in
@@ -182,6 +187,9 @@ not applied to tool arguments.
 | Case | Assertion |
 |---|---|
 | interval fires | with an injected clock, N ticks produce N messages |
+| several schedules | two schedules with different cadences fire independently, each with its own id |
+| the cap | a fifth `start` is refused, naming the running ids |
+| migration | the single-object file written by 0.8.0 loads as one schedule |
 | skip while busy | a tick during a turn increments *skipped*, delivers nothing |
 | tick budget | at `max_ticks` the schedule stops and records the reason |
 | persistence | a new session loads `.nudge.json` and resumes with its counters |

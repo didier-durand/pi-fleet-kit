@@ -37,13 +37,22 @@ export interface NudgeConfig {
 }
 
 export interface NudgeState {
+	/** Stable id, so a schedule can be stopped by name (`n1`, `n2`, …). */
+	id: string;
 	minutes: number;
 	text: string;
 	maxTicks: number;
 	ticks: number;
 	skipped: number;
 	startedAt: number;
+	/** Absolute time of the next tick — the scheduler compares it to `now`. */
+	nextAt: number;
 }
+
+/** Several schedules may coexist (a 5-minute poll AND a 30-minute check-in), each
+ *  firing on its own cadence. The cap is what keeps "piling up" from becoming an
+ *  unbounded bill: every tick is a paid model call. */
+export const NUDGE_MAX_SCHEDULES = 4;
 
 const num = (raw: string | undefined): number | null => {
 	if (raw === undefined || raw.trim() === "") return null;
@@ -78,17 +87,29 @@ export function nudgeConfigFromEnv(env: NodeJS.ProcessEnv = process.env): NudgeC
 export function nudgePrompt(state: NudgeState, tick: number, nowMs: number): string {
 	const stamp = new Date(nowMs).toISOString().slice(11, 19);
 	const every = state.minutes < 1 ? `${Math.round(state.minutes * 60)}s` : `${state.minutes}m`;
-	return `[prompt-trigger nudge #${tick}/${state.maxTicks} · every ${every} · ${stamp}Z] ${state.text}`;
+	const id = state.id !== "" ? ` ${state.id}` : "";
+	return `[prompt-trigger nudge${id} #${tick}/${state.maxTicks} · every ${every} · ${stamp}Z] ${state.text}`;
 }
 
 const statePath = (exchangeDir: string) => path.join(exchangeDir, ".nudge.json");
 
-/** Load a persisted schedule. Returns null when absent or unreadable (fail-open: a
- *  broken file must not prevent the agent from working, it only loses the cadence). */
-export function loadNudgeState(exchangeDir: string): NudgeState | null {
+/** Load the persisted schedules. Returns [] when absent or unreadable (fail-open: a
+ *  broken file must not prevent the agent from working, it only loses the cadence).
+ *  Accepts the single-object form written by 0.8.0 and wraps it. */
+export function loadNudgeStates(exchangeDir: string): NudgeState[] {
 	try {
 		const raw = fs.readFileSync(statePath(exchangeDir), "utf8");
-		const s = JSON.parse(raw) as Partial<NudgeState>;
+		const parsed = JSON.parse(raw) as unknown;
+		const list = Array.isArray(parsed) ? parsed : [parsed];
+		return list.map((x) => normalise(x)).filter((x): x is NudgeState => x !== null);
+	} catch {
+		return [];
+	}
+}
+
+function normalise(input: unknown): NudgeState | null {
+	try {
+		const s = input as Partial<NudgeState>;
 		if (
 			typeof s.minutes !== "number" || s.minutes < NUDGE_MIN_MINUTES ||
 			typeof s.maxTicks !== "number" || s.maxTicks < 1 ||
@@ -96,13 +117,16 @@ export function loadNudgeState(exchangeDir: string): NudgeState | null {
 		) {
 			return null;
 		}
+		const startedAt = typeof s.startedAt === "number" ? s.startedAt : Date.now();
 		return {
+			id: typeof s.id === "string" && s.id !== "" ? s.id : "n1",
 			minutes: s.minutes,
 			text: typeof s.text === "string" && s.text !== "" ? s.text : NUDGE_DEFAULT_TEXT,
 			maxTicks: Math.min(s.maxTicks, NUDGE_MAX_TICKS_CAP),
 			ticks: s.ticks,
 			skipped: s.skipped,
-			startedAt: typeof s.startedAt === "number" ? s.startedAt : Date.now(),
+			startedAt,
+			nextAt: typeof s.nextAt === "number" ? s.nextAt : startedAt + s.minutes * 60_000,
 		};
 	} catch {
 		return null;
@@ -111,11 +135,11 @@ export function loadNudgeState(exchangeDir: string): NudgeState | null {
 
 /** Persist the schedule. Best effort: without an exchange dir the cadence still runs,
  *  it just does not survive the session — and the caller says so once. */
-export function saveNudgeState(exchangeDir: string, state: NudgeState): boolean {
+export function saveNudgeStates(exchangeDir: string, states: NudgeState[]): boolean {
 	try {
 		fs.mkdirSync(exchangeDir, { recursive: true });
 		const tmp = `${statePath(exchangeDir)}.tmp-${process.pid}`;
-		fs.writeFileSync(tmp, JSON.stringify(state, null, 2) + "\n");
+		fs.writeFileSync(tmp, JSON.stringify(states, null, 2) + "\n");
 		fs.renameSync(tmp, statePath(exchangeDir));
 		return true;
 	} catch {
@@ -124,7 +148,7 @@ export function saveNudgeState(exchangeDir: string, state: NudgeState): boolean 
 }
 
 /** Remove the persisted schedule — `nudge off`, not a shutdown (docs/nudge.md). */
-export function clearNudgeState(exchangeDir: string): void {
+export function clearNudgeStates(exchangeDir: string): void {
 	try {
 		fs.unlinkSync(statePath(exchangeDir));
 	} catch {
@@ -132,11 +156,52 @@ export function clearNudgeState(exchangeDir: string): void {
 	}
 }
 
-/** The footer line: the cadence and its counters, visible without a lookup. */
-export function nudgeStatusLine(state: NudgeState | null, running: boolean): string {
-	if (state === null) return "nudge: off";
-	const every = state.minutes < 1 ? `${Math.round(state.minutes * 60)}s` : `${state.minutes}m`;
-	if (!running) return `nudge: off (${state.ticks}/${state.maxTicks} fired, ${state.skipped} skipped)`;
-	const skipped = state.skipped > 0 ? ` · ${state.skipped} skipped` : "";
-	return `nudge: every ${every} ${state.ticks}/${state.maxTicks}${skipped}`;
+const every = (minutes: number) => (minutes < 1 ? `${Math.round(minutes * 60)}s` : `${minutes}m`);
+
+/** One schedule, one line: `n1 every 5m 3/10 · 1 skipped`. */
+export function scheduleLine(s: NudgeState): string {
+	const skipped = s.skipped > 0 ? ` · ${s.skipped} skipped` : "";
+	return `${s.id} every ${every(s.minutes)} ${s.ticks}/${s.maxTicks}${skipped}`;
+}
+
+/** The footer line: every schedule and its counters, visible without a lookup. */
+export function nudgeStatusLine(states: NudgeState[]): string {
+	if (states.length === 0) return "nudge: off";
+	return `nudge: ${states.map(scheduleLine).join(" · ")}`;
+}
+
+/** Which schedules are due at `nowMs`. Pure, so the scheduler's timing is testable
+ *  without a real clock. */
+export function dueSchedules(states: NudgeState[], nowMs: number): NudgeState[] {
+	return states.filter((s) => s.nextAt <= nowMs);
+}
+
+/** Advance a schedule after a tick: count it, and either budget it out or set the
+ *  next due time. Returns null when the schedule is finished. */
+export function advanceSchedule(s: NudgeState, nowMs: number): NudgeState | null {
+	const ticks = s.ticks + 1;
+	if (ticks >= s.maxTicks) return null;
+	return { ...s, ticks, nextAt: nowMs + s.minutes * 60_000 };
+}
+
+/** A new schedule, with the next id free in the list (`n1`, `n2`, …). */
+export function newSchedule(
+	states: NudgeState[],
+	minutes: number,
+	text: string,
+	maxTicks: number,
+	nowMs: number,
+): NudgeState {
+	let n = 1;
+	while (states.some((s) => s.id === `n${n}`)) n += 1;
+	return {
+		id: `n${n}`,
+		minutes,
+		text,
+		maxTicks: Math.min(Math.max(1, Math.floor(maxTicks)), NUDGE_MAX_TICKS_CAP),
+		ticks: 0,
+		skipped: 0,
+		startedAt: nowMs,
+		nextAt: nowMs + minutes * 60_000,
+	};
 }

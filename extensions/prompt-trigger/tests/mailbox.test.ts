@@ -1153,7 +1153,9 @@ test("a re-sent REQUEST is never deduped, and a request may not carry a correlat
 // --- nudge: the scheduler inside the extension (docs/nudge.md, R17) ---------
 
 test("nudge: fires while idle, skips while busy, stops at the tick budget", { timeout: 10000 }, async (t) => {
-	t.mock.timers.enable({ apis: ["setInterval"] });
+	// Date must be mocked too: the scheduler compares each schedule's `nextAt` to the
+	// wall clock, so a mocked interval alone would fire against a frozen clock.
+	t.mock.timers.enable({ apis: ["setInterval", "Date"] });
 	const { root, dirA } = makeFleet();
 	process.env.PI_TRIGGER_DIR = dirA;
 	process.env.PI_NUDGE_MINUTES = "0.1"; // 6 s
@@ -1166,6 +1168,11 @@ test("nudge: fires while idle, skips while busy, stops at the tick budget", { ti
 		t.mock.timers.tick(6000);
 		await SETTLE();
 		assert.equal(nudges().length, 1, "an idle tick fires");
+		// mid-run the file carries the counters (ticks 1, skipped 0)
+		const mid = JSON.parse(fs.readFileSync(path.join(dirA, ".nudge.json"), "utf8"));
+		assert.equal(mid.length, 1);
+		assert.equal(mid[0].ticks, 1);
+		assert.equal(mid[0].id, "n1");
 		// busy: a tick during a turn is skipped, not queued
 		await h.handlers.agent_start(null, h.ctx);
 		t.mock.timers.tick(6000);
@@ -1179,10 +1186,10 @@ test("nudge: fires while idle, skips while busy, stops at the tick budget", { ti
 		t.mock.timers.tick(6000);
 		await SETTLE();
 		assert.equal(nudges().length, 2, "the budget stops the schedule");
-		// the persisted state carries the counters, and the skip is recorded
+		// the budget exhausted the schedule, so the persisted list is empty and the
+		// session entry carries the record (the file is state, not a log)
 		const persisted = JSON.parse(fs.readFileSync(path.join(dirA, ".nudge.json"), "utf8"));
-		assert.equal(persisted.ticks, 2);
-		assert.equal(persisted.skipped, 1);
+		assert.deepEqual(persisted, [], "an exhausted schedule leaves the state file");
 	} finally {
 		delete process.env.PI_TRIGGER_DIR;
 		delete process.env.PI_NUDGE_MINUTES;

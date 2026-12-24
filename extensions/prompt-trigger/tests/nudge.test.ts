@@ -13,15 +13,19 @@ import * as os from "node:os";
 import * as path from "node:path";
 import {
 	NUDGE_DEFAULT_MAX_TICKS,
+	NUDGE_MAX_SCHEDULES,
+	advanceSchedule,
+	dueSchedules,
+	newSchedule,
 	NUDGE_DEFAULT_TEXT,
 	NUDGE_MAX_TICKS_CAP,
 	NUDGE_MIN_MINUTES,
-	clearNudgeState,
-	loadNudgeState,
+	clearNudgeStates,
+	loadNudgeStates,
 	nudgeConfigFromEnv,
 	nudgePrompt,
 	nudgeStatusLine,
-	saveNudgeState,
+	saveNudgeStates,
 	type NudgeState,
 } from "../src/nudge.ts";
 
@@ -29,12 +33,14 @@ const T0 = 1_800_000_000_000;
 const dir = () => fs.mkdtempSync(path.join(os.tmpdir(), "nudge-"));
 
 const state = (over: Partial<NudgeState> = {}): NudgeState => ({
+	id: "n1",
 	minutes: 2,
 	text: "check",
 	maxTicks: 20,
 	ticks: 0,
 	skipped: 0,
 	startedAt: T0,
+	nextAt: T0 + 120_000,
 	...over,
 });
 
@@ -76,7 +82,7 @@ test("the tool is off unless explicitly enabled", () => {
 
 test("the prompt identifies itself: tick, budget, cadence, time", () => {
 	const p = nudgePrompt(state({ minutes: 2, maxTicks: 20, text: "look" }), 3, T0);
-	assert.match(p, /^\[prompt-trigger nudge #3\/20 · every 2m · \d\d:\d\d:\d\dZ\] look$/);
+	assert.match(p, /^\[prompt-trigger nudge n1 #3\/20 · every 2m · \d\d:\d\d:\d\dZ\] look$/, "the id is in the prompt: several schedules can be running");
 	// sub-minute cadences read in seconds, not "0.1m"
 	assert.match(nudgePrompt(state({ minutes: 0.5 }), 1, T0), /every 30s/);
 });
@@ -88,32 +94,78 @@ test("the default text is a check-in, not an instruction to act", () => {
 test("persistence: a schedule survives a restart with its counters", () => {
 	const d = dir();
 	const s = state({ ticks: 4, skipped: 2 });
-	assert.equal(saveNudgeState(d, s), true);
-	const back = loadNudgeState(d);
-	assert.deepEqual(back, s);
+	assert.equal(saveNudgeStates(d, [s]), true);
+	const back = loadNudgeStates(d);
+	assert.equal(back.length, 1);
+	assert.equal(back[0].ticks, s.ticks);
+	assert.equal(back[0].skipped, s.skipped);
 });
 
 test("persistence: absent or corrupt state is null, never a throw", () => {
 	const d = dir();
-	assert.equal(loadNudgeState(d), null);
+	assert.deepEqual(loadNudgeStates(d), []);
 	fs.writeFileSync(path.join(d, ".nudge.json"), "{not json");
-	assert.equal(loadNudgeState(d), null);
+	assert.deepEqual(loadNudgeStates(d), []);
 	fs.writeFileSync(path.join(d, ".nudge.json"), JSON.stringify({ minutes: 0.01, maxTicks: 5, ticks: 0, skipped: 0 }));
-	assert.equal(loadNudgeState(d), null, "a sub-floor interval in the file is refused too");
+	assert.deepEqual(loadNudgeStates(d), [], "a sub-floor interval in the file is refused too");
 });
 
 test("off removes the file; a shutdown does not (different events)", () => {
 	const d = dir();
-	saveNudgeState(d, state());
-	clearNudgeState(d);
-	assert.equal(loadNudgeState(d), null);
+	saveNudgeStates(d, [state()]);
+	clearNudgeStates(d);
+	assert.deepEqual(loadNudgeStates(d), []);
 	// clearing twice is not an error
-	clearNudgeState(d);
+	clearNudgeStates(d);
 });
 
 test("the footer line shows the cadence and the counters", () => {
-	assert.equal(nudgeStatusLine(null, false), "nudge: off");
-	assert.equal(nudgeStatusLine(state({ ticks: 3 }), true), "nudge: every 2m 3/20");
-	assert.equal(nudgeStatusLine(state({ ticks: 3, skipped: 1 }), true), "nudge: every 2m 3/20 · 1 skipped");
-	assert.equal(nudgeStatusLine(state({ ticks: 3 }), false), "nudge: off (3/20 fired, 0 skipped)");
+	assert.equal(nudgeStatusLine([]), "nudge: off");
+	assert.equal(nudgeStatusLine([state({ ticks: 3 })]), "nudge: n1 every 2m 3/20");
+	assert.equal(nudgeStatusLine([state({ ticks: 3, skipped: 1 })]), "nudge: n1 every 2m 3/20 · 1 skipped");
+	assert.equal(
+		nudgeStatusLine([state({ id: "n1", ticks: 3 }), state({ id: "n2", minutes: 30 })]),
+		"nudge: n1 every 2m 3/20 · n2 every 30m 0/20",
+	);
+});
+
+test("several schedules coexist, each with its own cadence and id", () => {
+	const a = newSchedule([], 2, "poll", 10, T0);
+	const b = newSchedule([a], 30, "check-in", 5, T0);
+	assert.equal(a.id, "n1");
+	assert.equal(b.id, "n2", "the next id is free, not reused");
+	assert.equal(a.nextAt, T0 + 120_000);
+	assert.equal(b.nextAt, T0 + 1_800_000);
+	// due-ness is per schedule: at +3 min only the 2-minute one is due
+	assert.deepEqual(dueSchedules([a, b], T0 + 180_000).map((x) => x.id), ["n1"]);
+	// at +31 min both are due
+	assert.deepEqual(dueSchedules([a, b], T0 + 1_860_000).map((x) => x.id), ["n1", "n2"]);
+});
+
+test("advanceSchedule counts, reschedules, and ends at the budget", () => {
+	const s = newSchedule([], 2, "poll", 3, T0);
+	const one = advanceSchedule(s, T0 + 120_000);
+	assert.equal(one?.ticks, 1);
+	assert.equal(one?.nextAt, T0 + 240_000, "the next tick is relative to when it fired");
+	const two = advanceSchedule(one!, T0 + 240_000);
+	assert.notEqual(two, null);
+	assert.equal(advanceSchedule(two!, T0 + 360_000), null, "the third tick exhausts a budget of 3");
+});
+
+test("the cap on concurrent schedules is a constant the caller enforces", () => {
+	assert.equal(NUDGE_MAX_SCHEDULES, 4);
+});
+
+test("0.8.0's single-object state file is still readable (migration)", () => {
+	const d = dir();
+	// the shape written before multiple schedules: one object, no id/nextAt
+	fs.writeFileSync(
+		path.join(d, ".nudge.json"),
+		JSON.stringify({ minutes: 2, text: "old", maxTicks: 5, ticks: 2, skipped: 1, startedAt: T0 }),
+	);
+	const back = loadNudgeStates(d);
+	assert.equal(back.length, 1);
+	assert.equal(back[0].id, "n1", "an id is assigned");
+	assert.equal(back[0].ticks, 2);
+	assert.equal(back[0].nextAt, T0 + 120_000, "a next-due time is derived from startedAt");
 });
