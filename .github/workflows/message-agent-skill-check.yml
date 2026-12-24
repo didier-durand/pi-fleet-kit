@@ -33,6 +33,8 @@ on:
       - "utils/check-compose-consistency.sh"
       - "utils/check-model-allowlist.sh"
       - "warp/**"
+      - "tools/extra-skills/**"
+      - "utils/check-compose-extra.sh"
       - "tests/warp-claim.test.sh"
       - "extensions/whitelist-models/**"
       - "utils/check-skill-graph.sh"
@@ -59,6 +61,8 @@ on:
       - "utils/check-compose-consistency.sh"
       - "utils/check-model-allowlist.sh"
       - "warp/**"
+      - "tools/extra-skills/**"
+      - "utils/check-compose-extra.sh"
       - "tests/warp-claim.test.sh"
       - "extensions/whitelist-models/**"
       - "utils/check-skill-graph.sh"
@@ -129,6 +133,16 @@ jobs:
       # without docker or Warp (no daemon, no macOS).
       - name: Warp launch-claim tests
         run: bash tests/warp-claim.test.sh
+
+      # The external skills overlay is a capability channel: it may add read-only
+      # skill mounts and nothing else (docs/extra-skills.md §4). Its shape is
+      # checkable without the external repo, and the reference apply.sh is
+      # checkable without docker — so both run on every PR.
+      - name: Skills overlay shape checker tests
+        run: bash tests/compose-extra.test.sh
+
+      - name: Skills overlay apply.sh tests
+        run: bash tests/extra-skills-apply.test.sh
 
       # Final-state invariant, enforced only where it is checkable: on a push to
       # main every skill's header version must have its tag, and a tag pointing

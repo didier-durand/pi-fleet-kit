@@ -45,6 +45,13 @@ set -euo pipefail
 
 WARP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 COMPOSE_FILE="${PI_COMPOSE_FILE:-$WARP_DIR/../compose.yml}"
+# The external skills overlay (docs/extra-skills.md): merged when present, found by
+# PATH CONVENTION rather than an env var, because a Warp tab inherits Warp's
+# environment and never sees an export from the launcher. Compose appends lists, so
+# the overlay can only ADD mounts — never remove one declared here.
+COMPOSE_EXTRA="${PI_COMPOSE_EXTRA:-$(dirname "$COMPOSE_FILE")/compose.extra.yml}"
+COMPOSE_ARGS=(-f "$COMPOSE_FILE")
+[[ -f "$COMPOSE_EXTRA" ]] && COMPOSE_ARGS+=(-f "$COMPOSE_EXTRA")
 # Fleet root: the repo (pi-fleet-kit/), workspaces (pi-agents/), exchange
 # dirs (pi-exchange/) and the signing key (.ssh/) all live under it.
 FLEET_ROOT="${PI_FLEET_KIT_HOME:-$HOME}"
@@ -397,4 +404,4 @@ echo "$parent" > "$hb"   # also sets mtime: claim valid immediately
 # claim is released without a gap
 fc_claim_release "$HB_DIR" "$agent"
 trap - EXIT INT TERM
-exec "$DOCKER" compose -f "$COMPOSE_FILE" run --rm --name "$agent" --label "$FLEET_LABEL" "$agent"
+exec "$DOCKER" compose "${COMPOSE_ARGS[@]}" run --rm --name "$agent" --label "$FLEET_LABEL" "$agent"
