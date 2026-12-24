@@ -525,29 +525,32 @@ Two of the questions a lab dispatch raises are not the guard's:
 refusing it only confuses an agent diagnosing its own toolchain. Every compose
 operation that touches a file stays refused.
 
-### An image that drives Docker from inside cannot run as a fresh agent container
+### An image with a docker preflight needs its wrapper as the command
 
-A lab image whose runtime backend spawns sibling containers — a `docker` CLI inside
-the image, `STRIX_RUNTIME_BACKEND=unix-local`, a socket mount — **cannot** be started
-by an agent, for two independent reasons:
+A lab image whose CLI probes for `docker` **unconditionally**, before any runtime
+backend is consulted, fails as a fresh container with a bare entrypoint:
 
-1. **The socket bind is refused.** `/var/run/docker.sock` is outside the agent's
-   workspace, so `-v /var/run/docker.sock:…` is refused. That is not negotiable: a
-   container holding the host socket is host-equivalent, and the whole point of the
-   proxy is that no container gets it.
-2. **Two networks are not expressible.** Such a container would need the lab network
-   (to reach the targets) *and* the proxy network (to drive the daemon), and
-   `docker run` takes one `--network`; adding the second needs `network connect`,
-   which the guard refuses because attaching a running container to a network is how
-   a fleet network would be reached.
+```text
+DOCKER NOT INSTALLED — The 'docker' CLI was not found in your PATH.
+```
 
-The observed failure is exactly this: the container starts, its wrapper reports
-`DOCKER NOT INSTALLED — the 'docker' CLI was not found in your PATH`, and it exits 1
-before doing any work.
+That is not the end of the story, and the first version of this section said it was —
+wrongly. The lab ships a wrapper (`/usr/local/bin/strix-lab`) that registers the
+`unix-local` backend *in the strix process* and neutralizes the backend-blind
+preflights. The operator's compose service uses it the long way round
+(`command: ["sleep","infinity"]`, then `docker exec … strix-lab`), which is why the
+reuse path works.
 
-**So for such an image the supported mode is the operator's pre-provisioned
-container**, reached by `exec`/`cp` — the reuse path. A fresh one is not a policy
-that could be granted; it is a shape the guard cannot express.
+**A fresh container can do the same thing directly** — run the wrapper as the command
+instead of the bare entrypoint:
+
+```bash
+docker run -d --name <name> --network <labnet> <image> strix-lab <args…>
+```
+
+No socket is needed for `unix-local`: the container *is* the sandbox. What a fresh
+container still cannot have is a capability grant (closed by decision), so it scans
+**connect-only** — the posture difference, not an expressibility limit.
 
 ### The rule that outranks the table: three outcomes, never two
 
