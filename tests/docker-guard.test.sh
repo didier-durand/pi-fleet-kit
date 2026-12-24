@@ -361,6 +361,36 @@ TEAM=1 run_hp "team grant: restart allowed"                                     
 TEAM=1 run_hp "inspect -f: template is not a target"      exec   pi-testing-1 inspect -f '{{.State.Status}}' pi-testing-1-x
 TEAM=1 run_hp "inspect --format: template is not a target" exec   pi-testing-1 inspect --format '{{.State.Status}}' pi-testing-1-x
 
+# --- the FLAG must not change the decision (pi-testing-2's observation) -----
+# Their endpoint refused 'inspect -f <fmt> <container>' while plain 'inspect
+# <container>' succeeded: the same guard refusing a flag, not a container. The
+# property to pin is agreement — both forms must reach the same verdict.
+agree() {  # agree <name> <expect: exec|refuse> <container>
+	local name="$1" expect="$2" c="$3" a b
+	a="$(PI_AGENT_ID=pi-worker-a DOCKER_HOST="tcp://pi-docker-proxy-workers:2375" \
+		PI_REAL_DOCKER="$STUB_DIR/docker" PI_HOST_AGENTS_ROOT=/host/pi-agents \
+		PI_GUARD_POLICY_DIR="$POLICY_DIR" PI_PROXY_GRANT=CONTAINERS,EXEC,IMAGES,POST \
+		PI_FLEET_REGISTRY="$REPO_DIR/fleet/agent-registry.md" \
+		bash "$GUARD" inspect "$c" 2>&1; echo "rc=$?")"
+	b="$(PI_AGENT_ID=pi-worker-a DOCKER_HOST="tcp://pi-docker-proxy-workers:2375" \
+		PI_REAL_DOCKER="$STUB_DIR/docker" PI_HOST_AGENTS_ROOT=/host/pi-agents \
+		PI_GUARD_POLICY_DIR="$POLICY_DIR" PI_PROXY_GRANT=CONTAINERS,EXEC,IMAGES,POST \
+		PI_FLEET_REGISTRY="$REPO_DIR/fleet/agent-registry.md" \
+		bash "$GUARD" inspect -f '{{.State.Status}}' "$c" 2>&1; echo "rc=$?")"
+	local ra rb
+	ra="$(printf '%s' "$a" | tail -1)"; rb="$(printf '%s' "$b" | tail -1)"
+	if [[ "$ra" == "$rb" && "$ra" == "rc=0" && "$expect" == "exec" ]] || \
+	   [[ "$ra" == "$rb" && "$ra" != "rc=0" && "$expect" == "refuse" ]]; then
+		printf '  ok   %s\n' "$name"; pass=$((pass + 1))
+	else
+		printf '  FAIL %s\n       plain: %s | -f: %s\n' "$name" "$ra" "$rb"
+		fail=$((fail + 1))
+	fi
+}
+agree "inspect agrees with inspect -f (allowed container)"  exec   pentest-lab-1
+agree "inspect agrees with inspect -f (refused container)"  refuse pi-review-1
+agree "inspect agrees with inspect -f (own container)"      exec   pi-worker-a-x
+
 # --- a policy READ failure is an infrastructure fault, not a decision -------
 BROKEN_POLICY="$(mktemp -d)"; mkdir -p "$BROKEN_POLICY/pi-worker-a.allow"
 HP_POLICY="$BROKEN_POLICY" TEAM=1 run_hp "unreadable policy: says so, not 'not allowed'" "infrastructure fault" pi-worker-a exec pentest-lab-1 id

@@ -410,6 +410,42 @@ The proxy is now the most privileged process in the fleet's Docker story: it hol
 - **`POST=0` unless a task demands otherwise** — then the grant is one team, one
   agent, one allowlist.
 
+## The adapter contract: what a compose-based skill must do instead
+
+`docker compose` is refused, and that will not change without a file validator: a
+compose file declares mounts, privileges and namespaces, and injecting `-p` is not
+validation. A skill written around compose (`up -d`, `run --rm`, `down`) therefore
+cannot run through the guard **as published** — and a refusal that cites this page
+without saying what to do instead is a dead end. This is the sentence that belongs
+here: **a compose-based skill becomes an explicit sequence of `run`/`exec`/`cp`
+calls, and it may only remove what it created.**
+
+| Compose | Guard-allowed equivalent | Note |
+|---|---|---|
+| `up -d` (a service) | `docker run -d --name <name> --network <labnet> …` then poll readiness | the guard prefixes the name with `pi-<agent>-`, so the agent owns it |
+| `run --rm` (one-shot) | `docker run --rm --name <name> …` | same |
+| `logs`, `exec`, `cp` | unchanged | `exec`/`cp` on an operator's lab container need the policy file |
+| `ps` | `docker ps` | |
+| `down` / `rm` of a **lab** container | **not possible** | mutating verbs are own-prefix only: the agent inspects and execs into the lab, the operator removes it |
+| `down` / `rm` of its **own** container | `docker rm -f pi-<agent>-<name>` | own prefix, allowed |
+| `volumes:` / `networks:` declared in the file | `docker network create pi-<agent>-<name>` (own prefix) or a network the policy names | nothing is created implicitly |
+| `depends_on`, healthchecks, profiles | not expressible | the skill must poll explicitly |
+
+Three consequences a skill author must accept:
+
+1. **No implicit resources.** A compose file creates networks and volumes as a side
+   effect; the guard requires each to be named and permitted.
+2. **No cleanup of foreign containers.** A lab container the operator created can be
+   inspected, exec'd into and copied from — never stopped or removed. A skill whose
+   teardown assumes `down` will leave the lab running, and that is the intended
+   behaviour.
+3. **Readiness is the skill's job.** `up -d` returning is not "ready"; poll
+   `docker inspect -f '{{.State.Health.Status}}'` or probe the port.
+
+The `use-strix` skill is the worked example: its compose-based `instance-up.sh`
+becomes `run -d --network pentest-lab-N` plus a poll, and its teardown step must be
+dropped in favour of an operator action.
+
 ## What this profile does **not** claim
 
 > The proxy is the boundary. The guard makes the intended path safe, legible and
