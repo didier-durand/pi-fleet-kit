@@ -58,9 +58,11 @@ else**. Any other key — `privileged`, `cap_add`, `devices`, `pid`, `network_mo
 `env_file` — is refused, and so is every `security_opt` value **except**
 `no-new-privileges`, which only restricts (§4).
 
-**R6 — Two roots, so shared and personal cannot collide.** Shared skills mount at
-`~/.agents/skills/<name>`; per-agent skills at `<agent-dir>/skills/<name>`. A name may
-appear in only one of the two for a given agent (apply.sh refuses otherwise, §5 F5).
+**R6 — One root, and it is the agent's own skill directory.** Every extra skill mounts at
+`<agent-dir>/skills/<name>`, read-only. There is no shared/base list: a skill an agent gets is
+listed for that agent. This also makes the **one agent-writable skill root of the fleet
+read-only**, so an agent cannot grant itself instructions the operator never approved — the
+same asymmetry as the exec allowlist moving out of an agent-writable file (`f0314db`).
 
 **R7 — Fleet skills always win a name collision.** Pi's precedence is `--skill` → settings
 and discovery → extension-provided, first hit wins with a diagnostic naming winner and
@@ -148,10 +150,10 @@ unset the model allowlist. So the checker refuses everything except skill mounts
 
 | Added key or mount | Verdict | Rationale |
 |---|---|---|
-| `volumes:` entry, `:ro`, target under `~/.agents/skills/<name>` | **allowed** | a shared skill |
-| `volumes:` entry, `:ro`, target under `<agent-dir>/skills/<name>` | **allowed** | a personal skill |
+| `volumes:` entry, `:ro`, target under `<agent-dir>/skills/<name>` | **allowed** | an extra skill for that agent |
+| a target under `~/.agents/skills/<name>` | **refused** | one root, deliberately: a second root would reintroduce name resolution between roots, and it is outside the pi-home volume, so it does not close the writable-skills hole R6 closes |
 | any `volumes:` entry without `:ro` | **refused** | an agent could rewrite its own instructions |
-| any target outside those two roots (incl. `/repo-skills/*`) | **refused** | `/repo-skills` is the repo's own namespace; a foreign mount there corrupts the mount↔flag invariant |
+| any target outside that root (incl. `/repo-skills/*`) | **refused** | `/repo-skills` is the repo's own namespace; a foreign mount there corrupts the mount↔flag invariant |
 | `/var/run/docker.sock`, `/fleet-policy/*`, `~/.guard`, `~/.ssh` | **refused by name** | these are the fleet's control surfaces |
 | `privileged`, `cap_add`, `devices` | **refused** | the DinD guard's own rules, applied to the overlay |
 | `security_opt` — any value except `no-new-privileges` | **refused**; `no-new-privileges` **allowed** | a refusal must never forbid a *restriction*: it only tightens, exactly as in `fleet/docker-guard.sh`. If `compose.yml` already declares it for that service, the overlay repeating it is allowed (a duplicated list entry is harmless) |
@@ -172,19 +174,18 @@ same point).
 |---|---|---|
 | F1 | a skill named in the manifest does not exist in `skills/` | **error**, nothing written, exit 2, names the agent and the entry |
 | F2 | an agent name is not a fleet service | **error**, exit 2 — a typo must not mean "no skills" |
-| F3 | a skill is assigned twice to one agent (in `shared` and in `agents`) | deduplicated silently; the mount is emitted once |
+| F3 | a skill is listed twice for one agent | deduplicated silently; the mount is emitted once |
 | F4 | a skill's declared `name` collides with a fleet `--skill` skill | **warning**: it will lose; the file is still written |
-| F5 | the same skill `name` is assigned to an agent through both roots | **error**: the winner would depend on discovery order, which is not a decision |
-| F6 | two different directories declare the same `name` in one agent's set | **error** |
-| F7 | a skill directory is a symlink, or reached through one | **error** (R16) |
-| F8 | `SKILL.md` missing, or `description` missing/too long | **error** — Pi would drop it silently ("declared skills without descriptions are not loaded") |
-| F9 | directory name ≠ declared `name` | **warning**: valid, but `/skill:<name>` and the path disagree |
-| F10 | R's working tree is dirty | recorded in the header; **warning** by default, **error** with `--require-clean` (reproducibility) |
-| F11 | an agent is listed with an empty list | **allowed** — "this agent gets only `shared`" is a statement |
-| F12 | `shared` is absent | allowed, means none |
-| F13 | a skill name contains `/`, `..`, or leading `-` | **error** — a name is a directory name, never a path |
-| F14 | the same skill is assigned to several agents | **allowed** — the mounts are read-only and share no state |
-| F15 | the overlay is being rewritten while a tab opens | **structurally impossible** — R19 writes temp + rename, so a reader sees the old file or the new one, never half of each |
+| F5 | two different directories declare the same `name` in one agent's set | **error** |
+| F6 | a skill directory is a symlink, or reached through one | **error** (R16) |
+| F7 | `SKILL.md` missing, or `description` missing/too long | **error** — Pi would drop it silently ("declared skills without descriptions are not loaded") |
+| F8 | directory name ≠ declared `name` | **warning**: valid, but `/skill:<name>` and the path disagree |
+| F9 | R's working tree is dirty | recorded in the header; **warning** by default, **error** with `--require-clean` (reproducibility) |
+| F10 | an agent is listed with an empty list | **allowed** — "this agent has no extra skills" is a statement |
+| F11 | an agent is not listed at all | **allowed** — same meaning, and the launcher says so |
+| F12 | a skill name contains `/`, `..`, or leading `-` | **error** — a name is a directory name, never a path |
+| F13 | the same skill is assigned to several agents | **allowed** — the mounts are read-only and share no state |
+| F14 | the overlay is being rewritten while a tab opens | **structurally impossible** — R19 writes temp + rename, so a reader sees the old file or the new one, never half of each |
 
 `utils/check-compose-extra.sh` (this repo), exit 0 clean / 1 violation / 2 cannot check:
 
@@ -196,7 +197,7 @@ same point).
 | C4 | a service not in `compose.yml` | exit 1 |
 | C5 | mount source path does not exist on this host | **not checked** — CI has no R; apply.sh guarantees it (R8) |
 | C6 | two mounts in one service share a target | exit 1: one would win silently |
-| C7 | a target's `<name>` is not `[a-z0-9][a-z0-9-]*` | exit 1 — `name` is a directory name, never a path; this is the CI-side twin of F13 (defence in depth, since `apply.sh` lives in R) |
+| C7 | a target's `<name>` is not `[a-z0-9][a-z0-9-]*` | exit 1 — `name` is a directory name, never a path; this is the CI-side twin of F12 (defence in depth, since `apply.sh` lives in R) |
 | C8 | `--verify-sources` (host only, never CI): a mount source is missing | exit 1 — the overlay is stale. Docker Desktop refuses such a mount (loud), Linux creates an empty directory (**silent**: the agent just loses its skills) |
 
 `agents_start.sh`: runs the checker; exit 1 → abort before opening any tab, print the
@@ -206,25 +207,29 @@ checker's output. Exit 2 (cannot check) → abort too: "could not verify the ove
 ## 6. Mount topology
 
 ```text
-/home/pi/.agents/skills/<name>        `shared:` in the manifest  (user Agent Skills root)
-/home/pi/.pi/agent/skills/<name>      per-agent list             (user skills root, inside
-                                                                 the pi-home volume)
+/home/pi/.pi/agent/skills/<name>      every extra skill, per agent, read-only
 ```
 
-Why these two, and not `/workspace`:
+One root. It is the agent-dir skills root — a documented Pi discovery root, inside the
+pi-home volume — chosen for three reasons:
 
-- `.agents/skills` is a documented Pi root **outside** the pi-home volume, so mounting there
-  shadows nothing.
-- `<agent-dir>/skills` is a documented Pi root **inside** the volume; mounting over the
-  subdirectory hides only the (currently empty) `skills/` directory, and turns the one
-  agent-writable skill root into a read-only one — the volume stays writable for sessions and
-  auth, which is what it is for.
-- The workspace is per-agent too, but it is writable and it is the agent's own project: a
-  personality living there would be self-editable and would show up in the agent's own
-  `git status`. Rejected.
+- **It closes the last writable skill path.** `/home/pi/.pi/agent/skills` is the only skill
+  root an agent could otherwise write to (it is inside its own volume). Mounting over it
+  read-only means an agent cannot install instructions for itself; the volume stays writable
+  for sessions and auth, which is what it is for.
+- **No cross-root resolution.** Two roots would have made the winner of a duplicated name
+  depend on discovery order. With one root, `apply.sh` refuses duplicate names per agent
+  (F5) and there is nothing left to order.
+- **`~/.agents/skills` is refused** even though it is also a Pi root: it is outside the
+  volume, so it would leave the writable hole open, and it buys nothing now that a skill is
+  only ever addressed to a named agent.
 
-The target of the personal root follows `PI_CODING_AGENT_DIR` when compose sets it (it does
-not today); the checker asserts the two agree, so a future override cannot silently mount
+The workspace is per-agent too, but it is writable and it is the agent's own project: an
+extra skill there would be self-editable and would pollute the agent's `git status`.
+Rejected.
+
+The mount target follows `PI_CODING_AGENT_DIR` when compose sets it (it does not today); the
+checker asserts the two agree, so a future override cannot silently mount
 skills where Pi will not look.
 
 ## 7. Lifecycle
@@ -348,7 +353,7 @@ The overlay's refresh matrix (§7.2) therefore has a real channel from day one.
 # commit:    4f2c1ab            (dirty: no)
 # manifest:  sha256:9f1c…       assignments.yml
 # generated: 2026-12-24T11:40:12Z
-# agents:    15 (5 with their own skills, 10 with shared only)
+# agents:    15 (5 with extra skills, 10 with none)
 ```
 
 Same inputs → same bytes, except the timestamp, which carries no meaning for the merge and
@@ -368,7 +373,7 @@ Collapsing the two would either nag on every content commit or hide a real reass
 | Where | What |
 |---|---|
 | `warp/fleet_doctor.sh` | one line per agent with extra skills, plus the overlay's R commit and `dirty` flag |
-| `apply.sh --table` | agent → skills, and the shared list |
+| `apply.sh --table` | agent → skills, and which agents have none |
 | `agents_start.sh` output | one line: the overlay exists, N skills, M agents |
 | `check-compose-extra.sh` | violations, per service and key |
 
@@ -376,8 +381,8 @@ Collapsing the two would either nag on every content commit or hide a real reass
 
 | Suite | Cases |
 |---|---|
-| `tests/compose-extra.test.sh` | valid overlay (both roots, several agents); absent file → exit 0; unparseable → exit 1; missing `:ro`; target outside the two roots; `/repo-skills/*` target; `privileged`; `cap_add`; `devices`; `security_opt: seccomp=unconfined` → refused; `security_opt: no-new-privileges` → **allowed**; `environment:`; `command:`; `env_file:`; unknown service; non-agent service (proxy, dind, collector); two mounts with one target (C6); target name `../x` and `BadName` (C7); cannot-check path → exit 2 |
-| `R/fleet/apply.sh --self-test` | unknown skill; unknown agent; duplicate assignment (deduped, not an error); both-roots collision → error; skill name with `..` or `/` → error; missing `description` → error; symlinked skill → error; dirty tree → warning, `--require-clean` → error; empty `shared`; same skill for two agents → allowed; deterministic output; `--check` clean / stale / violating |
+| `tests/compose-extra.test.sh` | valid overlay (several agents); target under `~/.agents/skills` → **refused** (single root); absent file → exit 0; unparseable → exit 1; missing `:ro`; target outside the root; `/repo-skills/*` target; `privileged`; `cap_add`; `devices`; `security_opt: seccomp=unconfined` → refused; `security_opt: no-new-privileges` → **allowed**; `environment:`; `command:`; `env_file:`; unknown service; non-agent service (proxy, dind, collector); two mounts with one target (C6); target name `../x` and `BadName` (C7); cannot-check path → exit 2 |
+| `R/fleet/apply.sh --self-test` | unknown skill; unknown agent; duplicate entry (deduped, not an error); two directories declaring one name → error; skill name with `..` or `/` → error; missing `description` → error; symlinked skill → error; dirty tree → warning, `--require-clean` → error; an agent with an empty list; an agent absent from the manifest; the same skill for two agents → allowed; deterministic output; `--check` clean / stale / violating |
 
 No docker is needed for either suite: one reads YAML shape, the other a fixture tree.
 
@@ -399,6 +404,7 @@ No docker is needed for either suite: one reads YAML shape, the other a fixture 
 | 12 | the design was never checked against the interactive loop the operator actually uses: **close a tab, reopen it**. It holds up (the container is recreated per open, so the overlay is re-read then), but two consequences were missing: a torn read during generation, and R being *live* content that a `git checkout` mutates under a running agent | §7b added ("the tab is the unit of application", with the claim/close/reopen interactions); R19 (atomic write, F15) and R20 (live content, not a snapshot) added |
 | 13 | "I updated a skill — now what?" had no answer: the spec said content is live (R20) but never separated *content* from *advertisement* from *mount set*, and treated every `--check` mismatch as "regenerate", which would nag on each content commit | §7.2 added (the refresh matrix, and the honest "no fleet-wide reload channel" limitation); §8's `--check` split into **structural** (exit 2) vs **provenance** (exit 0 + note) |
 | 14 | the spec asserted "there is no fleet-wide reload channel" — true of today's code, **false of the API**: `ctx.reload()` exists, the Pi docs ship a deferred-tool pattern, and `expandPromptTemplates: true` dispatches a registered extension command. The claim would have ossified a limitation that a 20-line directive removes | §7.3 added (directive → `agent_settled` → `/pi-trigger reload` → `ctx.reload()`), with its costs: the extension restarts itself, counters reset, the handler must be terminal, and storms must be coalesced. §7.2's "no channel" paragraph replaced by the pointer |
+| 15 | **the operator chose personal-only: no `shared:` list.** The spec had carried two roots and a both-roots collision rule (F5) to protect a shared layer; removing it deletes a requirement, a failure mode, a mount per agent and a name-resolution question at once — and promotes a property that was previously incidental: the one agent-writable skill root becomes **read-only**, so an agent cannot install instructions for itself | R6 rewritten to one root; §4 refuses `~/.agents/skills` and says why; F3/F5/§6/§10/§14 updated; `~/.pi/agent/skills` chosen over `~/.agents/skills` **because** it is the writable one — the choice now buys security, not just tidiness |
 
 ## 12. What this repo must change — once
 
@@ -426,10 +432,11 @@ feature, the design has drifted.
 
 ## 14. Open questions for the discussion
 
-1. **`shared:` at all?** It costs one mount per agent and gives a house-wide base. Drop it
-   and every agent's list stands alone.
+1. ~~**`shared:` at all?**~~ **Decided: no.** Personal only — one root (R6), and shared
+   discipline belongs in this repo as a `--skill` skill, reviewed and mounted by `compose.yml`.
 2. **`--require-clean` default?** A dirty R means unreviewed content in agents. Error by
    default is safer and more annoying; warning by default is the friendlier rollout.
 3. **Overlay name.** `compose.extra.yml` reads well; `compose.external.yml` is more precise.
 4. **Who runs `apply.sh`?** Manually, a git hook in R, or R's CI writing an artefact — the
-   fleet side does not care, but the operator's loop does.
+   fleet side does not care, but the operator's loop does. *Not blocking: all three produce
+   the same file.*
