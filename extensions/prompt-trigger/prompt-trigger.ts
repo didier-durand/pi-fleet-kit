@@ -44,6 +44,18 @@ import {
 	type EnvelopeType,
 } from "./src/envelope.ts";
 import { dedupeWindowMs, markReplySent, shouldSuppressReply } from "./src/reply-dedupe.ts";
+import { Type } from "typebox";
+import {
+	NUDGE_MAX_TICKS_CAP,
+	NUDGE_MIN_MINUTES,
+	clearNudgeState,
+	loadNudgeState,
+	nudgeConfigFromEnv,
+	nudgePrompt,
+	nudgeStatusLine,
+	saveNudgeState,
+	type NudgeState,
+} from "./src/nudge.ts";
 
 const POLL_MS = 1500;          // poll interval (token-free idle)
 const STABILITY_MS = 500;      // file must be this old + unchanged to be consumed
@@ -94,9 +106,18 @@ export default function (pi: ExtensionAPI) {
 		const ctx = uiCtx as unknown as { hasUI?: boolean; ui?: { setWidget?: (key: string, lines: string[], opts: unknown) => void } } | null;
 		if (ctx === null || ctx.hasUI !== true || ctx.ui?.setWidget === undefined) return;
 		const dupes = mail.duplicates > 0 ? ` · dupes: ${mail.duplicates}` : "";
-		const value = ANSI_DIM_GREY + `pi-trigger: sent: ${mail.sent} · received: ${mail.received} · failed: ${mail.failed}${dupes}` + ANSI_RESET;
+		const nudge = nudgeState !== null ? ` · ${nudgeStatusLine(nudgeState, nudgeTimer !== undefined)}` : "";
+		const value = ANSI_DIM_GREY + `pi-trigger: sent: ${mail.sent} · received: ${mail.received} · failed: ${mail.failed}${dupes}${nudge}` + ANSI_RESET;
 		ctx.ui.setWidget(STATUS_KEY, [value], { placement: "belowEditor" });
 	}
+
+	// nudge state (docs/nudge.md): a self-triggered prompt on an interval. Off unless
+	// PI_NUDGE_MINUTES is set; persisted next to the mailbox state so a recreated
+	// session resumes the cadence instead of silently losing it.
+	let nudgeTimer: ReturnType<typeof setInterval> | undefined;
+	let nudgeState: NudgeState | null = null;
+	let nudgeBusy = false;
+	const nudgeConfig = nudgeConfigFromEnv();
 
 	// mailbox state
 	let ledgerIds = new Set<string>();       // handled message ids (R11: at-most-once)
@@ -653,8 +674,91 @@ export default function (pi: ExtensionAPI) {
 
 	// --- wiring ----------------------------------------------------------------
 
+	// --- nudge: a self-triggered prompt on an interval (docs/nudge.md, R17) ------
+
+	/** Persist, best effort. Without an exchange dir the cadence still runs — it just
+	 *  does not survive the session, and the operator is told once. */
+	function persistNudge(): void {
+		if (nudgeState === null) return;
+		if (dir) saveNudgeState(dir, nudgeState);
+	}
+
+	function stopNudge(why: string, removeFile = false): void {
+		if (nudgeTimer !== undefined) clearInterval(nudgeTimer);
+		nudgeTimer = undefined;
+		if (nudgeState !== null) {
+			if (removeFile && dir) clearNudgeState(dir);
+			else persistNudge();
+			pi.appendEntry("prompt-trigger-nudge", { stopped: why, ticks: nudgeState.ticks, skipped: nudgeState.skipped });
+		}
+		renderMailStatus();
+	}
+
+	/** One tick. Idle-only by design: a tick that lands mid-turn is counted as skipped,
+	 *  never queued, because a 2-minute interval against a 10-minute turn would burst
+	 *  at settle time (docs/nudge.md §Behaviour). */
+	function fireNudge(reason: string): void {
+		if (nudgeState === null) return;
+		if (nudgeBusy) {
+			nudgeState.skipped += 1;
+			persistNudge();
+			renderMailStatus();
+			return;
+		}
+		nudgeState.ticks += 1;
+		const content = nudgePrompt(nudgeState, nudgeState.ticks, Date.now());
+		try {
+			// followUp, never steer: steer is the fleet's priority lane, and a tick only
+			// fires when idle — followUp is here for the race where the agent becomes
+			// busy between the idle check and the send (queued, not rejected).
+			pi.sendMessage(
+				{ customType: "prompt-trigger-nudge", content, display: true, details: { reason, tick: nudgeState.ticks } },
+				{ deliverAs: "followUp", triggerTurn: true },
+			);
+		} catch { /* a rejected tick must not kill the schedule */ }
+		persistNudge();
+		renderMailStatus();
+		if (nudgeState.ticks >= nudgeState.maxTicks) stopNudge("tick budget reached");
+	}
+
+	function startNudge(minutes: number, text: string, maxTicks: number): string {
+		stopNudge("replaced by a new schedule");
+		nudgeState = {
+			minutes,
+			text,
+			maxTicks: Math.min(Math.max(1, Math.floor(maxTicks)), NUDGE_MAX_TICKS_CAP),
+			ticks: 0,
+			skipped: 0,
+			startedAt: Date.now(),
+		};
+		nudgeTimer = setInterval(() => fireNudge("interval"), minutes * 60_000);
+		// never hold a headless `pi -p` open just for a timer
+		(nudgeTimer as unknown as { unref?: () => void }).unref?.();
+		persistNudge();
+		renderMailStatus();
+		return nudgeStatusLine(nudgeState, true);
+	}
+
 	pi.on("session_start", async (_event, ctx) => {
 		dir = process.env.PI_TRIGGER_DIR;
+		uiCtx = ctx; // the footer widget renders from this context
+		// the nudge is independent of the mailbox: it runs whenever PI_NUDGE_MINUTES is
+		// set, and only its PERSISTENCE needs the exchange dir (docs/nudge.md)
+		if (nudgeConfig !== null) {
+			const resumed = dir ? loadNudgeState(dir) : null;
+			if (resumed !== null && resumed.ticks < resumed.maxTicks) {
+				nudgeState = resumed;
+				nudgeTimer = setInterval(() => fireNudge("interval"), resumed.minutes * 60_000);
+				(nudgeTimer as unknown as { unref?: () => void }).unref?.();
+				if (ctx.hasUI) ctx.ui.notify(`[prompt-trigger] nudge resumed (${nudgeStatusLine(resumed, true)})`, "info");
+			} else {
+				startNudge(nudgeConfig.minutes, nudgeConfig.text, nudgeConfig.maxTicks);
+			}
+			if (dir === undefined && ctx.hasUI) {
+				ctx.ui.notify("[prompt-trigger] nudge: not persisted — no exchange dir", "warning");
+			}
+			renderMailStatus();
+		}
 		if (!dir) return; // dormant: no trigger dir configured for this agent
 		selfId = path.basename(dir);
 		sessionId = String((ctx as { sessionManager?: { getSessionId?: () => unknown } }).sessionManager?.getSessionId?.() ?? "unknown");
@@ -675,11 +779,16 @@ export default function (pi: ExtensionAPI) {
 	pi.on("session_shutdown", async () => {
 		if (timer) clearInterval(timer);
 		timer = undefined;
+		// the nudge timer goes, the file stays: a shutdown is not "off" (docs/nudge.md)
+		if (nudgeTimer !== undefined) clearInterval(nudgeTimer);
+		nudgeTimer = undefined;
+		persistNudge();
 	});
 
 	// Busy tracking: mid-run prompts queue as followUp instead of interrupting.
 	pi.on("agent_start", async () => {
 		busy = true;
+		nudgeBusy = true;
 	});
 
 	// sent: observed on the bash tool results — send.sh prints one 'sent: '
@@ -702,6 +811,7 @@ export default function (pi: ExtensionAPI) {
 		} catch { /* observation must never block a tool result (R1) */ }
 	});
 	pi.on("agent_end", async (_event, ctx) => {
+		nudgeBusy = false;
 		busy = false;
 		// R12: the turn settled — write the reply for every pending request
 		// (the answer is the turn's final assistant text).
@@ -718,12 +828,93 @@ export default function (pi: ExtensionAPI) {
 	// 'sent:' lines — the envelope lives in the recipient's dir); receives and
 	// failures come from the persisted ledger, with origin/type re-read from
 	// the envelope when the processed/failed copy is still around.
+	// The model-callable tool: registered ONLY when PI_NUDGE_TOOL=1. A model that can
+	// schedule its own future turns is a self-continuation capability, so it is a
+	// per-agent decision — and the env is read at load time, which is why this gate
+	// works here while a flag-based gate would see only the declared default.
+	if (nudgeConfig?.toolEnabled === true) {
+		pi.registerTool({
+			name: "nudge",
+			label: "nudge",
+			description:
+				"Schedule a prompt to yourself on an interval (persisted, capped, idle-only). " +
+				"Actions: now | start | stop | status.",
+			// TypeBox, not a plain object: ToolDefinition<TParams extends TSchema>, and
+			// the harness derives the params type from it. Refinements are still not
+			// applied to tool arguments, so validation stays in execute().
+			parameters: Type.Object({
+				action: Type.Union([
+					Type.Literal("now"), Type.Literal("start"), Type.Literal("stop"), Type.Literal("status"),
+				]),
+				minutes: Type.Optional(Type.Number()),
+				text: Type.Optional(Type.String()),
+				max_ticks: Type.Optional(Type.Number()),
+			}),
+			execute: async (
+				_toolCallId: string,
+				args: { action: "now" | "start" | "stop" | "status"; minutes?: number; text?: string; max_ticks?: number },
+			) => {
+				const action = args.action;
+				const toolResult = (text: string) => ({ content: [{ type: "text" as const, text }], details: {} });
+				// validation lives here: TypeBox refinements are not applied to tool args
+				if (action === "start") {
+					const minutes = Number(args.minutes);
+					if (!Number.isFinite(minutes) || minutes < NUDGE_MIN_MINUTES) {
+						return toolResult(`minutes must be a number >= ${NUDGE_MIN_MINUTES}`);
+					}
+					const maxTicks = args.max_ticks === undefined ? (nudgeConfig?.maxTicks ?? 20) : Number(args.max_ticks);
+					if (!Number.isFinite(maxTicks) || maxTicks < 1 || maxTicks > NUDGE_MAX_TICKS_CAP) {
+						return toolResult(`max_ticks must be 1..${NUDGE_MAX_TICKS_CAP}`);
+					}
+					const text = String(args.text ?? nudgeConfig?.text ?? "");
+					return toolResult(startNudge(minutes, text, maxTicks));
+				}
+				if (action === "stop") {
+					if (nudgeState === null) return toolResult("nudge: nothing to stop");
+					stopNudge("model stopped it", true);
+					return toolResult("nudge: off (schedule removed)");
+				}
+				if (action === "now") {
+					if (nudgeState === null) return toolResult("nudge: no schedule — start one first");
+					fireNudge("model asked");
+					return toolResult("nudge: fired one tick");
+				}
+				return toolResult(nudgeStatusLine(nudgeState, nudgeTimer !== undefined));
+			},
+		});
+	}
+
 	pi.registerCommand("pi-trigger", {
 		description: "Mailbox activity: messages sent / received / failed (usage: /pi-trigger [list])",
 		handler: (async (args: string, ctx: ExtensionCommandContext) => {
-			const sub = args.trim().split(/\s+/)[0] || "list";
+			const parts = args.trim().split(/\s+/).filter(Boolean);
+			const sub = parts[0] || "list";
+			if (sub === "nudge") {
+				const action = parts[1] || "status";
+				const say = (m: string, level: "info" | "warning" = "info") => ctx.ui.notify(`[prompt-trigger] ${m}`, level);
+				if (action === "status") {
+					say(nudgeStatusLine(nudgeState, nudgeTimer !== undefined));
+				} else if (action === "off") {
+					if (nudgeState === null) say("nudge: nothing to stop", "warning");
+					else { stopNudge("operator stopped it", true); say("nudge: off (schedule removed)"); }
+				} else if (action === "now") {
+					if (nudgeState === null) say("nudge: no schedule — start one first", "warning");
+					else { fireNudge("operator asked"); say("nudge: fired one tick"); }
+				} else if (action === "on") {
+					const minutes = Number(parts[2] ?? nudgeConfig?.minutes ?? 0);
+					if (!Number.isFinite(minutes) || minutes < NUDGE_MIN_MINUTES) {
+						say(`nudge: minutes must be a number >= ${NUDGE_MIN_MINUTES}`, "warning");
+						return;
+					}
+					const text = parts.slice(3).join(" ") || nudgeConfig?.text || "";
+					say(startNudge(minutes, text, nudgeConfig?.maxTicks ?? 20));
+				} else {
+					say("usage: /pi-trigger nudge [status|on <minutes> [text]|off|now]", "warning");
+				}
+				return;
+			}
 			if (sub !== "list") {
-				ctx.ui.notify("usage: /pi-trigger [list] (unknown subcommand: " + sub + ")", "warning");
+				ctx.ui.notify("usage: /pi-trigger [list | nudge status|on|off|now] (unknown subcommand: " + sub + ")", "warning");
 				return;
 			}
 			const emit = (text: string): void => {

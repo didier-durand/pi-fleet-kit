@@ -69,6 +69,10 @@ function activate(): Harness {
 	const pi = {
 		on: (event: string, handler: unknown) => { handlers[event] = handler as never; },
 		sendUserMessage: (text: string, opts?: unknown) => { sent.push({ text, opts }); },
+		// the nudge path uses sendMessage({customType, content}, {deliverAs, triggerTurn})
+		sendMessage: (msg: { content?: unknown }, opts?: unknown) => {
+			sent.push({ text: String(msg?.content ?? ""), opts });
+		},
 		appendEntry: (type: string, data?: unknown) => { appended.push({ type, data }); },
 		registerCommand: (name: string, def: { description: string; handler: (args: string, ctx: unknown) => Promise<void> }) => { commands[name] = def; },
 	};
@@ -958,7 +962,11 @@ test("/pi-trigger: unknown subcommand warns; dormant agent reports; print mode u
 		// unknown subcommand → usage warning, no listing
 		const at = h.notified.length;
 		await h.commands["pi-trigger"].handler("status", h.ctx);
-		assert.match(h.notified[at] ?? "", /usage: \/pi-trigger \[list\] \(unknown subcommand: status\)/, "usage warning");
+		assert.match(
+			h.notified[at] ?? "",
+			/usage: \/pi-trigger \[list \| nudge status\|on\|off\|now\] \(unknown subcommand: status\)/,
+			"usage warning advertises the nudge surface",
+		);
 		assert.equal(h.notified.length, at + 1, "nothing else emitted");
 
 		// print mode (no UI): the listing goes to console.log instead of ui.notify
@@ -1138,6 +1146,48 @@ test("a re-sent REQUEST is never deduped, and a request may not carry a correlat
 	} finally {
 		await h.handlers.session_shutdown();
 		delete process.env.PI_TRIGGER_DIR;
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+});
+
+// --- nudge: the scheduler inside the extension (docs/nudge.md, R17) ---------
+
+test("nudge: fires while idle, skips while busy, stops at the tick budget", { timeout: 10000 }, async (t) => {
+	t.mock.timers.enable({ apis: ["setInterval"] });
+	const { root, dirA } = makeFleet();
+	process.env.PI_TRIGGER_DIR = dirA;
+	process.env.PI_NUDGE_MINUTES = "0.1"; // 6 s
+	process.env.PI_NUDGE_MAX_TICKS = "2";
+	const h = activate();
+	try {
+		await h.handlers.session_start(null, h.ctx);
+		const nudges = () => h.sent.filter((m) => String((m.opts as { deliverAs?: string } | undefined)?.deliverAs) === "followUp");
+		// idle: the first tick fires
+		t.mock.timers.tick(6000);
+		await SETTLE();
+		assert.equal(nudges().length, 1, "an idle tick fires");
+		// busy: a tick during a turn is skipped, not queued
+		await h.handlers.agent_start(null, h.ctx);
+		t.mock.timers.tick(6000);
+		await SETTLE();
+		assert.equal(nudges().length, 1, "a tick mid-turn is skipped");
+		// idle again: the second tick fires and reaches the budget → the schedule stops
+		await h.handlers.agent_end(null, h.ctx);
+		t.mock.timers.tick(6000);
+		await SETTLE();
+		assert.equal(nudges().length, 2, "the second tick fires");
+		t.mock.timers.tick(6000);
+		await SETTLE();
+		assert.equal(nudges().length, 2, "the budget stops the schedule");
+		// the persisted state carries the counters, and the skip is recorded
+		const persisted = JSON.parse(fs.readFileSync(path.join(dirA, ".nudge.json"), "utf8"));
+		assert.equal(persisted.ticks, 2);
+		assert.equal(persisted.skipped, 1);
+	} finally {
+		delete process.env.PI_TRIGGER_DIR;
+		delete process.env.PI_NUDGE_MINUTES;
+		delete process.env.PI_NUDGE_MAX_TICKS;
+		await h.handlers.session_shutdown();
 		fs.rmSync(root, { recursive: true, force: true });
 	}
 });
