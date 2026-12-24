@@ -17,6 +17,9 @@ automation and the interactive session you are watching.
 | Watched directory (container view) | `PI_TRIGGER_DIR` env per agent | `/exchange` |
 | Watched directory (host view) | compose mount per agent | `$PI_FLEET_KIT_HOME/pi-exchange/<agent>` — per-agent exchange dir, so no agent sees another agent's files |
 | Dormant when | env unset or directory missing | extension polls nothing |
+| Mailbox bridge | `PI_MAILBOX=1` env per agent | on; footer counters and `/pi-trigger list` |
+| Nudge capability | `PI_NUDGE_TOOL=1` env per agent | the agent may schedule/stop its own prompts (below) |
+| Nudge cadence | `PI_NUDGE_MINUTES` (default off), `PI_NUDGE_MAX_TICKS` (default 20, cap 500) | an automatic interval; explicit opt-in |
 
 The extension announces itself in the TUI at startup:
 `[prompt-trigger] watching /exchange (poll 1500ms)`.
@@ -52,6 +55,36 @@ through command processing (custom injections bypass it); the extension
 calls `ctx.newSession()` programmatically. Any unknown `/xxx` first line is
 treated as regular prompt text, not a command.
 
+## Nudge — the agent prompting itself
+
+A second, independent delivery path: the **agent** schedules a repeated prompt for
+itself, instead of a watchdog dropping a file. Off by default — no timer exists until an
+agent starts one or the operator sets a cadence.
+
+```text
+/pi-trigger nudge                          status: schedules, cadence, next tick, budget
+/pi-trigger nudge on 5m poll the lab       start one (id n1, at most 4 at a time)
+/pi-trigger nudge off [id]                 stop one, or all
+/pi-trigger nudge now [id]                 fire immediately, outside the cadence
+```
+
+With `PI_NUDGE_TOOL=1` the model gets the same surface as a `nudge` tool
+(`action: start|stop|status|now`, `minutes`, `text`, `max_ticks`, `id`), so an agent can
+schedule a check-in **and stop it when the goal is reached**.
+
+| Property | Behaviour |
+|---|---|
+| Idle only | a tick never fires mid-turn; it is skipped, not queued |
+| Delivery | `followUp` — never `steer`, so it cannot cut into running work |
+| Message kind | a **custom** message (`customType: prompt-trigger-nudge`), not a user prompt: hooks on user input do not fire, prompt templates do not expand |
+| Identity | every tick carries its schedule id and start time: `[prompt-trigger nudge n1 #3/20 · every 5m · since 12:00Z · 13:30:04Z] …` |
+| **Three independent stops** | the **agent** (`nudge stop`), the **budget** (`max_ticks`), the **operator** (`/pi-trigger nudge off`) |
+| Persistence | `<exchange>/.nudge.json`, resumed at session start; survives a restart, not a session end |
+| Cost | one model call per tick — the budget is the brake, and `max_ticks` is capped |
+
+Full design, including why `WHEN_BUSY` was refused and what a nudge can and cannot
+remember: [`docs/nudge.md`](../../docs/nudge.md).
+
 ## What the agent sees
 
 The injected prompt appears in the TUI **as if typed by the user** — same
@@ -84,7 +117,8 @@ The counters are per agent and per session (zeroed at session start).
 ## The /pi-trigger command
 
 ```
-/pi-trigger list
+/pi-trigger list                 the mail log (below)
+/pi-trigger nudge [subcommand]   the nudge scheduler (see above)
 ```
 
 A detailed mail log — one row per message, newest first:
@@ -125,3 +159,9 @@ RECEIVED
   watchdog needs are "run this task" and "start fresh".
 - **Deletion instead of marker files**: no state file, no cursor — the
   directory IS the queue.
+- **Nudge is off by default and has no "wake up when busy" mode**: a timer
+  that fires into a running turn is a way to corrupt work, not to resume it.
+  Idle-only is the whole safety property.
+- **A nudge is not a user prompt**: it is a custom message with its own
+  `customType`, so it cannot masquerade as a human instruction, does not
+  trigger user-input hooks, and does not expand prompt templates.
