@@ -446,13 +446,31 @@ The policy has three separate questions, each with its own file and its own floo
 |---|---|---|
 | **reachability** | which networks may this agent attach to? | `<agent>.networks` |
 | **containers** | which foreign containers may it exec into or copy from? | `<agent>.allow` |
-| **capabilities** | what may a container it starts *become*? | `<agent>.caps` (not implemented) |
+| **capabilities** | what may a container it starts *become*? | **closed by decision** — no file, no grant (see below) |
 
 They are independent on purpose. An agent that hits a capability refusal and asks for
 a network grant is shopping on the wrong axis — the refusal names the axis it belongs
 to, and the answer is either a file on *that* axis or a documented boundary. That is
 the property a conductor should rely on when reading a refusal: **the message tells
 you which axis, and therefore who owns the decision.**
+
+### The capability axis is closed by decision, not by omission
+
+On 2026-12-24 the operator decided **not to add any further authorization surface**:
+no `<agent>.caps` file, no capability grant, no additional network authorization
+beyond what already exists. That is a decision, not a gap, and it is recorded here so
+that no agent spends a dispatch asking for it.
+
+What that fixes in place:
+
+| Mode | Capabilities | Consequence |
+|---|---|---|
+| fresh container on a lab network | none | **connect-only** scanning (`-sT`, `-sV`); no SYN, no crafted packets |
+| reuse of the operator's container | whatever the operator started it with | full posture, deviation recorded |
+
+So a lab scan that needs raw sockets runs in the **operator's** container, and a fresh
+one runs connect-only. There is no third option, and asking for one is asking the
+wrong party: the answer is "reuse", not "grant".
 
 ### Capabilities: refused, and what that costs a scanner
 
