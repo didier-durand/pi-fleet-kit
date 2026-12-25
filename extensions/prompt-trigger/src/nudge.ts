@@ -96,7 +96,13 @@ export function nudgePrompt(state: NudgeState, tick: number, nowMs: number): str
 	const stamp = new Date(nowMs).toISOString().slice(11, 19);
 	const every = state.minutes < 1 ? `${Math.round(state.minutes * 60)}s` : `${state.minutes}m`;
 	const id = state.id !== "" ? ` ${state.id}` : "";
-	const since = new Date(state.startedAt).toISOString().slice(11, 16);
+	// A schedule can outlive the calendar day: `since 23:50Z` beside a `00:10:00Z` fire
+	// reads BACKWARDS. When the start day differs, the date is shown — one field more,
+	// in the only case where the time of day alone is ambiguous.
+	const startIso = new Date(state.startedAt).toISOString();
+	const startDay = startIso.slice(0, 10);
+	const fireDay = new Date(nowMs).toISOString().slice(0, 10);
+	const since = startDay === fireDay ? `${startIso.slice(11, 16)}Z` : `${startIso.slice(5, 10)} ${startIso.slice(11, 16)}Z`;
 	// `last` removes arithmetic under pressure: no further tick is coming.
 	const last = tick >= state.maxTicks ? " last" : "";
 	// `missed` separates a repeated attempt from a first check — without it, two
@@ -105,7 +111,7 @@ export function nudgePrompt(state: NudgeState, tick: number, nowMs: number): str
 	// provenance decides whether the agent may stop it at all.
 	return (
 		`[prompt-trigger nudge${id} by=${state.by} #${tick}/${state.maxTicks}${last} · every ${every}` +
-		` · since ${since}Z${missed} · ${stamp}Z] ${state.text}`
+		` · since ${since}${missed} · ${stamp}Z] ${state.text}`
 	);
 }
 

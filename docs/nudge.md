@@ -180,7 +180,7 @@ as a stronger instruction but destroys exactly the distinction above. It is not 
 A tick is self-identifying, like the mailbox header:
 
 ```text
-[prompt-trigger nudge n2 #3/20 · every 30m · since 12:00Z · 13:30:04Z] <text>
+[prompt-trigger nudge n2 by=agent #3/20 · every 30m · since 12:00Z · 13:30:04Z] <text>
 ```
 
 **The id is a handle, not a reason.** `n2` says which schedule fired; it cannot say
@@ -189,7 +189,7 @@ why it exists. Three things carry the reason, in order of durability:
 | Carrier | Survives | Holds |
 |---|---|---|
 | the `text` in every tick | always — it is in the prompt | the instruction itself, which *is* the reason |
-| `since HH:MM` in every tick | always | when the schedule started, so a compacted context can place it |
+| `since HH:MM` in every tick (with the date, `since 12-24 23:50Z`, when the schedule crossed midnight — otherwise a `23:50` start beside a `00:10` fire reads backwards) | always | when the schedule started, so a compacted context can place it |
 | the `started` session entry | the transcript | `{ started, minutes, maxTicks, reason, at }` — the full record, written once |
 
 The `started` entry exists because the first version recorded only *stops*: after a

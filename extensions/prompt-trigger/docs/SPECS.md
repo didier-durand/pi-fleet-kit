@@ -417,7 +417,8 @@ turn, so every doubtful case sends. (Defect and rationale:
 ### R20 — The nudge prompt carries context, not just mechanics
 
 Every tick states: `id`, **`by=`** origin, `#tick/budget`, **`last`** on the final tick,
-cadence, `since`, **`missed=N`** when non-zero, fire time — then the text.
+cadence, `since` (**with the date** when the schedule crossed midnight, so the start can
+never read as later than the fire), **`missed=N`** when non-zero, fire time — then the text.
 
 - `missed` distinguishes a repeated attempt from a first check. The word is the
   consequence — a check did not happen — not the mechanism (the scheduler did not choose to

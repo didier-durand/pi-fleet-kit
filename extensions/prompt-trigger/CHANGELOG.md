@@ -214,6 +214,8 @@ the context was not. Four additions, all visible in every tick:
   `/pi-trigger nudge on` are the operator's, a tool call is the agent's.
 - **The end is an event** — budget exhaustion now emits a notification, not only a session
   entry: from inside, a schedule that finished was indistinguishable from one that broke.
+- **`since` carries a date when the schedule crossed midnight** — `since 12-24 23:50Z` before
+  a `00:20:00Z` fire, instead of a time of day that read backwards.
 
 **And the stop rule that provenance makes enforceable:** `nudge(stop)` **refuses to stop an
 `by=operator` schedule** — an agent tidying up its own schedules must not silently disable a

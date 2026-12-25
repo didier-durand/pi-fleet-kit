@@ -103,6 +103,17 @@ test("the prompt says how many ticks were missed, and marks the last one", () =>
 	assert.doesNotMatch(nudgePrompt(state({ maxTicks: 5 }), 4, T0), /last/);
 });
 
+test("`since` carries a date only when the schedule crossed midnight", () => {
+	// `since 23:50Z` beside a `00:10:00Z` fire reads BACKWARDS; the date is the fix, and
+	// it appears only in that case so a normal tick stays short
+	const sameDay = nudgePrompt(state({ startedAt: Date.parse("2026-12-24T12:00:00Z") }), 2, Date.parse("2026-12-24T12:30:00Z"));
+	assert.match(sameDay, /· since 12:00Z · /, "no date when the day is the same");
+	const overnight = nudgePrompt(state({ startedAt: Date.parse("2026-12-24T23:50:00Z") }), 1, Date.parse("2026-12-25T00:20:00Z"));
+	assert.match(overnight, /· since 12-24 23:50Z · 00:20:00Z\]/, "the date appears when it crossed");
+	const days = nudgePrompt(state({ startedAt: Date.parse("2026-12-24T22:00:00Z") }), 9, Date.parse("2026-12-26T18:00:00Z"));
+	assert.match(days, /· since 12-24 22:00Z · /, "and stays for a multi-day schedule");
+});
+
 test("provenance is on the schedule, and an old state file means the agent", () => {
 	assert.equal(state({}).by, "agent", "newSchedule defaults to the model that called the tool");
 	assert.equal(state({ by: "operator" }).by, "operator");
