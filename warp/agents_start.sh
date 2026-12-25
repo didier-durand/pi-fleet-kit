@@ -1,61 +1,68 @@
 #!/usr/bin/env bash
-# Start all Pi agents in Warp, each in its own tab.
+# agents_start.sh — start (or reorder) the Pi fleet's Warp tabs.
 #
-# For every agent defined in ../compose.yml (pi-fleet-kit, pi-coding-1,
-# pi-review-1, pi-research, pi-personal), this script:
-#   1. (optionally) installs its Tab Config into Warp's config directory,
-#      reusing tabs_install.sh (idempotent — only changed files are copied);
-#   2. opens the config as a tab in Warp via the `warp://tab_config/<name>`
-#      URI scheme — but ONLY for agents that are not already up in an open
-#      tab (detected via container + per-tab heartbeat). When an agent's
-#      tab is (re)opened, agent_run.sh removes that agent's unclaimed
-#      containers — orphans from closed tabs, duplicates from older setups,
-#      manual runs — before launching. Checks are read-only: one agent's
-#      cleanup never touches another agent's containers. If
-#      EVERY requested agent is already up, the script just brings the
-#      Warp window to the front and opens nothing at all — the expected
-#      behavior of a second click on the fleet icon.
-#   3. verifies the result: every requested agent must end up running in
-#      exactly one tab. Missing agents are (re)opened on every click, so
-#      any click converges to the desired state; a failure to start is
-#      reported loudly.
-#      The tab itself runs agent_run.sh, which starts the agent inside its
-#      sandbox and enforces one instance per agent.
+# USAGE
+#   agents_start.sh [options] [agent ...]
 #
-# Usage:
-#   ./agents_start.sh                 # all agents, as tabs
-#   ./agents_start.sh -w              # all agents, in a new Warp window
-#   ./agents_start.sh pi-coding-1       # only the named agents
-#   ./agents_start.sh -n pi-research pi-personal   # skip install, then open
-#   ./agents_start.sh -R              # REORDER: stop the fleet, reopen ALL
-#                                     # tabs in compose.yml order
+#   No agent names  → the whole fleet, in the canonical tab order.
+#   Agent names     → only those agents, each in its NORMAL slot — the layout
+#                     belongs to the fleet, not to the command line
+#                     (`agents_start.sh pi-review-1 pi-coding-1` opens coding-1
+#                     first). Hyphens or underscores both work.
 #
-# Options:
-#   -w    open tabs in a new Warp window (default: new tabs in the focused
-#         window; a new window is created anyway if none is open)
-#   -n    skip the tab-config install step (useful if already installed)
-#   -R    reorder: stop ALL agent containers, then reopen every tab in the
-#         compose.yml order. Warp appends new tabs at the end of the bar and
-#         offers no way to reposition them, so this is the only way to
-#         restore the canonical order once tabs were opened out of order.
-#         Sessions are preserved on disk: --continue resumes them.
-#   --order
-#         print the tab order this call WOULD use and exit — no tabs, no
-#         containers, no lock. The order is canonical (see FLEET_ORDER below), so
-#         a requested subset keeps its normal slots:
-#           agents_start.sh --order pi-review-1 pi-coding-1
-#           pi-coding-1
-#           pi-review-1
+# OPTIONS
+#   -w            Open tabs in a NEW Warp window (default: the focused window;
+#                 one is created anyway if none is open).
+#   -n            Skip the tab-config install step (already installed).
+#   -R            REORDER: stop every agent container, then reopen all tabs in
+#                 the canonical order. Warp only APPENDS tabs and cannot move
+#                 one, so this is the only way back once the bar is out of
+#                 sequence. Sessions stay on disk (`--continue` resumes them);
+#                 the OLD tabs are left dead on screen — close them by hand.
+#   -G            Open the worker tabs FLAT, outside their group. By default the
+#                 four pi-worker-* tabs are ONE TAB GROUP ("Pi workers") in their
+#                 own window: Warp's launch configurations are the only artifact
+#                 that creates groups, and only in a NEW window.
+#   --order       Print the tab order this call WOULD use and exit. No tabs, no
+#                 containers, no lock:
+#                   agents_start.sh --order pi-review-1 pi-coding-1
+#                   pi-coding-1
+#                   pi-review-1
+#   -h, --help    Print this help and exit.
 #
-#   -G    open the worker tabs FLAT, outside their group. By default the four
-#         pi-worker-* tabs are opened as ONE TAB GROUP ("Pi workers"): Warp's
-#         launch configurations are the only artifact that creates groups, and
-#         they only restore one in a NEW window — so the workers land in their
-#         own window, grouped, while the rest of the fleet keeps its tabs.
-#   -h    print usage
+# ENVIRONMENT
+#   PI_HEARTBEAT_DIR     Where launch claims and heartbeats live. Default: the
+#                        checkout's .pi-agent-fleet, deliberately NOT derived from
+#                        $HOME or PI_FLEET_KIT_HOME — those differ between a Dock
+#                        launch and a shell launch, and when they did, both
+#                        contexts opened a full set of tabs.
+#   PI_LAUNCH_DEBOUNCE   Seconds a just-opened tab counts as "still booting"
+#                        (default 90). Within that window its agent is skipped.
+#   PI_COMPOSE_FILE      The compose file (default: the checkout's compose.yml).
+#   PI_COMPOSE_EXTRA     The external skills overlay (default:
+#                        compose.extra.yml beside it). When present it is
+#                        checked BEFORE any tab opens, and a violation — or an
+#                        inability to check — aborts the launch.
+#   PI_FLEET_KIT_HOME    Used by the compose file and by agent_run.sh, not here.
 #
-# Agent names may use hyphens (pi-coding-1) or underscores (pi_coding_1) —
-# both map to the tab config of the same name.
+# WHAT IT GUARANTEES
+#   - One tab per agent: a running container, a live launch claim and a
+#     just-opened marker all suppress a second tab (warp/fleet_claim.sh).
+#   - Canonical order: FLEET_ORDER below is the tab order, the validation set
+#     and the source of the worker group. tests/fleet-order.test.sh holds it and
+#     fails if it drifts from compose.yml.
+#   - Convergence: every click ends with every requested agent running exactly
+#     once, verified at the end; failures are reported loudly, never silently.
+#
+# EXAMPLES
+#   agents_start.sh                     # the fleet, in order
+#   agents_start.sh -w pi-testing-1     # one agent, in a new window
+#   agents_start.sh -R                  # order was lost: stop everything, reopen
+#   agents_start.sh --order             # what would be opened, and in what order
+#
+#   Re-opening a tab is how a change goes live: extensions, the model allowlist
+#   and the skills overlay are all read at container start. After a `git pull`,
+#   `-R` applies them to the whole fleet at once.
 
 set -euo pipefail
 
@@ -91,9 +98,14 @@ NO_INSTALL=0
 REORDER=0
 FLAT_GROUP=0
 PRINT_ORDER=0
+SHOW_HELP=0
 _keep=()
 for _arg in "$@"; do
-  if [[ "$_arg" == "--order" ]]; then PRINT_ORDER=1; else _keep+=("$_arg"); fi
+  case "$_arg" in
+    --order) PRINT_ORDER=1 ;;
+    --help)  SHOW_HELP=1 ;;
+    *)       _keep+=("$_arg") ;;
+  esac
 done
 set -- ${_keep[@]+"${_keep[@]}"}
 unset _arg _keep
@@ -117,6 +129,8 @@ usage() {
     "${BASH_SOURCE[0]}"
 }
 
+if (( SHOW_HELP )); then usage; exit 0; fi
+
 while getopts ":wnRGh" opt; do
   case "$opt" in
     w) NEW_WINDOW=1 ;;
@@ -124,7 +138,7 @@ while getopts ":wnRGh" opt; do
     R) REORDER=1 ;;
     G) FLAT_GROUP=1 ;;
     h) usage; exit 0 ;;
-    *) echo "Usage: $0 [-w] [-n] [-R] [agent ...]" >&2; exit 1 ;;
+    *) echo "unknown option '-${OPTARG:-$opt}' — run '$0 --help' for the full list" >&2; exit 1 ;;
   esac
 done
 shift $((OPTIND - 1))
