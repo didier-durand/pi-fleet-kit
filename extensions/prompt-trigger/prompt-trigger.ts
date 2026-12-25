@@ -128,6 +128,12 @@ export default function (pi: ExtensionAPI) {
 	// So a /reload request is recorded, and dispatched as our own command once the
 	// agent settles — the pattern the Pi docs prescribe.
 	let reloadPending = false;
+	// `/new` has the SAME context problem as reload: newSession() lives on
+	// ExtensionCommandContext (a command handler), and the mailbox tick only has
+	// ExtensionContext. Calling it there throws "ctx.newSession is not a function",
+	// which is what users saw. The directive therefore dispatches OUR command.
+	let newSessionPending = false;
+	let newSessionKickoff = "";
 
 	let nudgeTimer: ReturnType<typeof setInterval> | undefined;
 	// several schedules may coexist (docs/nudge.md): each fires on its own cadence
@@ -482,20 +488,13 @@ export default function (pi: ExtensionAPI) {
 		// directives apply to the body, same as legacy (R5)
 		if (env.body === "/new" || env.body.startsWith("/new ")) {
 			const kickoff = env.body === "/new" ? "" : env.body.slice("/new ".length).trim();
-			void (async () => {
-				try {
-					await (ctx as ExtensionCommandContext).newSession({});
-					if (ctx.hasUI) ctx.ui.notify(`[prompt-trigger] fresh session started (mailbox ${env.id})`, "info");
-					if (kickoff) deliver(kickoff);
-					else {
-						moveTo(claimed, path.join(d, "processed", path.basename(claimed)));
-						ledgerAppend(d, env.id, "handled: fresh session started");
-					}
-				} catch (err) {
-					if (ctx.hasUI) ctx.ui.notify(`[prompt-trigger] /new failed: ${String(err)}`, "error");
-					requeueOrFail(d, claimed, { ...env, attempts: env.attempts + 1 });
-				}
-			})();
+			moveTo(claimed, path.join(d, "processed", path.basename(claimed)));
+			ledgerAppend(d, env.id, "handled: new session requested");
+			if (env.type === "request") {
+				const sent = writeReply(d, selfId, env, "new session requested; the tab starts a fresh session when this agent is idle");
+				ledgerAppend(d, env.id, sent ? "replied: new session requested" : "failed: sender unreachable");
+			}
+			requestNewSession(pi, ctx, kickoff, `mailbox ${env.id} from ${env.from}`);
 			return;
 		}
 		deliver(env.body);
@@ -571,16 +570,8 @@ export default function (pi: ExtensionAPI) {
 		// Directive: /new [kickoff] — fresh session, token-free, no model call.
 		if (content === "/new" || content.startsWith("/new ")) {
 			const kickoff = content === "/new" ? "" : content.slice("/new ".length).trim();
-			void (async () => {
-				try {
-					await (ctx as ExtensionCommandContext).newSession({});
-					if (ctx.hasUI) ctx.ui.notify(`[prompt-trigger] fresh session started`, "info");
-					if (kickoff) queueOrSend(pi, kickoff);
-				} catch (err) {
-					if (ctx.hasUI) ctx.ui.notify(`[prompt-trigger] /new failed: ${String(err)}`, "error");
-				}
-			})();
 			tryDelete(file);
+			requestNewSession(pi, ctx, kickoff, `trigger file ${path.basename(file)}`);
 			return;
 		}
 
@@ -746,6 +737,29 @@ export default function (pi: ExtensionAPI) {
 		pi.sendUserMessage("/pi-trigger reload", { expandPromptTemplates: true } as never);
 	}
 
+	/** Dispatch our own `/new` command — the only place newSession() exists. */
+	function fireNewSession(pi: ExtensionAPI, ctx: ExtensionContext): void {
+		if (!newSessionPending) return;
+		newSessionPending = false;
+		const kickoff = newSessionKickoff;
+		newSessionKickoff = "";
+		pi.appendEntry("prompt-trigger", { event: "new-session", kickoff, at: Date.now() });
+		pi.sendUserMessage(`/pi-trigger new${kickoff ? ` ${kickoff}` : ""}`, { expandPromptTemplates: true } as never);
+	}
+
+	/** Record a `/new` directive; dispatch now when idle, or when the agent settles. */
+	function requestNewSession(pi: ExtensionAPI, ctx: ExtensionContext, kickoff: string, reason: string): void {
+		if (newSessionPending) {
+			if (ctx.hasUI) ctx.ui.notify("[prompt-trigger] /new already pending — ignored", "warning");
+			return;
+		}
+		newSessionPending = true;
+		newSessionKickoff = kickoff;
+		pi.appendEntry("prompt-trigger", { event: "new-session-requested", kickoff, reason, at: Date.now() });
+		if (!nudgeBusy) fireNewSession(pi, ctx);
+		else if (ctx.hasUI) ctx.ui.notify("[prompt-trigger] /new requested — runs when the agent settles", "info");
+	}
+
 	/** Ask for a reload. Coalesced: a second request while one is pending is DROPPED,
 	 *  not queued — 15 agents reloading their mounts repeatedly is a storm, and the
 	 *  first reload already reads everything. */
@@ -908,6 +922,7 @@ export default function (pi: ExtensionAPI) {
 	pi.on("agent_settled", async (_event, ctx) => {
 		// the documented place to send a command from a handler; a reload requested
 		// mid-turn must wait until nothing is running (Pi cannot reload while it is)
+		if (newSessionPending) fireNewSession(pi, ctx);
 		if (reloadPending) fireReload(pi, ctx);
 	});
 
@@ -1032,6 +1047,22 @@ export default function (pi: ExtensionAPI) {
 			const parts = args.trim().split(/\s+/).filter(Boolean);
 			const sub = parts[0] || "list";
 
+			if (sub === "new") {
+				// the ONLY place newSession() exists (ExtensionCommandContext). The
+				// kickoff goes through withSession, so it lands in the NEW session.
+				if (typeof ctx.newSession !== "function") {
+					ctx.ui.notify("[prompt-trigger] /new is unavailable in this runtime", "error");
+					return;
+				}
+				const kickoff = parts.slice(1).join(" ").trim();
+				const res = (await ctx.newSession(
+					kickoff
+						? { withSession: async (c) => { await c.sendUserMessage(kickoff); } }
+						: {},
+				)) as { cancelled?: boolean } | undefined;
+				if (res?.cancelled && ctx.hasUI) ctx.ui.notify("[prompt-trigger] /new cancelled", "warning");
+				return;
+			}
 			if (sub === "reload") {
 				// TERMINAL: `ctx.reload()` tears this runtime down and reloads every
 				// resource; anything after the await would run from the PRE-reload code.

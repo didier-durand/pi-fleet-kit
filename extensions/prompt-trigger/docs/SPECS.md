@@ -198,8 +198,11 @@ A file that vanishes between scan and read is skipped.
 
 ### R5 — Directives
 
-- `content === "/new"` or `content.startsWith("/new ")`: starts a fresh
-  session via `(ctx as ExtensionCommandContext).newSession({})`.
+- `content === "/new"` or `content.startsWith("/new ")`: a fresh session. This USED to call
+  `(ctx as ExtensionCommandContext).newSession({})` from the tick — which throws, because the
+  tick's context is an `ExtensionContext` and `newSession` is declared on
+  `ExtensionCommandContext`. It now dispatches `/pi-trigger new [kickoff]`, and the command
+  handler makes the call (SPECS R21).
   With a kickoff (`"/new review the PR"`), the kickoff text is sent as
   the first message of the new session.
 - Any other content: delivered as a user message via
@@ -414,6 +417,23 @@ turn, so every doubtful case sends. (Defect and rationale:
   younger than the window — pruning a young marker opens the gap between the
   check and the write that the window exists to close.
 
+### R21 — Directives that need a command context dispatch one
+
+`newSession()` and `reload()` are declared on `ExtensionCommandContext` only; a mailbox tick
+has `ExtensionContext`. A directive therefore cannot call them and must dispatch an extension
+command instead:
+
+- `/new [kickoff]` → `pi.sendUserMessage("/pi-trigger new [kickoff]", { expandPromptTemplates: true })`
+- `/reload` → `… "/pi-trigger reload" …`
+
+`expandPromptTemplates: true` is load-bearing: without it the text reaches the model as a plain
+user message (and a built-in name would not dispatch at all — only *extension* commands do).
+Both are deferred to `agent_settled` when the agent is busy, and the kickoff is sent through
+`newSession({ withSession })` so it lands in the replacement session.
+
+Guarded by tests that assert the tick **never** calls `newSession` itself — the mock that used
+to allow it hid this bug for three versions.
+
 ### R20 — The nudge prompt carries context, not just mechanics
 
 Every tick states: `id`, **`by=`** origin, `#tick/budget`, **`last`** on the final tick,
@@ -557,6 +577,7 @@ rationale: `docs/nudge.md`.
 | 1.4.1 | 2026-11-30 | Didier Durand | the dialog end to end: normative walkthrough of the round trip (send → catch → settle → re-catch) with the writer/asymmetry table; level-1 summary corrected — reply/error envelopes are built by the extension (R12), not `send.sh` |
 | 1.5.0 | 2026-12-01 | Didier Durand | self-identifying deliveries: the delivered prompt carries a mailbox header line (id, sender, correlated-reply recipe); multi-turn tasks specified — first-turn auto-reply is a status, the final report is a --type=reply correlated envelope (shipped v0.4.5) |
 | 1.6.0 | 2026-12-23 | Didier Durand | R16 specified and shipped in v0.7.0: fail-open duplicate-reply suppression (marker written after the send, bounded `PI_REPLY_DEDUPE_WINDOW`, errors and requests never deduped, receiver skips the *injection* but keeps the bookkeeping) — fixes the defect in `docs/duplicate-replies.md` |
+| 1.11.0 | 2026-12-24 | R21 specified and shipped in v0.9.3: a directive that needs a command context dispatches an extension command — `/new` by mail threw `ctx.newSession is not a function` for three versions because the mock ctx was richer than reality |
 | 1.10.0 | 2026-12-24 | R20 specified and shipped in v0.9.2: `missed`, `last`, `by=` provenance, a notified end, and the stop rule that provenance makes enforceable (the agent may not cancel an operator schedule) |
 | 1.9.0 | 2026-12-24 | R19 specified and shipped in v0.9.1: the nudge tool refuses unknown parameters and requires a stated reason for `start` — found by a live self-test in a real session |
 | 1.8.0 | 2026-12-24 | R18 specified and shipped in v0.9.0: `/reload` as a mail directive — directive-only (no model call), request answered by the extension, deferred to `agent_settled`, coalesced, dispatched as `/pi-trigger reload` because only extension commands dispatch from an injected message |

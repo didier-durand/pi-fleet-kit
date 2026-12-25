@@ -93,7 +93,7 @@ function activate(opts: { nudgeTool?: boolean } = {}): Harness {
 		hasUI: true,
 		notified,
 		ui: { notify: (msg: string, _level?: string) => notified.push(msg), setWidget: (key: string, lines: string[]) => { widgets.push({ key, lines }); } },
-		newSession: (o: Record<string, unknown>) => { newSessions.push(o); return Promise.resolve(); },
+		newSession: (o: Record<string, unknown>) => { newSessions.push(o); return Promise.resolve({ cancelled: false }); },
 		reload: () => { reloads++; return Promise.resolve(); },
 		// the branch: one user entry + one assistant entry — the reply body
 		sessionManager: { getBranch: () => [
@@ -537,7 +537,7 @@ test("sendUserMessage throwing: the delivery-failure path (attempts+1 → requeu
 	}
 });
 
-test("/new directive inside an envelope body: fresh session + kickoff delivered", { timeout: 10000 }, async (t) => {
+test("/new in an envelope dispatches our command with the kickoff", { timeout: 10000 }, async (t) => {
 	t.mock.timers.enable({ apis: ["setInterval"] });
 	const { root, dirA, dirB } = makeFleet();
 	process.env.PI_TRIGGER_DIR = dirB;
@@ -548,7 +548,11 @@ test("/new directive inside an envelope body: fresh session + kickoff delivered"
 		const req = envelope("pi-b", "/new start with this");
 		fs.writeFileSync(path.join(dirB, "inbox", `${req.id}.json`), JSON.stringify(req));
 		await runTicks(t, 1);
-		assert.match(h.sent[0].text, /^\[mailbox msg-[0-9-]+: request from pi-a [^\n]+\]\nstart with this$/, "kickoff delivered after the header");
+		assert.equal(h.newSessions.length, 0, "the tick never calls newSession itself — it cannot");
+		assert.deepEqual(h.sent[0], {
+			text: "/pi-trigger new start with this",
+			opts: { expandPromptTemplates: true },
+		});
 		await h.handlers.agent_end(null, h.ctx); // the kickoff turn settles → reply → processed
 		assert.ok(fs.existsSync(path.join(dirB, "processed", `${req.id}.json`)));
 	} finally {
@@ -704,9 +708,9 @@ test("bare /new in an envelope body: fresh session, no kickoff, straight to proc
 		const req = envelope("pi-b", "/new");
 		fs.writeFileSync(path.join(dirB, "inbox", `${req.id}.json`), JSON.stringify(req));
 		await runTicks(t, 1);
-		assert.equal(h.sent.length, 0, "no kickoff to deliver");
-		assert.ok(h.newSessions.length === 1, "fresh session started");
-		assert.ok(fs.existsSync(path.join(dirB, "processed", `${req.id}.json`)), "completed without a reply");
+		assert.deepEqual(h.sent, [{ text: "/pi-trigger new", opts: { expandPromptTemplates: true } }], "dispatched, no kickoff argument");
+		assert.equal(h.newSessions.length, 0, "the tick does not own newSession");
+		assert.ok(fs.existsSync(path.join(dirB, "processed", `${req.id}.json`)), "consumed at once, not requeued");
 	} finally {
 		await h.handlers.session_shutdown();
 		delete process.env.PI_TRIGGER_DIR;
@@ -714,20 +718,22 @@ test("bare /new in an envelope body: fresh session, no kickoff, straight to proc
 	}
 });
 
-test("newSession throwing on an envelope /new: notify + requeue (attempts+1)", { timeout: 10000 }, async (t) => {
+test("a /new memo is consumed even when the runtime cannot switch sessions", { timeout: 10000 }, async (t) => {
+	// The failure is no longer silent (it was a TypeError swallowed into a
+	// notification) and no longer requeues: the memo is a directive, and a runtime
+	// that cannot switch sessions reports it through the command, not by looping.
 	t.mock.timers.enable({ apis: ["setInterval"] });
 	const { root, dirB } = makeFleet();
 	process.env.PI_TRIGGER_DIR = dirB;
 	const h = activate();
-	(h.ctx as { newSession: () => Promise<void> }).newSession = () => Promise.reject(new Error("no session control"));
+	delete (h.ctx as { newSession?: unknown }).newSession;
 	try {
 		await h.handlers.session_start(null, h.ctx);
 		const req = envelope("pi-b", "/new kickoff");
 		fs.writeFileSync(path.join(dirB, "inbox", `${req.id}.json`), JSON.stringify(req));
 		await runTicks(t, 1);
-		assert.equal(h.sent.length, 0, "kickoff not delivered on /new failure");
-		assert.ok(fs.existsSync(path.join(dirB, "inbox", `${req.id}.json`)), "requeued with attempts+1");
-		assert.equal(JSON.parse(fs.readFileSync(path.join(dirB, "inbox", `${req.id}.json`), "utf-8")).attempts, 1);
+		assert.deepEqual(h.sent, [{ text: "/pi-trigger new kickoff", opts: { expandPromptTemplates: true } }]);
+		assert.ok(fs.existsSync(path.join(dirB, "processed", `${req.id}.json`)), "consumed, not requeued");
 	} finally {
 		await h.handlers.session_shutdown();
 		delete process.env.PI_TRIGGER_DIR;
