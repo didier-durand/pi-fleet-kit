@@ -140,6 +140,12 @@ jobs:
       - name: Fleet tab-order tests
         run: bash tests/fleet-order.test.sh
 
+      # The launcher's --help IS its header comment, so a stale header is a
+      # documentation bug with no other detector: this suite asserts every
+      # getopts letter appears in the help, and that --order stays side-effect free.
+      - name: Launcher CLI (--help / --order) tests
+        run: bash tests/agents-start-cli.test.sh
+
       # The external skills overlay is a capability channel: it may add read-only
       # skill mounts and nothing else (docs/extra-skills.md §4). Its shape is
       # checkable without the external repo, and the reference apply.sh is
