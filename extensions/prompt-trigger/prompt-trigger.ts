@@ -961,6 +961,15 @@ export default function (pi: ExtensionAPI) {
 				const action = args.action;
 				const toolResult = (text: string) => ({ content: [{ type: "text" as const, text }], details: {} });
 				// validation lives here: TypeBox refinements are not applied to tool args
+				const unknown = Object.keys(args ?? {}).filter(
+					(k) => !["action", "minutes", "text", "max_ticks", "id"].includes(k),
+				);
+				if (unknown.length) {
+					return toolResult(
+						`unknown parameter(s): ${unknown.join(", ")} — accepted: action, minutes, text, max_ticks, id. ` +
+							"Nothing was scheduled: a silently ignored argument is how a schedule ends up with a reason nobody wrote.",
+					);
+				}
 				if (action === "start") {
 					const minutes = Number(args.minutes);
 					if (!Number.isFinite(minutes) || minutes < NUDGE_MIN_MINUTES) {
@@ -970,8 +979,18 @@ export default function (pi: ExtensionAPI) {
 					if (!Number.isFinite(maxTicks) || maxTicks < 1 || maxTicks > NUDGE_MAX_TICKS_CAP) {
 						return toolResult(`max_ticks must be 1..${NUDGE_MAX_TICKS_CAP}`);
 					}
-					const text = String(args.text ?? nudgeConfig?.text ?? "");
-					return toolResult(startNudge(minutes, text, maxTicks));
+					// the text is the reason AND the memory: it rides in every tick, so it
+					// must say what to do and what ends the schedule. A generic fallback
+					// ("check in") is the bill-with-a-heartbeat case, not a default.
+					const own = String(args.text ?? "").trim();
+					const configured = String(process.env.PI_NUDGE_TEXT ?? "").trim();
+					if (!own && !configured) {
+						return toolResult(
+							"start needs `text`: it is the schedule's reason and its memory after compaction. " +
+								"Say what to do and what ends it, e.g. 'poll until target-1 answers, then nudge stop'.",
+						);
+					}
+					return toolResult(startNudge(minutes, own || configured, maxTicks));
 				}
 				if (action === "stop") {
 					if (nudgeStates.length === 0) return toolResult("nudge: nothing to stop");

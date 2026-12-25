@@ -414,6 +414,18 @@ turn, so every doubtful case sends. (Defect and rationale:
   younger than the window — pruning a young marker opens the gap between the
   check and the write that the window exists to close.
 
+### R19 — The nudge tool's argument contract
+
+- **Unknown parameters are refused**, naming the accepted set (`action`, `minutes`,
+  `text`, `max_ticks`, `id`). TypeBox does not validate tool arguments strictly, so this
+  lives in `execute()`; a silently dropped argument is how a schedule acquires a reason
+  nobody wrote (observed live: `text_placeholder` instead of `text`).
+- **`start` requires a reason.** `text` must be non-empty unless the operator set
+  `PI_NUDGE_TEXT`. The built-in fallback text is not a reason: it says "check in", which is
+  the bill-with-a-heartbeat case the design refuses.
+- Tests that start a schedule mock the timers and stop it; a live interval otherwise keeps
+  the test process alive (the suite hung once while this was written).
+
 ### R18 — `/reload` is a directive: a fleet-wide refresh channel
 
 `/reload` as a mail body (or the whole content of a trigger file) reloads extensions, skills,
@@ -527,5 +539,6 @@ rationale: `docs/nudge.md`.
 | 1.4.1 | 2026-11-30 | Didier Durand | the dialog end to end: normative walkthrough of the round trip (send → catch → settle → re-catch) with the writer/asymmetry table; level-1 summary corrected — reply/error envelopes are built by the extension (R12), not `send.sh` |
 | 1.5.0 | 2026-12-01 | Didier Durand | self-identifying deliveries: the delivered prompt carries a mailbox header line (id, sender, correlated-reply recipe); multi-turn tasks specified — first-turn auto-reply is a status, the final report is a --type=reply correlated envelope (shipped v0.4.5) |
 | 1.6.0 | 2026-12-23 | Didier Durand | R16 specified and shipped in v0.7.0: fail-open duplicate-reply suppression (marker written after the send, bounded `PI_REPLY_DEDUPE_WINDOW`, errors and requests never deduped, receiver skips the *injection* but keeps the bookkeeping) — fixes the defect in `docs/duplicate-replies.md` |
+| 1.9.0 | 2026-12-24 | R19 specified and shipped in v0.9.1: the nudge tool refuses unknown parameters and requires a stated reason for `start` — found by a live self-test in a real session |
 | 1.8.0 | 2026-12-24 | R18 specified and shipped in v0.9.0: `/reload` as a mail directive — directive-only (no model call), request answered by the extension, deferred to `agent_settled`, coalesced, dispatched as `/pi-trigger reload` because only extension commands dispatch from an injected message |
 | 1.7.0 | 2026-12-24 | Didier Durand | R17 specified and shipped in v0.8.0: nudge — a self-triggered prompt on an interval, persisted, capped, idle-only, delivered as followUp, never an envelope (integrates pi-personal's interval-nudge proposal as a feature of this extension rather than a second one) |
