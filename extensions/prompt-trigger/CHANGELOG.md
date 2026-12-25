@@ -21,7 +21,7 @@ the agent loop injects a message when it fires and the editor stays live.
 - **namespaced `customType`** (`prompt-trigger-nudge`);
 - **a nudge is not a mailbox message** — no envelope, no correlation, no reply.
 
-Idle-only with no opt-out: a tick mid-turn is counted as *skipped*, never queued (a
+Idle-only with no opt-out: a tick mid-turn is counted as *missed*, never queued (a
 2-minute interval against a 10-minute turn would burst at settle time). Hard tick
 budget (default 20, cap 500) because every tick is a paid model call. `unref()` on the
 timer so `pi -p` still exits; `session_shutdown` clears the timer but **keeps** the
@@ -195,6 +195,33 @@ plus two end-to-end cases in `tests/mailbox.test.ts`.
   receiver's session span — distributed traces across agents.
 
 # Changelog
+
+## [0.9.2] - 2026-12-24 — the nudge prompt says what a model needs to act once
+
+Answering "is the format enough for you to remember what to do?": the instruction was,
+the context was not. Four additions, all visible in every tick:
+
+```text
+[prompt-trigger nudge n1 by=agent #3/5 · every 1m · since 12:00Z · 2 missed · 12:03:04Z] <text>
+[prompt-trigger nudge n1 by=agent #5/5 last · every 1m · since 12:00Z · 12:05:04Z] <text>
+```
+
+- **`missed=N`** — separates "act once" from "you were busy N times before this"; two
+  identical prompts that call for different behaviour if the count is hidden.
+- **`last`** — the final tick is marked, so no arithmetic under pressure and no waiting for
+  a tick that is not coming.
+- **`by=agent | by=operator`** — provenance, recorded on the schedule: an env cadence and
+  `/pi-trigger nudge on` are the operator's, a tool call is the agent's.
+- **The end is an event** — budget exhaustion now emits a notification, not only a session
+  entry: from inside, a schedule that finished was indistinguishable from one that broke.
+- **`since` carries a date when the schedule crossed midnight** — `since 12-24 23:50Z` before
+  a `00:20:00Z` fire, instead of a time of day that read backwards.
+
+**And the stop rule that provenance makes enforceable:** `nudge(stop)` **refuses to stop an
+`by=operator` schedule** — an agent tidying up its own schedules must not silently disable a
+check-in the operator relies on. The operator's `/pi-trigger nudge off` can stop anything.
+
+136 tests.
 
 ## [0.9.1] - 2026-12-24 — the nudge tool's argument contract
 

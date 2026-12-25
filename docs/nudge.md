@@ -60,7 +60,7 @@ silently disappears is a trap: the agent believes it is polling and nothing fire
 So the schedule lives in the agent's exchange dir, next to the mailbox state:
 
 ```text
-<exchange>/<agent>/.nudge.json     [ { id, minutes, text, maxTicks, ticks, skipped, startedAt, nextAt }, … ]
+<exchange>/<agent>/.nudge.json     [ { id, by, minutes, text, maxTicks, ticks, missed, startedAt, nextAt }, … ]
 ```
 
 Loaded at `session_start`, written on every start/stop/tick. A restart resumes the
@@ -120,7 +120,7 @@ Env only, per agent, from compose — the fleet's convention.
 ## Behaviour
 
 - **Skip while busy, with no opt-out**: a tick that lands mid-turn is counted as
-  *skipped*, not queued. A 2-minute interval against a 10-minute turn would otherwise
+  *missed*, not queued. A 2-minute interval against a 10-minute turn would otherwise
   produce a burst of nudges at settle time, and there is no legitimate schedule that
   wants that — so the knob the proposal offered (`--nudge-when-busy`) is **not**
   carried over. One fewer way to misconfigure.
@@ -141,7 +141,7 @@ Env only, per agent, from compose — the fleet's convention.
 - **A nudge never preempts a delivered request.** A request already handed to the turn
   is ahead of any nudge in the same lane; a nudge queued as `followUp` waits behind it.
   Ordering is the harness's, and the design does not try to outrank it.
-- **Visible state**: the footer widget gains `nudge: N` (active schedules; the per-schedule ticks, budget and skipped count are in `/pi-trigger nudge`), and
+- **Visible state**: the footer widget gains `nudge: N` (active schedules; the per-schedule ticks, budget and missed count are in `/pi-trigger nudge`), and
   each tick is a `prompt-trigger-nudge` custom message in the transcript.
 
 ## How a nudge appears — and why it is not a user prompt
@@ -180,7 +180,7 @@ as a stronger instruction but destroys exactly the distinction above. It is not 
 A tick is self-identifying, like the mailbox header:
 
 ```text
-[prompt-trigger nudge n2 #3/20 · every 30m · since 12:00Z · 13:30:04Z] <text>
+[prompt-trigger nudge n2 by=agent #3/20 · every 30m · since 12:00Z · 13:30:04Z] <text>
 ```
 
 **The id is a handle, not a reason.** `n2` says which schedule fired; it cannot say
@@ -189,7 +189,7 @@ why it exists. Three things carry the reason, in order of durability:
 | Carrier | Survives | Holds |
 |---|---|---|
 | the `text` in every tick | always — it is in the prompt | the instruction itself, which *is* the reason |
-| `since HH:MM` in every tick | always | when the schedule started, so a compacted context can place it |
+| `since HH:MM` in every tick (with the date, `since 12-24 23:50Z`, when the schedule crossed midnight — otherwise a `23:50` start beside a `00:10` fire reads backwards), `missed=N`, `by=`, and `last` on the final tick | always | when the schedule started, so a compacted context can place it |
 | the `started` session entry | the transcript | `{ started, minutes, maxTicks, reason, at }` — the full record, written once |
 
 The `started` entry exists because the first version recorded only *stops*: after a
@@ -225,14 +225,39 @@ therefore be true for self-stopping to work:
 The id is in every tick, so the agent never has to remember it — it reads the prompt it
 is answering.
 
-Validation lives in `execute()`, not in the schema: TypeBox refinements are not
-applied to tool arguments (the proposal found this the hard way). Every start and stop
-appends a session entry with the reason, so a model-started schedule is auditable.
+### The argument contract (0.9.1)
+
+Validation lives in `execute()`, not in the schema: TypeBox refinements are not applied to
+tool arguments. Two rules came from a live self-test, not from reasoning:
+
+- **Unknown parameters are refused**, and the error names the accepted set. A test call put
+  the reason in `text_placeholder` instead of `text`; the key was silently dropped and the
+  schedule ran with the built-in generic text — a nudge whose stated reason was not the one
+  the caller meant.
+- **`start` requires `text`** (unless the operator set `PI_NUDGE_TEXT`). The text is the
+  reason *and* the memory; a generic "check in" fallback is the bill with a heartbeat.
+
+Every start and stop appends a session entry with the reason, so a model-started schedule is
+auditable.
+
+### Who may stop what (0.9.2)
+
+Every schedule records its origin: `by=agent` (a tool call) or `by=operator` (`PI_NUDGE_MINUTES`
+or `/pi-trigger nudge on`). **`nudge(stop)` refuses an `by=operator` schedule**, and says so —
+an agent tidying up its own schedules must not silently disable a check-in the operator
+relies on. `/pi-trigger nudge off` stops anything. Without this the "three independent
+stops" were a convention, not a rule.
+
+## When a schedule ends, it says so
+
+Budget exhaustion raises a **notification**, not only a session entry. From inside, a schedule
+that finished was previously indistinguishable from one that stopped arriving — and the
+difference matters: one means "the check is done", the other means "nobody is checking".
 
 ## Operator surface
 
 ```text
-/pi-trigger nudge status              # every schedule: id, cadence, ticks/budget, skipped
+/pi-trigger nudge status              # every schedule: id, cadence, ticks/budget, missed
 /pi-trigger nudge on [minutes] [text] # ADD a schedule (defaults from env), prints its id
 /pi-trigger nudge off [id]            # stop one (or all), recorded with the reason
 /pi-trigger nudge now [id]            # fire one tick immediately (first schedule by default)
@@ -250,7 +275,7 @@ not applied to tool arguments.
 | several schedules | two schedules with different cadences fire independently, each with its own id |
 | the cap | a fifth `start` is refused, naming the running ids |
 | migration | the single-object file written by 0.8.0 loads as one schedule |
-| skip while busy | a tick during a turn increments *skipped*, delivers nothing |
+| miss while busy | a tick during a turn increments *missed*, delivers nothing — and the next delivered tick says how many |
 | tick budget | at `max_ticks` the schedule stops and records the reason |
 | persistence | a new session loads `.nudge.json` and resumes with its counters |
 | delivery | every tick is sent as `followUp`, never `steer` |

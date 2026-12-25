@@ -36,14 +36,22 @@ export interface NudgeConfig {
 	toolEnabled: boolean;
 }
 
+/** Who asked for this schedule. The agent may stop its own; an operator schedule is
+ *  not the agent's to cancel (docs/nudge.md §Independent stops). */
+export type NudgeBy = "agent" | "operator";
+
 export interface NudgeState {
+	/** Who created it: the model (tool), or the operator (env cadence / command). */
+	by: NudgeBy;
 	/** Stable id, so a schedule can be stopped by name (`n1`, `n2`, …). */
 	id: string;
 	minutes: number;
 	text: string;
 	maxTicks: number;
 	ticks: number;
-	skipped: number;
+	/** Firings that fell due while the agent was busy. `missed`, not `skipped`: the
+	 *  scheduler did not choose to skip, the agent was mid-turn (idle-only policy). */
+	missed: number;
 	startedAt: number;
 	/** Absolute time of the next tick — the scheduler compares it to `now`. */
 	nextAt: number;
@@ -88,8 +96,23 @@ export function nudgePrompt(state: NudgeState, tick: number, nowMs: number): str
 	const stamp = new Date(nowMs).toISOString().slice(11, 19);
 	const every = state.minutes < 1 ? `${Math.round(state.minutes * 60)}s` : `${state.minutes}m`;
 	const id = state.id !== "" ? ` ${state.id}` : "";
-	const since = new Date(state.startedAt).toISOString().slice(11, 16);
-	return `[prompt-trigger nudge${id} #${tick}/${state.maxTicks} · every ${every} · since ${since}Z · ${stamp}Z] ${state.text}`;
+	// A schedule can outlive the calendar day: `since 23:50Z` beside a `00:10:00Z` fire
+	// reads BACKWARDS. When the start day differs, the date is shown — one field more,
+	// in the only case where the time of day alone is ambiguous.
+	const startIso = new Date(state.startedAt).toISOString();
+	const startDay = startIso.slice(0, 10);
+	const fireDay = new Date(nowMs).toISOString().slice(0, 10);
+	const since = startDay === fireDay ? `${startIso.slice(11, 16)}Z` : `${startIso.slice(5, 10)} ${startIso.slice(11, 16)}Z`;
+	// `last` removes arithmetic under pressure: no further tick is coming.
+	const last = tick >= state.maxTicks ? " last" : "";
+	// `missed` separates a repeated attempt from a first check — without it, two
+	// identical prompts can mean "act once" or "you already acted, twice".
+	const missed = state.missed > 0 ? ` · ${state.missed} missed` : "";
+	// provenance decides whether the agent may stop it at all.
+	return (
+		`[prompt-trigger nudge${id} by=${state.by} #${tick}/${state.maxTicks}${last} · every ${every}` +
+		` · since ${since}${missed} · ${stamp}Z] ${state.text}`
+	);
 }
 
 const statePath = (exchangeDir: string) => path.join(exchangeDir, ".nudge.json");
@@ -110,22 +133,30 @@ export function loadNudgeStates(exchangeDir: string): NudgeState[] {
 
 function normalise(input: unknown): NudgeState | null {
 	try {
-		const s = input as Partial<NudgeState>;
+		// a state file written before the rename says `skipped` (the mechanism); the
+		// meaning is the same, so it is read rather than discarded
+		const raw = input as Partial<NudgeState> & { skipped?: unknown };
+		const s: Partial<NudgeState> = {
+			...raw,
+			missed: typeof raw.missed === "number" ? raw.missed : typeof raw.skipped === "number" ? raw.skipped : undefined,
+		};
 		if (
 			typeof s.minutes !== "number" || s.minutes < NUDGE_MIN_MINUTES ||
 			typeof s.maxTicks !== "number" || s.maxTicks < 1 ||
-			typeof s.ticks !== "number" || typeof s.skipped !== "number"
+			typeof s.ticks !== "number" ||
+			typeof s.missed !== "number"
 		) {
 			return null;
 		}
 		const startedAt = typeof s.startedAt === "number" ? s.startedAt : Date.now();
 		return {
+			by: s.by === "operator" ? "operator" : "agent",
 			id: typeof s.id === "string" && s.id !== "" ? s.id : "n1",
 			minutes: s.minutes,
 			text: typeof s.text === "string" && s.text !== "" ? s.text : NUDGE_DEFAULT_TEXT,
 			maxTicks: Math.min(s.maxTicks, NUDGE_MAX_TICKS_CAP),
 			ticks: s.ticks,
-			skipped: s.skipped,
+			missed: s.missed,
 			startedAt,
 			nextAt: typeof s.nextAt === "number" ? s.nextAt : startedAt + s.minutes * 60_000,
 		};
@@ -161,8 +192,8 @@ const every = (minutes: number) => (minutes < 1 ? `${Math.round(minutes * 60)}s`
 
 /** One schedule, one line: `n1 every 5m 3/10 · 1 skipped`. */
 export function scheduleLine(s: NudgeState): string {
-	const skipped = s.skipped > 0 ? ` · ${s.skipped} skipped` : "";
-	return `${s.id} every ${every(s.minutes)} ${s.ticks}/${s.maxTicks}${skipped}`;
+	const missed = s.missed > 0 ? ` · ${s.missed} missed` : "";
+	return `${s.id} every ${every(s.minutes)} ${s.ticks}/${s.maxTicks}${missed}`;
 }
 
 /** The footer line: every schedule and its counters, visible without a lookup. */
@@ -192,16 +223,18 @@ export function newSchedule(
 	text: string,
 	maxTicks: number,
 	nowMs: number,
+	by: NudgeBy = "agent",
 ): NudgeState {
 	let n = 1;
 	while (states.some((s) => s.id === `n${n}`)) n += 1;
 	return {
+		by,
 		id: `n${n}`,
 		minutes,
 		text,
 		maxTicks: Math.min(Math.max(1, Math.floor(maxTicks)), NUDGE_MAX_TICKS_CAP),
 		ticks: 0,
-		skipped: 0,
+		missed: 0,
 		startedAt: nowMs,
 		nextAt: nowMs + minutes * 60_000,
 	};

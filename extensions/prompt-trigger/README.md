@@ -73,13 +73,24 @@ With `PI_NUDGE_TOOL=1` the model gets the same surface as a `nudge` tool
 (`action: start|stop|status|now`, `minutes`, `text`, `max_ticks`, `id`), so an agent can
 schedule a check-in **and stop it when the goal is reached**.
 
+Two contract rules, both learned the hard way:
+
+- **`start` requires `text`.** The text is the schedule's reason *and* its memory — it rides
+  in every tick. The built-in "check in" fallback is not a default: it is a bill with a
+  heartbeat. `PI_NUDGE_TEXT` set by the operator counts as a stated reason.
+- **Unknown parameters are refused**, naming the accepted set. A silently ignored argument is
+  how a schedule ends up with a reason nobody wrote (`text_placeholder` instead of `text`
+  did exactly that, live).
+
 | Property | Behaviour |
 |---|---|
-| Idle only | a tick never fires mid-turn; it is skipped, not queued |
+| Idle only | a tick never fires mid-turn; it is **missed**, not queued (and the next tick says how many were) |
 | Delivery | `followUp` — never `steer`, so it cannot cut into running work |
 | Message kind | a **custom** message (`customType: prompt-trigger-nudge`), not a user prompt: hooks on user input do not fire, prompt templates do not expand |
-| Identity | every tick carries its schedule id and start time: `[prompt-trigger nudge n1 #3/20 · every 5m · since 12:00Z · 13:30:04Z] …` |
-| **Three independent stops** | the **agent** (`nudge stop`), the **budget** (`max_ticks`), the **operator** (`/pi-trigger nudge off`) |
+| Identity | every tick carries its id, **provenance**, tick/budget, cadence, start time and missed count: `[prompt-trigger nudge n1 by=agent #3/20 · every 5m · since 12:00Z · 2 missed · 13:30:04Z] …`, with `last` on the final tick and `since 12-24 23:50Z` (date added) when the schedule crossed midnight |
+| End is an event | budget exhaustion raises a notification, not just a session entry — "finished" must not look like "stopped arriving" |
+| **Three independent stops** | the **agent** (`nudge stop`, its own schedules only), the **budget** (`max_ticks`), the **operator** (`/pi-trigger nudge off`, anything) |
+| Provenance | `by=agent` for a model's own schedule, `by=operator` for `PI_NUDGE_MINUTES` / `/pi-trigger nudge on`. **The agent's `nudge stop` refuses an `by=operator` schedule** — an agent tidying up must not silently disable a check-in the operator relies on |
 | Persistence | `<exchange>/.nudge.json`, resumed at session start; survives a restart, not a session end |
 | Cost | one model call per tick — the budget is the brake, and `max_ticks` is capped |
 
@@ -147,6 +158,8 @@ The counters are per agent and per session (zeroed at session start).
 ```
 /pi-trigger list                 the mail log (below)
 /pi-trigger nudge [subcommand]   the nudge scheduler (see above)
+/pi-trigger reload               reload extensions, skills, prompts, themes, context files
+                                 (this is what an injected `/reload` directive dispatches)
 ```
 
 A detailed mail log — one row per message, newest first:

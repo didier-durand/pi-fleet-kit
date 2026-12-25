@@ -55,6 +55,7 @@ import {
 	loadNudgeStates,
 	newSchedule,
 	nudgeConfigFromEnv,
+	type NudgeBy,
 	nudgePrompt,
 	nudgeStatusLine,
 	saveNudgeStates,
@@ -766,7 +767,7 @@ export default function (pi: ExtensionAPI) {
 	function fireNudge(s: NudgeState, reason: string): void {
 		if (nudgeBusy) {
 			const i = nudgeStates.findIndex((x) => x.id === s.id);
-			if (i >= 0) nudgeStates[i] = { ...nudgeStates[i], skipped: nudgeStates[i].skipped + 1, nextAt: Date.now() + s.minutes * 60_000 };
+			if (i >= 0) nudgeStates[i] = { ...nudgeStates[i], missed: nudgeStates[i].missed + 1, nextAt: Date.now() + s.minutes * 60_000 };
 			persistNudge();
 			renderMailStatus();
 			return;
@@ -787,6 +788,9 @@ export default function (pi: ExtensionAPI) {
 			if (advanced === null) {
 				nudgeStates.splice(i, 1);
 				pi.appendEntry("prompt-trigger-nudge", { stopped: "tick budget reached", id: s.id, ticks: tick });
+				if (uiCtx?.hasUI) {
+					uiCtx.ui.notify(`[prompt-trigger] nudge ${s.id} finished (${tick}/${s.maxTicks} ticks) — no further ticks`, "info");
+				}
 				if (nudgeStates.length === 0 && nudgeTimer !== undefined) {
 					clearInterval(nudgeTimer);
 					nudgeTimer = undefined;
@@ -810,11 +814,11 @@ export default function (pi: ExtensionAPI) {
 		(nudgeTimer as unknown as { unref?: () => void }).unref?.();
 	}
 
-	function startNudge(minutes: number, text: string, maxTicks: number): string {
+	function startNudge(minutes: number, text: string, maxTicks: number, by: NudgeBy = "agent"): string {
 		if (nudgeStates.length >= NUDGE_MAX_SCHEDULES) {
 			return `nudge: ${NUDGE_MAX_SCHEDULES} schedules already running — stop one first (${nudgeStates.map((s) => s.id).join(", ")})`;
 		}
-		const s = newSchedule(nudgeStates, minutes, text, maxTicks, Date.now());
+		const s = newSchedule(nudgeStates, minutes, text, maxTicks, Date.now(), by);
 		nudgeStates.push(s);
 		// the id is a handle; the TEXT is the reason. Record it at start, because a
 		// compacted context would otherwise see a nudge with no memory of why.
@@ -843,7 +847,7 @@ export default function (pi: ExtensionAPI) {
 				ensureTicker();
 				if (ctx.hasUI) ctx.ui.notify(`[prompt-trigger] nudge resumed (${nudgeStatusLine(nudgeStates)})`, "info");
 			} else if (nudgeConfig.minutes !== null) {
-				startNudge(nudgeConfig.minutes, nudgeConfig.text, nudgeConfig.maxTicks);
+				startNudge(nudgeConfig.minutes, nudgeConfig.text, nudgeConfig.maxTicks, "operator");
 			}
 			if (dir === undefined && nudgeStates.length > 0 && ctx.hasUI) {
 				ctx.ui.notify("[prompt-trigger] nudge: not persisted — no exchange dir", "warning");
@@ -990,11 +994,26 @@ export default function (pi: ExtensionAPI) {
 								"Say what to do and what ends it, e.g. 'poll until target-1 answers, then nudge stop'.",
 						);
 					}
-					return toolResult(startNudge(minutes, own || configured, maxTicks));
+					return toolResult(startNudge(minutes, own || configured, maxTicks, "agent"));
 				}
 				if (action === "stop") {
 					if (nudgeStates.length === 0) return toolResult("nudge: nothing to stop");
-					return toolResult(stopNudge("model stopped it", true, args.id?.trim() || undefined));
+					// an agent stops its OWN schedules: cancelling the operator's cadence is
+					// the operator's call, and a silent tidy-up would disable a check-in
+					// nobody would notice was gone
+					const targetId = args.id?.trim() || undefined;
+					const guardOp = targetId === undefined ? nudgeStates : nudgeStates.filter((x) => x.id === targetId);
+					const operatorOwned = guardOp.filter((x) => x.by === "operator");
+					if (operatorOwned.length > 0) {
+						const names = operatorOwned.map((x) => x.id).join(", ");
+						pi.appendEntry("prompt-trigger-nudge", { refused: "operator schedule", ids: names, at: Date.now() });
+						if (uiCtx?.hasUI) uiCtx.ui.notify(`[prompt-trigger] nudge ${names} was scheduled by the operator — the agent may not stop it`, "warning");
+						return toolResult(
+							`refused: ${names} ${operatorOwned.length === 1 ? "is" : "are"} the operator's schedule (by=operator). ` +
+								"Stop your own (by=agent) instead, or ask the operator to run /pi-trigger nudge off.",
+						);
+					}
+					return toolResult(stopNudge("model stopped it", true, targetId));
 				}
 				if (action === "now") {
 					if (nudgeStates.length === 0) return toolResult("nudge: no schedule — start one first");
@@ -1048,7 +1067,7 @@ export default function (pi: ExtensionAPI) {
 						return;
 					}
 					const text = parts.slice(3).join(" ") || nudgeConfig?.text || "";
-					say(startNudge(minutes, text, nudgeConfig?.maxTicks ?? 20));
+					say(startNudge(minutes, text, nudgeConfig?.maxTicks ?? 20, "operator"));
 				} else {
 					say("usage: /pi-trigger nudge [status|on <minutes> [text]|off|now]", "warning");
 				}
