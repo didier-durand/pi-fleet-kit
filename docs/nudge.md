@@ -189,7 +189,7 @@ why it exists. Three things carry the reason, in order of durability:
 | Carrier | Survives | Holds |
 |---|---|---|
 | the `text` in every tick | always — it is in the prompt | the instruction itself, which *is* the reason |
-| `since HH:MM` in every tick (with the date, `since 12-24 23:50Z`, when the schedule crossed midnight — otherwise a `23:50` start beside a `00:10` fire reads backwards) | always | when the schedule started, so a compacted context can place it |
+| `since HH:MM` in every tick (with the date, `since 12-24 23:50Z`, when the schedule crossed midnight — otherwise a `23:50` start beside a `00:10` fire reads backwards), `missed=N`, `by=`, and `last` on the final tick | always | when the schedule started, so a compacted context can place it |
 | the `started` session entry | the transcript | `{ started, minutes, maxTicks, reason, at }` — the full record, written once |
 
 The `started` entry exists because the first version recorded only *stops*: after a
@@ -225,9 +225,34 @@ therefore be true for self-stopping to work:
 The id is in every tick, so the agent never has to remember it — it reads the prompt it
 is answering.
 
-Validation lives in `execute()`, not in the schema: TypeBox refinements are not
-applied to tool arguments (the proposal found this the hard way). Every start and stop
-appends a session entry with the reason, so a model-started schedule is auditable.
+### The argument contract (0.9.1)
+
+Validation lives in `execute()`, not in the schema: TypeBox refinements are not applied to
+tool arguments. Two rules came from a live self-test, not from reasoning:
+
+- **Unknown parameters are refused**, and the error names the accepted set. A test call put
+  the reason in `text_placeholder` instead of `text`; the key was silently dropped and the
+  schedule ran with the built-in generic text — a nudge whose stated reason was not the one
+  the caller meant.
+- **`start` requires `text`** (unless the operator set `PI_NUDGE_TEXT`). The text is the
+  reason *and* the memory; a generic "check in" fallback is the bill with a heartbeat.
+
+Every start and stop appends a session entry with the reason, so a model-started schedule is
+auditable.
+
+### Who may stop what (0.9.2)
+
+Every schedule records its origin: `by=agent` (a tool call) or `by=operator` (`PI_NUDGE_MINUTES`
+or `/pi-trigger nudge on`). **`nudge(stop)` refuses an `by=operator` schedule**, and says so —
+an agent tidying up its own schedules must not silently disable a check-in the operator
+relies on. `/pi-trigger nudge off` stops anything. Without this the "three independent
+stops" were a convention, not a rule.
+
+## When a schedule ends, it says so
+
+Budget exhaustion raises a **notification**, not only a session entry. From inside, a schedule
+that finished was previously indistinguishable from one that stopped arriving — and the
+difference matters: one means "the check is done", the other means "nobody is checking".
 
 ## Operator surface
 
