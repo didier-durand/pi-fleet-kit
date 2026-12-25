@@ -71,6 +71,7 @@ function activate(opts: { nudgeTool?: boolean } = {}): Harness {
 	// the capability asks for it explicitly.
 	if (opts.nudgeTool === true) process.env.PI_NUDGE_TOOL = "1";
 	else delete process.env.PI_NUDGE_TOOL;
+	delete process.env.PI_NUDGE_TEXT;   // the default reason must never leak in from the shell
 	const pi = {
 		on: (event: string, handler: unknown) => { handlers[event] = handler as never; },
 		registerTool: (def: { name: string }) => { tools.push(def); return () => {}; },
@@ -844,6 +845,55 @@ test("the nudge tool is registered only when PI_NUDGE_TOOL=1", { timeout: 10000 
 		assert.deepEqual(on.tools.map((x) => x.name), ["nudge"], "the capability registers the tool");
 	} finally {
 		delete process.env.PI_NUDGE_TOOL;
+		delete process.env.PI_TRIGGER_DIR;
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+});
+
+// --- the nudge tool's argument contract (found by a live self-test) ---------
+
+test("the nudge tool refuses an unknown parameter and names the accepted ones", { timeout: 10000 }, async (t) => {
+	// Live finding: a caller passing `text_placeholder` instead of `text` got no
+	// error, and the schedule ran with the generic fallback text — a nudge whose
+	// stated reason is not the reason the caller meant.
+	const { root } = makeFleet();
+	process.env.PI_TRIGGER_DIR = root;
+	const h = activate({ nudgeTool: true });
+	try {
+		const tool = h.tools.find((x) => x.name === "nudge") as unknown as {
+			execute: (id: string, args: Record<string, unknown>) => Promise<{ content: Array<{ text: string }> }>;
+		};
+		const out = await tool.execute("call-1", { action: "start", minutes: 1, text_placeholder: "x" });
+		assert.match(out.content[0].text, /unknown parameter\(s\): text_placeholder/);
+		assert.match(out.content[0].text, /accepted: action, minutes, text, max_ticks, id/);
+	} finally {
+		delete process.env.PI_TRIGGER_DIR;
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test("the nudge tool refuses `start` without a reason", { timeout: 10000 }, async (t) => {
+	// The text is the schedule's memory; a generic fallback is the
+	// bill-with-a-heartbeat case, not a default (docs/nudge.md).
+	t.mock.timers.enable({ apis: ["setInterval"] });
+	const { root, dirB } = makeFleet();
+	process.env.PI_TRIGGER_DIR = dirB;   // the exchange dir: persistence needs it
+	const h = activate({ nudgeTool: true });
+	try {
+		await h.handlers.session_start(null, h.ctx);
+		const tool = h.tools.find((x) => x.name === "nudge") as unknown as {
+			execute: (id: string, args: Record<string, unknown>) => Promise<{ content: Array<{ text: string }> }>;
+		};
+		const out = await tool.execute("call-2", { action: "start", minutes: 1 });
+		assert.match(out.content[0].text, /start needs `text`/);
+		assert.match(out.content[0].text, /what ends it/);
+		const ok = await tool.execute("call-3", { action: "start", minutes: 1, text: "poll, then nudge stop" });
+		assert.match(ok.content[0].text, /nudge: n1 every 1m 0\/20/);
+		const state = JSON.parse(fs.readFileSync(path.join(dirB, ".nudge.json"), "utf8"));
+		assert.equal(state[0].text, "poll, then nudge stop", "the stated reason is what was stored");
+		await tool.execute("call-4", { action: "stop", id: "n1" });   // release the ticker
+	} finally {
+		await h.handlers.session_shutdown();
 		delete process.env.PI_TRIGGER_DIR;
 		fs.rmSync(root, { recursive: true, force: true });
 	}

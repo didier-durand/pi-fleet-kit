@@ -196,6 +196,23 @@ plus two end-to-end cases in `tests/mailbox.test.ts`.
 
 # Changelog
 
+## [0.9.1] - 2026-12-24 — the nudge tool's argument contract
+
+Found by a **live self-test**: an agent scheduled a nudge with its reason in a
+mistyped parameter (`text_placeholder`), and the tool silently ignored it, so the
+schedule ran with the built-in generic text. Both halves of that are fixed.
+
+- **Unknown parameters are refused**, and the error names the accepted set. A
+  silently ignored argument is how a schedule ends up with a reason nobody wrote.
+- **`start` requires `text`.** The text is the schedule's reason *and* its memory
+  (it rides in every tick), so the generic "check-in" fallback is not a default — it
+  is the bill with a heartbeat that `docs/nudge.md` warns about. `PI_NUDGE_TEXT` set
+  by the operator still counts as a stated reason.
+- The harness now deletes `PI_NUDGE_TEXT` too, and a test that starts a schedule
+  must mock timers and stop it — the first version hung the suite on a live interval.
+
+131 tests.
+
 ## [0.9.0] - 2026-12-24 — `/reload` as a mail directive
 
 A fleet-wide refresh channel, which the API allows but does not make obvious.
