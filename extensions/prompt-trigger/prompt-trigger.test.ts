@@ -77,7 +77,7 @@ function activate(): Harness {
 		sessionManager: { getSessionId: () => "sess-receiver-1" },
 		newSessions,
 		ui: { notify: (msg: string, _level?: string) => notified.push(msg) },
-		newSession: (o: Record<string, unknown>) => { newSessions.push(o); return Promise.resolve(); },
+		newSession: (o: Record<string, unknown>) => { newSessions.push(o); return Promise.resolve({ cancelled: false }); },
 	};
 	activatePromptTrigger(pi as never);
 	return { commands, sent, notified, newSessions, appended, handlers, tools, ctx: ctx as never };
@@ -189,38 +189,55 @@ test("a file still being rewritten is re-observed, not consumed mid-write", { ti
 	});
 });
 
-test("/new directive starts a fresh session without a model call", { timeout: 10000 }, async (t) => {
+test("/new directive DISPATCHES our command: the tick's context cannot call newSession", { timeout: 10000 }, async (t) => {
+	// The bug users hit: newSession() lives on ExtensionCommandContext (a command
+	// handler) and the tick only has ExtensionContext, so calling it there threw
+	// "ctx.newSession is not a function". The directive now dispatches
+	// `/pi-trigger new`, whose handler owns the call.
 	await withHarness(t, async (h, dir) => {
 		await h.handlers.session_start(null, h.ctx);
 		dropPrompt(dir, "n1", "/new");
 		await twoTicks(t);
-		assert.equal(h.newSessions.length, 1);
-		assert.deepEqual(h.newSessions[0], {});
-		assert.ok(h.notified.some((m) => m.includes("fresh session started")));
-		assert.deepEqual(h.sent, []);
+		assert.equal(h.newSessions.length, 0, "the tick never calls newSession itself");
+		assert.deepEqual(
+			h.sent,
+			[{ text: "/pi-trigger new", opts: { expandPromptTemplates: true } }],
+			"dispatched as an extension command, which is the only dispatchable kind",
+		);
 	});
 });
 
-test("/new with kickoff text: fresh session, then kickoff as first message", { timeout: 10000 }, async (t) => {
+test("/new with kickoff dispatches it as a command argument", { timeout: 10000 }, async (t) => {
 	await withHarness(t, async (h, dir) => {
 		await h.handlers.session_start(null, h.ctx);
 		dropPrompt(dir, "n1", "/new review the PR");
 		await twoTicks(t);
-		assert.equal(h.newSessions.length, 1);
-		assert.deepEqual(h.sent, [{ text: "review the PR", opts: { deliverAs: "followUp" } }]);
+		assert.deepEqual(h.sent, [{ text: "/pi-trigger new review the PR", opts: { expandPromptTemplates: true } }]);
 	});
 });
 
-test("/new failure (runtime without newSession) notifies the error", { timeout: 10000 }, async (t) => {
-	await withHarness(t, async (h, dir) => {
-		(h.ctx as { newSession: () => Promise<void> }).newSession = () => Promise.reject(new Error("not supported"));
-		await h.handlers.session_start(null, h.ctx);
-		dropPrompt(dir, "n1", "/new");
-		await twoTicks(t);
-		assert.equal(h.newSessions.length, 0);
-		assert.ok(h.notified.some((m) => m.includes("/new failed:")), "error must be notified");
+test("the command owns newSession, and the kickoff lands in the NEW session", { timeout: 10000 }, async (t) => {
+	// withSession is the documented route: the callback runs against the replacement
+	// session, so the kickoff cannot be sent into the session that just ended
+	await withHarness(t, async (h) => {
+		await h.commands["pi-trigger"].handler("new review the PR", h.ctx);
+		assert.equal(h.newSessions.length, 1);
+		const opts = h.newSessions[0] as { withSession?: (c: unknown) => Promise<void> };
+		assert.equal(typeof opts.withSession, "function", "the kickoff goes through withSession");
+		await opts.withSession?.({ sendUserMessage: (text: string) => { h.sent.push({ text }); } });
+		assert.deepEqual(h.sent, [{ text: "review the PR" }]);
 	});
 });
+
+test("the command without newSession notifies instead of throwing", { timeout: 10000 }, async (t) => {
+	await withHarness(t, async (h) => {
+		delete (h.ctx as { newSession?: unknown }).newSession;
+		await h.commands["pi-trigger"].handler("new", h.ctx);
+		assert.ok(h.notified.some((m) => m.includes("/new is unavailable")), `notified: ${h.notified}`);
+	});
+});
+
+
 
 test("empty file is consumed silently (no prompt sent)", { timeout: 10000 }, async (t) => {
 	await withHarness(t, async (h, dir) => {
@@ -348,7 +365,9 @@ test("hasUI=false: ticks run but the TUI is not notified", { timeout: 10000 }, a
 		assert.equal(h.notified.length, 0); // start notification suppressed
 		dropPrompt(dir, "n1", "/new");
 		await twoTicks(t);
-		assert.equal(h.newSessions.length, 1); // session control still happens
+		// the dispatch still happens — a `/new` directive is not a TUI affordance —
+		// but nothing is notified in print mode
+		assert.deepEqual(h.sent, [{ text: "/pi-trigger new", opts: { expandPromptTemplates: true } }]);
 		assert.equal(h.notified.length, 0); // notify suppressed there too
 	} finally {
 		await h.handlers.session_shutdown();

@@ -51,9 +51,16 @@ The first line of the file may be a control directive:
 | `/new <kickoff>` | Fresh session, then `<kickoff>` sent as the first message | kickoff only |
 | anything else | Whole content injected as a user prompt | the prompt |
 
-Directives are handled **in the extension itself** — `/new` is NOT routed
-through command processing (custom injections bypass it); the extension
-calls `ctx.newSession()` programmatically. Any unknown `/xxx` first line is
+Directives are handled **in the extension itself**, then dispatched as our own command —
+`/new` becomes `/pi-trigger new [kickoff]` and `/reload` becomes `/pi-trigger reload`. That
+indirection is not taste: `newSession()` and `reload()` exist only on the **command** context,
+never on the event context a mailbox tick runs in, and a message from a handler is checked for
+*extension* commands only — so a built-in name would not run.
+
+**A turn that never completes cannot be reset by mail.** Every directive needs the agent to
+reach a tick; a wedged turn reads nothing, and the sender sees `delivery failed after N
+attempts`. Only a process restart (`agent_run.sh --stop <agent>`, then `agents_start.sh
+<agent>`) clears that state. Any unknown `/xxx` first line is
 treated as regular prompt text, not a command.
 
 ## Nudge — the agent prompting itself
@@ -188,7 +195,7 @@ RECEIVED
 | Poll interval | 1500ms, plus a 500ms stability window (two unchanged sightings) |
 | Latency | a dropped prompt is typically consumed within ~1.5–3s |
 | Throughput | up to 5 prompts per poll tick, processed in sequence |
-| Failure mode | directory missing → dormant; unreadable file → retried next tick; `/new` failure → error notice in the TUI |
+| Failure mode | directory missing → dormant; unreadable file → retried next tick; `/new` or `/reload` unavailable in the runtime → an error notice, never a silent nothing |
 
 ## Deliberate design choices
 

@@ -196,6 +196,30 @@ plus two end-to-end cases in `tests/mailbox.test.ts`.
 
 # Changelog
 
+## [0.9.3] - 2026-12-24 — `/new` by mail actually works
+
+Field report: `Error: [prompt-trigger] /new failed: TypeError: ctx.newSession is not a
+function`. The directive was calling `newSession()` on the **event** context, and that method
+exists only on `ExtensionCommandContext` — a command handler. The 0.1.0 code predates that
+distinction, and the tests passed because the mock ctx was richer than reality: it had
+`newSession` on the tick's context.
+
+- **The directive now dispatches `/pi-trigger new [kickoff]`** — our own command, the only
+  place `newSession()` exists — exactly as `/reload` does for `ctx.reload()`. A command sent
+  by a handler is checked for extension commands, so `expandPromptTemplates: true` is what
+  makes it run rather than arrive as text.
+- **Deferred when the agent is busy** (a session switch mid-turn is how a turn is lost),
+  coalesced like `/reload`, and the kickoff goes through `newSession({ withSession })` so it
+  lands in the NEW session rather than the one that just ended.
+- **A `request` is answered by the extension** ("new session requested…"), because the
+  directive produces no turn of its own.
+- The mock `ctx` now returns `{ cancelled: false }` like the real API, and the six tests that
+  asserted the broken behaviour assert the dispatch instead.
+
+Operational consequence, now in the README: **a turn that never completes cannot be reset by
+mail.** No `/new`, no directive, no message lands; `delivery failed after max attempts` is
+what that looks like from the sender's side, and only a process restart clears it.
+
 ## [0.9.2] - 2026-12-24 — the nudge prompt says what a model needs to act once
 
 Answering "is the format enough for you to remember what to do?": the instruction was,
