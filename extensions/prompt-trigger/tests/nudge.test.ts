@@ -33,6 +33,7 @@ const T0 = 1_800_000_000_000;
 const dir = () => fs.mkdtempSync(path.join(os.tmpdir(), "nudge-"));
 
 const state = (over: Partial<NudgeState> = {}): NudgeState => ({
+	by: "agent",
 	id: "n1",
 	minutes: 2,
 	text: "check",
@@ -80,15 +81,39 @@ test("the tool is off unless explicitly enabled", () => {
 	assert.equal(nudgeConfigFromEnv({ PI_NUDGE_MINUTES: "2", PI_NUDGE_TOOL: "true" })?.toolEnabled, false);
 });
 
-test("the prompt identifies itself: tick, budget, cadence, time", () => {
+test("the prompt identifies itself: id, provenance, tick, budget, cadence, time", () => {
 	const p = nudgePrompt(state({ minutes: 2, maxTicks: 20, text: "look" }), 3, T0);
 	assert.match(
 		p,
-		/^\[prompt-trigger nudge n1 #3\/20 · every 2m · since \d\d:\d\dZ · \d\d:\d\d:\d\dZ\] look$/,
-		"the id and the start time are in every tick: a compacted context can still place the schedule",
+		/^\[prompt-trigger nudge n1 by=agent #3\/20 · every 2m · since \d\d:\d\dZ · \d\d:\d\d:\d\dZ\] look$/,
+		"id, provenance and the start time ride in every tick: a compacted context can still place the schedule",
 	);
 	// sub-minute cadences read in seconds, not "0.1m"
 	assert.match(nudgePrompt(state({ minutes: 0.5 }), 1, T0), /every 30s/);
+});
+
+test("the prompt says how many ticks were skipped, and marks the last one", () => {
+	// skipped separates "act once" from "you were busy N times before this" — two
+	// identical prompts that call for different behaviour if the count is hidden
+	const skipped = nudgePrompt(state({ skipped: 2 }), 3, T0);
+	assert.match(skipped, /#3\/20 · every 2m · since \d\d:\d\dZ · 2 skipped · /);
+	assert.doesNotMatch(nudgePrompt(state({ skipped: 0 }), 1, T0), /skipped/, "no noise when nothing was skipped");
+	// `last` removes arithmetic under pressure: no further tick is coming
+	assert.match(nudgePrompt(state({ maxTicks: 5 }), 5, T0), /#5\/5 last · /);
+	assert.doesNotMatch(nudgePrompt(state({ maxTicks: 5 }), 4, T0), /last/);
+});
+
+test("provenance is on the schedule, and an old state file means the agent", () => {
+	assert.equal(state({}).by, "agent", "newSchedule defaults to the model that called the tool");
+	assert.equal(state({ by: "operator" }).by, "operator");
+	assert.match(nudgePrompt(state({ by: "operator" }), 1, T0), /by=operator/);
+	// a state file written before this field existed was, by definition, the agent's
+	const d = dir();
+	fs.writeFileSync(
+		path.join(d, ".nudge.json"),
+		JSON.stringify([{ id: "n1", minutes: 5, text: "x", maxTicks: 3, ticks: 1, skipped: 0, startedAt: T0 }]),
+	);
+	assert.equal(loadNudgeStates(d)[0].by, "agent");
 });
 
 test("the default text is a check-in, not an instruction to act", () => {

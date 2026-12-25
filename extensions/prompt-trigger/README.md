@@ -78,8 +78,9 @@ schedule a check-in **and stop it when the goal is reached**.
 | Idle only | a tick never fires mid-turn; it is skipped, not queued |
 | Delivery | `followUp` — never `steer`, so it cannot cut into running work |
 | Message kind | a **custom** message (`customType: prompt-trigger-nudge`), not a user prompt: hooks on user input do not fire, prompt templates do not expand |
-| Identity | every tick carries its schedule id and start time: `[prompt-trigger nudge n1 #3/20 · every 5m · since 12:00Z · 13:30:04Z] …` |
-| **Three independent stops** | the **agent** (`nudge stop`), the **budget** (`max_ticks`), the **operator** (`/pi-trigger nudge off`) |
+| Identity | every tick carries its id, **provenance**, tick/budget, cadence, start time and skipped count: `[prompt-trigger nudge n1 by=agent #3/20 · every 5m · since 12:00Z · 2 skipped · 13:30:04Z] …`, with `last` on the final tick |
+| **Three independent stops** | the **agent** (`nudge stop`, its own schedules only), the **budget** (`max_ticks`), the **operator** (`/pi-trigger nudge off`, anything) |
+| Provenance | `by=agent` for a model's own schedule, `by=operator` for `PI_NUDGE_MINUTES` / `/pi-trigger nudge on`. **The agent's `nudge stop` refuses an `by=operator` schedule** — an agent tidying up must not silently disable a check-in the operator relies on |
 | Persistence | `<exchange>/.nudge.json`, resumed at session start; survives a restart, not a session end |
 | Cost | one model call per tick — the budget is the brake, and `max_ticks` is capped |
 

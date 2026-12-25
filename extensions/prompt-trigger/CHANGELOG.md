@@ -196,6 +196,31 @@ plus two end-to-end cases in `tests/mailbox.test.ts`.
 
 # Changelog
 
+## [0.9.2] - 2026-12-24 — the nudge prompt says what a model needs to act once
+
+Answering "is the format enough for you to remember what to do?": the instruction was,
+the context was not. Four additions, all visible in every tick:
+
+```text
+[prompt-trigger nudge n1 by=agent #3/5 · every 1m · since 12:00Z · 2 skipped · 12:03:04Z] <text>
+[prompt-trigger nudge n1 by=agent #5/5 last · every 1m · since 12:00Z · 12:05:04Z] <text>
+```
+
+- **`skipped=N`** — separates "act once" from "you were busy N times before this"; two
+  identical prompts that call for different behaviour if the count is hidden.
+- **`last`** — the final tick is marked, so no arithmetic under pressure and no waiting for
+  a tick that is not coming.
+- **`by=agent | by=operator`** — provenance, recorded on the schedule: an env cadence and
+  `/pi-trigger nudge on` are the operator's, a tool call is the agent's.
+- **The end is an event** — budget exhaustion now emits a notification, not only a session
+  entry: from inside, a schedule that finished was indistinguishable from one that broke.
+
+**And the stop rule that provenance makes enforceable:** `nudge(stop)` **refuses to stop an
+`by=operator` schedule** — an agent tidying up its own schedules must not silently disable a
+check-in the operator relies on. The operator's `/pi-trigger nudge off` can stop anything.
+
+136 tests.
+
 ## [0.9.1] - 2026-12-24 — the nudge tool's argument contract
 
 Found by a **live self-test**: an agent scheduled a nudge with its reason in a

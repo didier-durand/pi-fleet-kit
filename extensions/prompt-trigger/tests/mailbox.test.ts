@@ -899,6 +899,111 @@ test("the nudge tool refuses `start` without a reason", { timeout: 10000 }, asyn
 	}
 });
 
+// --- provenance and the visible end (0.9.2) ---------------------------------
+
+test("the operator's cadence is by=operator, and the agent tool is by=agent", { timeout: 10000 }, async (t) => {
+	// The agent may stop its own schedules; cancelling the operator's cadence has to
+	// be the operator's call — which is only enforceable if provenance is recorded.
+	t.mock.timers.enable({ apis: ["setInterval"] });
+	const { root, dirA, dirB } = makeFleet();
+	process.env.PI_TRIGGER_DIR = dirA;
+	process.env.PI_NUDGE_MINUTES = "5";      // the env cadence: the operator's
+	process.env.PI_NUDGE_TEXT = "env check";
+	const operator = activate({ nudgeTool: true });
+	try {
+		await operator.handlers.session_start(null, operator.ctx);
+		const persisted = JSON.parse(fs.readFileSync(path.join(dirA, ".nudge.json"), "utf8"));
+		assert.equal(persisted[0].by, "operator", "an env cadence is the operator's schedule");
+		await operator.handlers.session_shutdown();
+	} finally {
+		delete process.env.PI_NUDGE_MINUTES;
+		delete process.env.PI_NUDGE_TEXT;
+	}
+
+	process.env.PI_TRIGGER_DIR = dirB;
+	const agent = activate({ nudgeTool: true });
+	try {
+		await agent.handlers.session_start(null, agent.ctx);
+		const tool = agent.tools.find((x) => x.name === "nudge") as unknown as {
+			execute: (id: string, args: Record<string, unknown>) => Promise<{ content: Array<{ text: string }> }>;
+		};
+		await tool.execute("c1", { action: "start", minutes: 1, text: "mine, then stop" });
+		const state = JSON.parse(fs.readFileSync(path.join(dirB, ".nudge.json"), "utf8"));
+		assert.equal(state[0].by, "agent", "a tool call is the agent's own schedule");
+		await tool.execute("c2", { action: "stop", id: "n1" });
+	} finally {
+		await agent.handlers.session_shutdown();
+		delete process.env.PI_TRIGGER_DIR;
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test("the agent's stop is REFUSED for an operator schedule", { timeout: 10000 }, async (t) => {
+	t.mock.timers.enable({ apis: ["setInterval"] });
+	const { root, dirA } = makeFleet();
+	process.env.PI_TRIGGER_DIR = dirA;
+	process.env.PI_NUDGE_MINUTES = "5";
+	process.env.PI_NUDGE_TEXT = "env check";
+	const h = activate({ nudgeTool: true });
+	try {
+		await h.handlers.session_start(null, h.ctx);
+		const tool = h.tools.find((x) => x.name === "nudge") as unknown as {
+			execute: (id: string, args: Record<string, unknown>) => Promise<{ content: Array<{ text: string }> }>;
+		};
+		const out = await tool.execute("c1", { action: "stop", id: "n1" });
+		assert.match(out.content[0].text, /refused: n1 is the operator's schedule/);
+		assert.match(out.content[0].text, /\/pi-trigger nudge off/);
+		const still = JSON.parse(fs.readFileSync(path.join(dirA, ".nudge.json"), "utf8"));
+		assert.equal(still.length, 1, "the operator's schedule survives the refusal");
+		// …and the operator's own command still stops it. `off` removes the file once
+		// the last schedule is gone (a shutdown keeps it) — that asymmetry is the design.
+		await h.commands["pi-trigger"].handler("nudge off n1", h.ctx);
+		assert.equal(
+			fs.existsSync(path.join(dirA, ".nudge.json")),
+			false,
+			"the operator's stop clears the state file",
+		);
+	} finally {
+		await h.handlers.session_shutdown();
+		delete process.env.PI_NUDGE_MINUTES;
+		delete process.env.PI_NUDGE_TEXT;
+		delete process.env.PI_TRIGGER_DIR;
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test("the end of a schedule is an event, not an absence", { timeout: 10000 }, async (t) => {
+	// budget exhaustion used to leave only a session entry: from inside, a schedule
+	// that finished was indistinguishable from one that broke
+	// Date must be mocked WITH setInterval: a mocked interval alone leaves Date.now()
+	// real, so nextAt is in the future and the tick is never due (epoch quirk)
+	t.mock.timers.enable({ apis: ["setInterval", "Date"] });
+	const { root, dirB } = makeFleet();
+	process.env.PI_TRIGGER_DIR = dirB;
+	const h = activate({ nudgeTool: true });
+	try {
+		await h.handlers.session_start(null, h.ctx);
+		const tool = h.tools.find((x) => x.name === "nudge") as unknown as {
+			execute: (id: string, args: Record<string, unknown>) => Promise<{ content: Array<{ text: string }> }>;
+		};
+		await tool.execute("c1", { action: "start", minutes: 0.1, max_ticks: 1, text: "one shot" });
+		t.mock.timers.tick(6000);
+		await SETTLE();
+		assert.ok(
+			h.notified.some((m) => /nudge n1 finished \(1\/1 ticks\)/.test(m)),
+			`the operator sees it finish: ${JSON.stringify(h.notified)}`,
+		);
+		assert.ok(
+			h.appended.some((x) => (x.data as { stopped?: string })?.stopped === "tick budget reached"),
+			"and the session records why",
+		);
+	} finally {
+		await h.handlers.session_shutdown();
+		delete process.env.PI_TRIGGER_DIR;
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+});
+
 // --- R18: /reload is a directive, not a prompt ------------------------------
 
 test("/reload is consumed as a directive: never injected, dispatched when idle", { timeout: 10000 }, async (t) => {

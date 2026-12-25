@@ -36,7 +36,13 @@ export interface NudgeConfig {
 	toolEnabled: boolean;
 }
 
+/** Who asked for this schedule. The agent may stop its own; an operator schedule is
+ *  not the agent's to cancel (docs/nudge.md §Independent stops). */
+export type NudgeBy = "agent" | "operator";
+
 export interface NudgeState {
+	/** Who created it: the model (tool), or the operator (env cadence / command). */
+	by: NudgeBy;
 	/** Stable id, so a schedule can be stopped by name (`n1`, `n2`, …). */
 	id: string;
 	minutes: number;
@@ -89,7 +95,16 @@ export function nudgePrompt(state: NudgeState, tick: number, nowMs: number): str
 	const every = state.minutes < 1 ? `${Math.round(state.minutes * 60)}s` : `${state.minutes}m`;
 	const id = state.id !== "" ? ` ${state.id}` : "";
 	const since = new Date(state.startedAt).toISOString().slice(11, 16);
-	return `[prompt-trigger nudge${id} #${tick}/${state.maxTicks} · every ${every} · since ${since}Z · ${stamp}Z] ${state.text}`;
+	// `last` removes arithmetic under pressure: no further tick is coming.
+	const last = tick >= state.maxTicks ? " last" : "";
+	// `skipped` separates a repeated attempt from a first check — without it, two
+	// identical prompts can mean "act once" or "you already acted, twice".
+	const skipped = state.skipped > 0 ? ` · ${state.skipped} skipped` : "";
+	// provenance decides whether the agent may stop it at all.
+	return (
+		`[prompt-trigger nudge${id} by=${state.by} #${tick}/${state.maxTicks}${last} · every ${every}` +
+		` · since ${since}Z${skipped} · ${stamp}Z] ${state.text}`
+	);
 }
 
 const statePath = (exchangeDir: string) => path.join(exchangeDir, ".nudge.json");
@@ -120,6 +135,7 @@ function normalise(input: unknown): NudgeState | null {
 		}
 		const startedAt = typeof s.startedAt === "number" ? s.startedAt : Date.now();
 		return {
+			by: s.by === "operator" ? "operator" : "agent",
 			id: typeof s.id === "string" && s.id !== "" ? s.id : "n1",
 			minutes: s.minutes,
 			text: typeof s.text === "string" && s.text !== "" ? s.text : NUDGE_DEFAULT_TEXT,
@@ -192,10 +208,12 @@ export function newSchedule(
 	text: string,
 	maxTicks: number,
 	nowMs: number,
+	by: NudgeBy = "agent",
 ): NudgeState {
 	let n = 1;
 	while (states.some((s) => s.id === `n${n}`)) n += 1;
 	return {
+		by,
 		id: `n${n}`,
 		minutes,
 		text,
