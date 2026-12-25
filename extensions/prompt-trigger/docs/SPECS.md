@@ -417,9 +417,12 @@ turn, so every doubtful case sends. (Defect and rationale:
 ### R20 — The nudge prompt carries context, not just mechanics
 
 Every tick states: `id`, **`by=`** origin, `#tick/budget`, **`last`** on the final tick,
-cadence, `since`, **`skipped=N`** when non-zero, fire time — then the text.
+cadence, `since`, **`missed=N`** when non-zero, fire time — then the text.
 
-- `skipped` distinguishes a repeated attempt from a first check.
+- `missed` distinguishes a repeated attempt from a first check. The word is the
+  consequence — a check did not happen — not the mechanism (the scheduler did not choose to
+  skip; the agent was mid-turn). The state field is `missed` too; a legacy `skipped` key is
+  still read.
 - `last` means no further tick is coming; nothing is left to infer.
 - `by=` decides whether the agent may stop the schedule at all: **`nudge(stop)` refuses an
   `by=operator` schedule** (an env cadence or `/pi-trigger nudge on`). The agent stops its
@@ -474,7 +477,7 @@ rationale: `docs/nudge.md`.
 
 - **Off by default.** `PI_NUDGE_MINUTES` unset ⇒ no schedule. A sub-floor interval
   (`< 0.1` min) is **refused**, never clamped.
-- **Idle-only, no opt-out.** A tick that lands mid-turn increments *skipped* and
+- **Idle-only, no opt-out.** A tick that lands mid-turn increments *missed* and
   delivers nothing: a short interval against a long turn would otherwise burst at
   settle time.
 - **Delivery is `followUp`, never `steer`.** `steer` is reserved for priority; a tick
@@ -553,7 +556,7 @@ rationale: `docs/nudge.md`.
 | 1.4.1 | 2026-11-30 | Didier Durand | the dialog end to end: normative walkthrough of the round trip (send → catch → settle → re-catch) with the writer/asymmetry table; level-1 summary corrected — reply/error envelopes are built by the extension (R12), not `send.sh` |
 | 1.5.0 | 2026-12-01 | Didier Durand | self-identifying deliveries: the delivered prompt carries a mailbox header line (id, sender, correlated-reply recipe); multi-turn tasks specified — first-turn auto-reply is a status, the final report is a --type=reply correlated envelope (shipped v0.4.5) |
 | 1.6.0 | 2026-12-23 | Didier Durand | R16 specified and shipped in v0.7.0: fail-open duplicate-reply suppression (marker written after the send, bounded `PI_REPLY_DEDUPE_WINDOW`, errors and requests never deduped, receiver skips the *injection* but keeps the bookkeeping) — fixes the defect in `docs/duplicate-replies.md` |
-| 1.10.0 | 2026-12-24 | R20 specified and shipped in v0.9.2: `skipped`, `last`, `by=` provenance, a notified end, and the stop rule that provenance makes enforceable (the agent may not cancel an operator schedule) |
+| 1.10.0 | 2026-12-24 | R20 specified and shipped in v0.9.2: `missed`, `last`, `by=` provenance, a notified end, and the stop rule that provenance makes enforceable (the agent may not cancel an operator schedule) |
 | 1.9.0 | 2026-12-24 | R19 specified and shipped in v0.9.1: the nudge tool refuses unknown parameters and requires a stated reason for `start` — found by a live self-test in a real session |
 | 1.8.0 | 2026-12-24 | R18 specified and shipped in v0.9.0: `/reload` as a mail directive — directive-only (no model call), request answered by the extension, deferred to `agent_settled`, coalesced, dispatched as `/pi-trigger reload` because only extension commands dispatch from an injected message |
 | 1.7.0 | 2026-12-24 | Didier Durand | R17 specified and shipped in v0.8.0: nudge — a self-triggered prompt on an interval, persisted, capped, idle-only, delivered as followUp, never an envelope (integrates pi-personal's interval-nudge proposal as a feature of this extension rather than a second one) |

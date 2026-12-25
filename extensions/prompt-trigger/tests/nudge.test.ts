@@ -39,7 +39,7 @@ const state = (over: Partial<NudgeState> = {}): NudgeState => ({
 	text: "check",
 	maxTicks: 20,
 	ticks: 0,
-	skipped: 0,
+	missed: 0,
 	startedAt: T0,
 	nextAt: T0 + 120_000,
 	...over,
@@ -92,12 +92,12 @@ test("the prompt identifies itself: id, provenance, tick, budget, cadence, time"
 	assert.match(nudgePrompt(state({ minutes: 0.5 }), 1, T0), /every 30s/);
 });
 
-test("the prompt says how many ticks were skipped, and marks the last one", () => {
-	// skipped separates "act once" from "you were busy N times before this" — two
+test("the prompt says how many ticks were missed, and marks the last one", () => {
+	// `missed` describes the consequence (a check did not happen), not the mechanism
 	// identical prompts that call for different behaviour if the count is hidden
-	const skipped = nudgePrompt(state({ skipped: 2 }), 3, T0);
-	assert.match(skipped, /#3\/20 · every 2m · since \d\d:\d\dZ · 2 skipped · /);
-	assert.doesNotMatch(nudgePrompt(state({ skipped: 0 }), 1, T0), /skipped/, "no noise when nothing was skipped");
+	const missed = nudgePrompt(state({ missed: 2 }), 3, T0);
+	assert.match(missed, /#3\/20 · every 2m · since \d\d:\d\dZ · 2 missed · /);
+	assert.doesNotMatch(nudgePrompt(state({ missed: 0 }), 1, T0), /missed/, "no noise when nothing was missed");
 	// `last` removes arithmetic under pressure: no further tick is coming
 	assert.match(nudgePrompt(state({ maxTicks: 5 }), 5, T0), /#5\/5 last · /);
 	assert.doesNotMatch(nudgePrompt(state({ maxTicks: 5 }), 4, T0), /last/);
@@ -111,9 +111,10 @@ test("provenance is on the schedule, and an old state file means the agent", () 
 	const d = dir();
 	fs.writeFileSync(
 		path.join(d, ".nudge.json"),
-		JSON.stringify([{ id: "n1", minutes: 5, text: "x", maxTicks: 3, ticks: 1, skipped: 0, startedAt: T0 }]),
+		JSON.stringify([{ id: "n1", minutes: 5, text: "x", maxTicks: 3, ticks: 1, skipped: 2, startedAt: T0 }]),
 	);
 	assert.equal(loadNudgeStates(d)[0].by, "agent");
+	assert.equal(loadNudgeStates(d)[0].missed, 2, "a legacy `skipped` count is still read");
 });
 
 test("the default text is a check-in, not an instruction to act", () => {
@@ -122,12 +123,12 @@ test("the default text is a check-in, not an instruction to act", () => {
 
 test("persistence: a schedule survives a restart with its counters", () => {
 	const d = dir();
-	const s = state({ ticks: 4, skipped: 2 });
+	const s = state({ ticks: 4, missed: 2 });
 	assert.equal(saveNudgeStates(d, [s]), true);
 	const back = loadNudgeStates(d);
 	assert.equal(back.length, 1);
 	assert.equal(back[0].ticks, s.ticks);
-	assert.equal(back[0].skipped, s.skipped);
+	assert.equal(back[0].missed, s.missed);
 });
 
 test("persistence: absent or corrupt state is null, never a throw", () => {
@@ -135,7 +136,7 @@ test("persistence: absent or corrupt state is null, never a throw", () => {
 	assert.deepEqual(loadNudgeStates(d), []);
 	fs.writeFileSync(path.join(d, ".nudge.json"), "{not json");
 	assert.deepEqual(loadNudgeStates(d), []);
-	fs.writeFileSync(path.join(d, ".nudge.json"), JSON.stringify({ minutes: 0.01, maxTicks: 5, ticks: 0, skipped: 0 }));
+	fs.writeFileSync(path.join(d, ".nudge.json"), JSON.stringify({ minutes: 0.01, maxTicks: 5, ticks: 0, missed: 0 }));
 	assert.deepEqual(loadNudgeStates(d), [], "a sub-floor interval in the file is refused too");
 });
 
@@ -151,7 +152,7 @@ test("off removes the file; a shutdown does not (different events)", () => {
 test("the footer line shows the cadence and the counters", () => {
 	assert.equal(nudgeStatusLine([]), "nudge: off");
 	assert.equal(nudgeStatusLine([state({ ticks: 3 })]), "nudge: n1 every 2m 3/20");
-	assert.equal(nudgeStatusLine([state({ ticks: 3, skipped: 1 })]), "nudge: n1 every 2m 3/20 · 1 skipped");
+	assert.equal(nudgeStatusLine([state({ ticks: 3, missed: 1 })]), "nudge: n1 every 2m 3/20 · 1 missed");
 	assert.equal(
 		nudgeStatusLine([state({ id: "n1", ticks: 3 }), state({ id: "n2", minutes: 30 })]),
 		"nudge: n1 every 2m 3/20 · n2 every 30m 0/20",

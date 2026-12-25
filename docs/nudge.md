@@ -60,7 +60,7 @@ silently disappears is a trap: the agent believes it is polling and nothing fire
 So the schedule lives in the agent's exchange dir, next to the mailbox state:
 
 ```text
-<exchange>/<agent>/.nudge.json     [ { id, minutes, text, maxTicks, ticks, skipped, startedAt, nextAt }, … ]
+<exchange>/<agent>/.nudge.json     [ { id, by, minutes, text, maxTicks, ticks, missed, startedAt, nextAt }, … ]
 ```
 
 Loaded at `session_start`, written on every start/stop/tick. A restart resumes the
@@ -120,7 +120,7 @@ Env only, per agent, from compose — the fleet's convention.
 ## Behaviour
 
 - **Skip while busy, with no opt-out**: a tick that lands mid-turn is counted as
-  *skipped*, not queued. A 2-minute interval against a 10-minute turn would otherwise
+  *missed*, not queued. A 2-minute interval against a 10-minute turn would otherwise
   produce a burst of nudges at settle time, and there is no legitimate schedule that
   wants that — so the knob the proposal offered (`--nudge-when-busy`) is **not**
   carried over. One fewer way to misconfigure.
@@ -141,7 +141,7 @@ Env only, per agent, from compose — the fleet's convention.
 - **A nudge never preempts a delivered request.** A request already handed to the turn
   is ahead of any nudge in the same lane; a nudge queued as `followUp` waits behind it.
   Ordering is the harness's, and the design does not try to outrank it.
-- **Visible state**: the footer widget gains `nudge: N` (active schedules; the per-schedule ticks, budget and skipped count are in `/pi-trigger nudge`), and
+- **Visible state**: the footer widget gains `nudge: N` (active schedules; the per-schedule ticks, budget and missed count are in `/pi-trigger nudge`), and
   each tick is a `prompt-trigger-nudge` custom message in the transcript.
 
 ## How a nudge appears — and why it is not a user prompt
@@ -232,7 +232,7 @@ appends a session entry with the reason, so a model-started schedule is auditabl
 ## Operator surface
 
 ```text
-/pi-trigger nudge status              # every schedule: id, cadence, ticks/budget, skipped
+/pi-trigger nudge status              # every schedule: id, cadence, ticks/budget, missed
 /pi-trigger nudge on [minutes] [text] # ADD a schedule (defaults from env), prints its id
 /pi-trigger nudge off [id]            # stop one (or all), recorded with the reason
 /pi-trigger nudge now [id]            # fire one tick immediately (first schedule by default)
@@ -250,7 +250,7 @@ not applied to tool arguments.
 | several schedules | two schedules with different cadences fire independently, each with its own id |
 | the cap | a fifth `start` is refused, naming the running ids |
 | migration | the single-object file written by 0.8.0 loads as one schedule |
-| skip while busy | a tick during a turn increments *skipped*, delivers nothing |
+| miss while busy | a tick during a turn increments *missed*, delivers nothing — and the next delivered tick says how many |
 | tick budget | at `max_ticks` the schedule stops and records the reason |
 | persistence | a new session loads `.nudge.json` and resumes with its counters |
 | delivery | every tick is sent as `followUp`, never `steer` |

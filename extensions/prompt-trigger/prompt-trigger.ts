@@ -767,7 +767,7 @@ export default function (pi: ExtensionAPI) {
 	function fireNudge(s: NudgeState, reason: string): void {
 		if (nudgeBusy) {
 			const i = nudgeStates.findIndex((x) => x.id === s.id);
-			if (i >= 0) nudgeStates[i] = { ...nudgeStates[i], skipped: nudgeStates[i].skipped + 1, nextAt: Date.now() + s.minutes * 60_000 };
+			if (i >= 0) nudgeStates[i] = { ...nudgeStates[i], missed: nudgeStates[i].missed + 1, nextAt: Date.now() + s.minutes * 60_000 };
 			persistNudge();
 			renderMailStatus();
 			return;

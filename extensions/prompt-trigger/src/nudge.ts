@@ -49,7 +49,9 @@ export interface NudgeState {
 	text: string;
 	maxTicks: number;
 	ticks: number;
-	skipped: number;
+	/** Firings that fell due while the agent was busy. `missed`, not `skipped`: the
+	 *  scheduler did not choose to skip, the agent was mid-turn (idle-only policy). */
+	missed: number;
 	startedAt: number;
 	/** Absolute time of the next tick — the scheduler compares it to `now`. */
 	nextAt: number;
@@ -97,13 +99,13 @@ export function nudgePrompt(state: NudgeState, tick: number, nowMs: number): str
 	const since = new Date(state.startedAt).toISOString().slice(11, 16);
 	// `last` removes arithmetic under pressure: no further tick is coming.
 	const last = tick >= state.maxTicks ? " last" : "";
-	// `skipped` separates a repeated attempt from a first check — without it, two
+	// `missed` separates a repeated attempt from a first check — without it, two
 	// identical prompts can mean "act once" or "you already acted, twice".
-	const skipped = state.skipped > 0 ? ` · ${state.skipped} skipped` : "";
+	const missed = state.missed > 0 ? ` · ${state.missed} missed` : "";
 	// provenance decides whether the agent may stop it at all.
 	return (
 		`[prompt-trigger nudge${id} by=${state.by} #${tick}/${state.maxTicks}${last} · every ${every}` +
-		` · since ${since}Z${skipped} · ${stamp}Z] ${state.text}`
+		` · since ${since}Z${missed} · ${stamp}Z] ${state.text}`
 	);
 }
 
@@ -125,11 +127,18 @@ export function loadNudgeStates(exchangeDir: string): NudgeState[] {
 
 function normalise(input: unknown): NudgeState | null {
 	try {
-		const s = input as Partial<NudgeState>;
+		// a state file written before the rename says `skipped` (the mechanism); the
+		// meaning is the same, so it is read rather than discarded
+		const raw = input as Partial<NudgeState> & { skipped?: unknown };
+		const s: Partial<NudgeState> = {
+			...raw,
+			missed: typeof raw.missed === "number" ? raw.missed : typeof raw.skipped === "number" ? raw.skipped : undefined,
+		};
 		if (
 			typeof s.minutes !== "number" || s.minutes < NUDGE_MIN_MINUTES ||
 			typeof s.maxTicks !== "number" || s.maxTicks < 1 ||
-			typeof s.ticks !== "number" || typeof s.skipped !== "number"
+			typeof s.ticks !== "number" ||
+			typeof s.missed !== "number"
 		) {
 			return null;
 		}
@@ -141,7 +150,7 @@ function normalise(input: unknown): NudgeState | null {
 			text: typeof s.text === "string" && s.text !== "" ? s.text : NUDGE_DEFAULT_TEXT,
 			maxTicks: Math.min(s.maxTicks, NUDGE_MAX_TICKS_CAP),
 			ticks: s.ticks,
-			skipped: s.skipped,
+			missed: s.missed,
 			startedAt,
 			nextAt: typeof s.nextAt === "number" ? s.nextAt : startedAt + s.minutes * 60_000,
 		};
@@ -177,8 +186,8 @@ const every = (minutes: number) => (minutes < 1 ? `${Math.round(minutes * 60)}s`
 
 /** One schedule, one line: `n1 every 5m 3/10 · 1 skipped`. */
 export function scheduleLine(s: NudgeState): string {
-	const skipped = s.skipped > 0 ? ` · ${s.skipped} skipped` : "";
-	return `${s.id} every ${every(s.minutes)} ${s.ticks}/${s.maxTicks}${skipped}`;
+	const missed = s.missed > 0 ? ` · ${s.missed} missed` : "";
+	return `${s.id} every ${every(s.minutes)} ${s.ticks}/${s.maxTicks}${missed}`;
 }
 
 /** The footer line: every schedule and its counters, visible without a lookup. */
@@ -219,7 +228,7 @@ export function newSchedule(
 		text,
 		maxTicks: Math.min(Math.max(1, Math.floor(maxTicks)), NUDGE_MAX_TICKS_CAP),
 		ticks: 0,
-		skipped: 0,
+		missed: 0,
 		startedAt: nowMs,
 		nextAt: nowMs + minutes * 60_000,
 	};

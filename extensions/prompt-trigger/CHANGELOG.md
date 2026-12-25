@@ -21,7 +21,7 @@ the agent loop injects a message when it fires and the editor stays live.
 - **namespaced `customType`** (`prompt-trigger-nudge`);
 - **a nudge is not a mailbox message** — no envelope, no correlation, no reply.
 
-Idle-only with no opt-out: a tick mid-turn is counted as *skipped*, never queued (a
+Idle-only with no opt-out: a tick mid-turn is counted as *missed*, never queued (a
 2-minute interval against a 10-minute turn would burst at settle time). Hard tick
 budget (default 20, cap 500) because every tick is a paid model call. `unref()` on the
 timer so `pi -p` still exits; `session_shutdown` clears the timer but **keeps** the
@@ -202,11 +202,11 @@ Answering "is the format enough for you to remember what to do?": the instructio
 the context was not. Four additions, all visible in every tick:
 
 ```text
-[prompt-trigger nudge n1 by=agent #3/5 · every 1m · since 12:00Z · 2 skipped · 12:03:04Z] <text>
+[prompt-trigger nudge n1 by=agent #3/5 · every 1m · since 12:00Z · 2 missed · 12:03:04Z] <text>
 [prompt-trigger nudge n1 by=agent #5/5 last · every 1m · since 12:00Z · 12:05:04Z] <text>
 ```
 
-- **`skipped=N`** — separates "act once" from "you were busy N times before this"; two
+- **`missed=N`** — separates "act once" from "you were busy N times before this"; two
   identical prompts that call for different behaviour if the count is hidden.
 - **`last`** — the final tick is marked, so no arithmetic under pressure and no waiting for
   a tick that is not coming.
