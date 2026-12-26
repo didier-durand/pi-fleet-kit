@@ -280,20 +280,36 @@ can only *open*. Three consequences, all by platform limit rather than by omissi
 | "`--fresh`: close the fleet tabs first" | **not expressible** — nothing can close a tab, and tab titles are not readable |
 | "skip tabs the fleet did not create, by title" | **not expressible** — no titles |
 
-Warp **ships** a local control CLI, `warpctrl`, in stable since release `2026.06.24`: `tab.list`,
-`tab.close`, `tab.move`, `tab.rename`, plus window/pane equivalents — gated behind
-**Settings → Scripting**, which is off by default on Stable/Preview/OSS/Integration
-(`warpdotdev/warp`, `specs/warp-control-cli/PRODUCT.md`; changelog `2026.06.24`).
+Warp's product spec describes a local control CLI, `warpctrl` — `tab.list`, `tab.close`,
+`tab.move`, `tab.rename`, plus window/pane equivalents — gated behind **Settings → Scripting**
+(`warpdotdev/warp`, `specs/warp-control-cli/PRODUCT.md`), and its stable changelog records the
+wrapper shipping in `2026.06.24`.
 
-It is **not a binary on `PATH` and not inside an `.app` bundle as a file named `warpctrl`**: it
-is a control mode served by the running Warp app, invoked through a per-channel wrapper that is
-installed only by **Command Palette → "Install Warp Control CLI command"** (or the same control
-under Settings → Scripting). `mdfind -name warpctrl` therefore finds nothing even when the
-feature is present — a negative Spotlight hit is not evidence of absence.
+**That wrapper is not packaged on Stable.** Measured on build `0.2026.12.16.08.18.00` (Stable,
+macOS): `/Applications/Warp.app/Contents/Resources/bin/` contains exactly one file, `oz` — no
+`warpctrl` and no channel-suffixed variant. The discriminating detail is `oz` itself: it is
+bundled *and* symlinked into `/usr/local/bin`, so the packaging and global-install mechanism
+work; only `warpctrl` is absent.
 
-On the machine this fleet runs on, that install step has not been performed and the Scripting
-pane has not been confirmed, so the limits above stand **today**. Once it is installed and
-enabled, this is what becomes possible, in the order worth building it:
+Consequences, so nobody repeats the search:
+
+- There is **no install path on Stable** — the Command Palette item cannot create a symlink to a
+  file that is not there, and no amount of `PATH` or Spotlight searching will find it. A negative
+  `mdfind` is not evidence either way; the `ls` above is.
+- The Scripting toggle is therefore downstream: it cannot enable a surface the build does not
+  contain. Check the bundle first, the settings pane second.
+- **Preview is not a candidate either.** `script/macos/bundle` gates the feature per channel: only
+  `RELEASE_CHANNEL = dev` adds `warp_control_cli` to `FEATURES`, and the wrapper is written only
+  when that feature is present. Preview and Stable both omit it. So the trigger is not "a wrapper
+  appears on Stable" — that is a proxy — but **`warp_control_cli` being enabled for a public
+  channel**.
+- There is **no standalone package** to install either: no cask, formula, npm or apt entry (Oz has
+  all four) and no release assets. A standalone build target (`--artifact warpctrl`) exists but
+  hard-errors without the feature and needs a running feature-enabled app to serve requests, so
+  it is not a way around the gate.
+
+If `warp_control_cli` is ever enabled for a public channel, this is what becomes possible, in the
+order worth building it:
 
 | First | Why |
 |---|---|
