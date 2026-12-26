@@ -271,15 +271,27 @@ Newly added files appear in the `+` menu automatically — no restart needed.
 
 ### Restarting one agent, and why there is no `--fresh`
 
-Warp exposes **no API to enumerate tabs, close a tab, or re-exec a process in a tab**.
-`warp://tab_config` and `warp://launch` can only *open*. Three consequences, all by
-platform limit rather than by omission:
+**No URI action closes, moves or renames a tab** — `warp://tab_config` and `warp://launch`
+can only *open*. Three consequences, all by platform limit rather than by omission:
 
 | Asked for | Reality |
 |---|---|
 | "restart the agent in the tab it already has" | **not expressible** — the tab's process *is* the attached docker client; stopping the container ends it and nothing can re-run it from outside |
 | "`--fresh`: close the fleet tabs first" | **not expressible** — nothing can close a tab, and tab titles are not readable |
 | "skip tabs the fleet did not create, by title" | **not expressible** — no titles |
+
+Warp's own product spec describes a local control CLI, `warpctrl`, with `tab.list`,
+`tab.close`, `tab.move` and `tab.rename` — gated behind **Settings → Scripting**, disabled by
+default on public channels (`warpdotdev/warp`, `specs/warp-control-cli/PRODUCT.md`). **That
+CLI is not in the build this fleet runs**: `warpctrl` is not on `PATH`, `mdfind -name warpctrl`
+finds nothing on disk, and there is no Scripting pane in Settings (checked 2026-12-26). So the
+limits above stand today, and `--fresh` / live reordering stay unbuilt rather than promised.
+
+If a future Warp build ships it, this is what becomes possible, in this order: `tab.rename`
+gives identity by our own marker instead of a heuristic; `tab.close` (verified afterwards with
+`tab.list`, because Warp's own warnings can *cancel* a close) gives `--fresh` and a truthful
+`closed K`; and `tab.move` repairs order **without** `-R` — no agent's turn killed to sort the
+bar. Until then, `-R` remains the order tool and old tabs are closed by hand.
 
 So the fleet does the two things it *can* do, and says so:
 
