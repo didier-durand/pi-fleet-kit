@@ -41,7 +41,46 @@ agent (container)                        shared exchange dir          tab (host,
                                                                        (same tab, same place)
 ```
 
-## 2. Requirements
+## 2. The marker, and who reads what
+
+One file per agent, written atomically (temp + rename) into the agent's exchange dir:
+
+```json
+{
+  "agent": "pi-review-1",
+  "request": "restart",          // or "restart-fresh", for the record
+  "fresh": true,                 // written, NOT obeyed by the loop — see below
+  "reason": "extension 0.10.0 needs a fresh process",
+  "session": "01a22aea-…",       // the session that will resume, for the log
+  "requested_at": 1798277000,
+  "restarts_last_hour": 1        // written by the agent, re-counted by the loop
+}
+```
+
+**The division of labour is the whole trick: the agent decides session semantics *before* it
+exits; the loop decides only *whether* to relaunch.**
+
+| Field | Written by | Read by | Decides |
+|---|---|---|---|
+| existence + `requested_at` newer than the loop's start | the agent, at the end | the loop | **relaunch or not** |
+| `agent` (must equal the filename) | the agent | the loop | accept / reject the marker |
+| `fresh` | the agent | **nobody** — recorded for the log and the session entry | nothing at relaunch time |
+| `reason` | the agent | the loop's log; the session entry | nothing at relaunch time |
+| `restarts_last_hour` | the agent | **nobody** — the loop re-counts in `$HB_DIR` | nothing (a counter the agent writes is not a budget) |
+
+So the answer to "how does the wrapper know a restart is wanted, and with which option?" is:
+
+- **With an option**: it doesn't, and it must not. `/restart fresh` has already called
+  `newSession()` *before* writing the marker, so the newest session file **is** the fresh one and
+  the relaunch's `--continue` resumes it. The loop never needs to know which flavour was asked
+  for, which is exactly why it can stay a ten-line shell loop rather than a second scheduler.
+- **That a restart is wanted**: by the marker's presence, its `agent` matching, and its timestamp
+  being newer than this iteration of the loop — nothing else.
+
+A consequence worth stating: **if `newSession()` fails, there is no marker at all** (`R4`), so a
+"fresh" restart can never silently become a continuation.
+
+## 3. Requirements
 
 **R1 — Directive.** `/restart` and `/restart fresh` as the first line of a mail body or trigger
 file. Never injected as a prompt; no model call.
@@ -82,9 +121,10 @@ own state directory, not the exchange dir. Over budget: `.restart-refused.<agent
 the loop exits, and the agent stays down until the operator acts. A counter the agent can reset
 is not a budget.
 
-**R11 — The loop consumes the marker before relaunching.** One marker, one relaunch: the marker
-is deleted (rename aside) **before** `agent_run.sh` is invoked, so a crash during relaunch cannot
-re-trigger it.
+**R11 — The loop consumes every current marker before relaunching.** The whole set for that agent
+is renamed aside **before** `agent_run.sh` is invoked, so (a) two requests during one agent run
+coalesce into a single relaunch — a second restart of a process that is already restarting is not
+a second fact — and (b) a crash during relaunch cannot re-trigger anything.
 
 **R12 — Exit code is preserved.** When the loop ends without a relaunch it exits with the child's
 code, so a tab that shows a failure still shows *which* failure.
@@ -116,18 +156,21 @@ capability removed at restart silently orphans the file.)*
 `PI_RESTART_TOOL=1` on the agents that may restart themselves. Every restart leaves one session
 entry, one marker (consumed), one loop log line and, on refusal, a `.restart-refused.<agent>`.
 
-## 3. The wrapper's contract
+## 4. The wrapper's contract
 
 ```text
 agent_watch.sh <agent>
-  1. delete any marker older than this loop's start
+  1. loop_started_at = now; delete any marker older than it
   2. loop:
        run agent_run.sh <agent>            (foreground; the agent owns the terminal)
        rc = exit code
-       marker present and current?
-         yes → backoff ok? → consume marker (rename aside), log, continue
+       marker present, agent matches, requested_at >= loop_started_at?
+         yes → backoff ok? → rename the whole marker set aside, log, continue
                backoff exceeded → write .restart-refused, log, exit 75
          no  → exit rc                       (stop, crash, quit: unchanged behaviour)
+
+  Nothing else is read from the marker: `fresh` has already been applied by the agent
+  itself (newSession before exit), `restarts_last_hour` is re-counted in $HB_DIR.
 ```
 
 Notes that matter in practice:
@@ -140,7 +183,7 @@ Notes that matter in practice:
 - Tab configs installed **before** this change still run `agent_run.sh` directly and therefore do
   not relaunch. Migration is `tabs_install.sh` (regenerate) plus reopening the tabs once.
 
-## 4. Failure modes
+## 5. Failure modes
 
 | # | Situation | Behaviour |
 |---|---|---|
@@ -157,7 +200,7 @@ Notes that matter in practice:
 | F11 | two markers for one agent | one is consumed, the other is stale at the next start (R8) |
 | F12 | the tab is closed while the agent runs | loop dies with the tab; a `--continue` start later resumes the session (unchanged) |
 
-## 5. What changes, once
+## 6. What changes, once
 
 | File | Change |
 |---|---|
@@ -171,14 +214,14 @@ Notes that matter in practice:
 **Not needed, and deliberately not built:** `--watch`, `--reap`, a reaper script, a LaunchAgent,
 a launch configuration, any new lock.
 
-## 6. Tests
+## 7. Tests
 
 | Suite | Cases |
 |---|---|
 | `prompt-trigger` | idle → marker written, then shutdown (order asserted); mid-turn → deferred, no marker; `fresh` → newSession before marker; newSession failure → neither; no reason → refused; `PI_RESTART_TOOL` unset → inert; marker `agent` mismatch → rejected; no exchange dir → refused |
 | `agent-watch` | marker → relaunch (stub counts calls); no marker → exit with child's code; stale marker → deleted, no relaunch; 4th relaunch in an hour → exit 75 + refused file; marker consumed before relaunch; `-R`-style stop (no marker) → exit |
 
-## 7. Review log
+## 8. Review log
 
 | Round | Finding | Disposition |
 |---|---|---|
@@ -191,7 +234,7 @@ a launch configuration, any new lock.
 | 7 | **the whole host-side layer existed only because the tab ran the client directly** | replaced by `agent_watch.sh`: same tab, same position, no daemon, no dead tabs (R2) |
 | 8 | a stopping operator must not be undone | R9: relaunch only on an explicit, current marker; a stop writes none |
 
-## 8. Open questions for the discussion
+## 9. Open questions for the discussion
 
 1. **Tab configs are the migration.** `tabs_install.sh` must regenerate all 15 and the tabs
    reopened once. Anything subtler worth a version marker in the generated `.toml` so a stale
