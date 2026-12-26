@@ -431,6 +431,9 @@ too, because a capability that is half-off is worse than one that is off. The di
 - Session decision → marker (atomic) → shutdown, in that order; no marker means no restart.
 - Idle only (deferred to `agent_settled`), a reason is mandatory, and a peer may not restart an
   agent unless listed in `PI_RESTART_ALLOWED_FROM`.
+- **The reply carries the outcome, never the intent**: `refused: …` when anything declined, the
+  `requested —` sentence only when a request was recorded. A hard-coded success sentence made
+  every refusal read as a request (fixed in 0.10.1).
 - The marker is the only signal the tab's `agent_watch.sh` loop reads; `fresh` is applied by the
   agent beforehand and is never re-interpreted at relaunch.
 

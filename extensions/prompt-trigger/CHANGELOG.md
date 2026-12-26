@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.10.1] - 2026-12-26 — a refused restart is not answered as a request
+
+Found live, in the fleet, by reading a reply against its ledger:
+
+```
+reply  : restart continue requested — the tab relaunches this agent continuing this session
+ledger : restart continue: refused: pi-fleet-kit is not allowed to restart pi-developer-1
+```
+
+The directive's reply was hard-coded to the successful sentence, so **every** refusal — wrong
+sender, capability off, already pending, no reason — came back describing a restart that had not
+been requested. The ledger was right and the reply was wrong, which is the worst way round.
+
+- The reply now carries the **outcome**: `refused: …` verbatim, or the `requested —` sentence only
+  when a request was actually recorded.
+- The `restart-tool` session entry now carries `reason`, so it can explain itself without being
+  paired with the `restart-requested` line (pi-research's finding).
+- The `race-scenario` harness now declares its environment and accepts tool registration: with
+  `PI_RESTART_TOOL=1` in every fleet agent's shell it registered a tool the mock lacked and two
+  race scenarios failed with `pi.registerTool is not a function` — the same trap as the nudge
+  gate, one extension later.
+- 148 tests, one new: a refused restart must answer `refused:`, never `requested —`.
+
+
 ## [0.10.0] - 2026-12-26 — restart from a message, in the same tab (`docs/restart.md`)
 
 An agent can end its own process and have it relaunched **in its own Warp tab** by the loop the

@@ -1115,6 +1115,30 @@ test("a peer cannot restart an agent; the agent itself can", { timeout: 10000 },
 	}
 });
 
+test("the reply to a REFUSED restart says refused, never requested", { timeout: 10000 }, async (t) => {
+	// Found live: a peer's restart was refused by PI_RESTART_ALLOWED_FROM, the ledger recorded
+	// "refused", and the reply said "restart continue requested — the tab relaunches…".
+	t.mock.timers.enable({ apis: ["setInterval"] });
+	const { root, dirA, dirB } = makeFleet();
+	process.env.PI_TRIGGER_DIR = dirB;
+	const h = activate({ restartTool: true });
+	try {
+		await h.handlers.session_start(null, h.ctx);
+		fs.mkdirSync(path.join(dirA, "inbox"), { recursive: true });
+		const env = restartAsk("/restart\npeer asks", { from: "pi-a" });
+		fs.writeFileSync(path.join(dirB, "inbox", `${env.id}.json`), JSON.stringify(env));
+		await runTicks(t, 1);
+		const replies = fs.readdirSync(path.join(dirA, "inbox")).filter((f) => f.endsWith(".json"));
+		const body = replies.length ? String(JSON.parse(fs.readFileSync(path.join(dirA, "inbox", replies[0]), "utf8")).body) : "";
+		assert.match(body, /^refused: pi-a is not allowed to restart pi-b/, `reply must carry the outcome: ${body}`);
+		assert.doesNotMatch(body, /requested —/, "a refusal must never read as a request");
+	} finally {
+		await h.handlers.session_shutdown();
+		delete process.env.PI_TRIGGER_DIR;
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+});
+
 test("the command writes the marker then shuts down, in that order", { timeout: 10000 }, async (t) => {
 	const { root, dirB } = makeFleet();
 	process.env.PI_TRIGGER_DIR = dirB;
