@@ -1,217 +1,207 @@
 # Restarting an agent — specification
 
-An agent must be able to **restart its own process**, and the fleet must bring it back
-without the operator touching anything: continuing the same session or starting a fresh
-one. Today a restart needs a human at the host (`agent_run.sh --stop` + `agents_start.sh`),
-because Warp cannot re-exec a process in a tab and no agent has docker or Warp access.
+An agent must be able to **restart itself, in its own tab**, without the operator touching
+anything: continuing the same session or starting a fresh one. Today a restart needs a human at
+the host (`agent_run.sh --stop` + `agents_start.sh`), because Warp cannot re-exec a process in a
+tab and no agent has docker or Warp access.
 
-Status: **specification for discussion.** No code yet. Requirements are `R1…R19`.
+The design turns on one observation: **the tab's behaviour is decided by what it runs.** Today
+it runs the docker client directly, so its death ends the tab. If it runs a small loop instead,
+the tab outlives the agent and the restart happens in place.
 
-## 1. Why this is possible at all
+Status: **specification for discussion.** No code yet. Requirements are `R1…R18`.
 
-Two facts decide the whole design:
-
-| Fact | Consequence |
-|---|---|
-| `ctx.shutdown()` exists on **every** extension context — "gracefully shutdown pi and exit" | an agent can end its **own** process cleanly, from a mailbox tick |
-| Warp can only **open** tabs: no re-exec, no close, no move | the *tab* can only be recreated by a host-side actor with `open` |
-
-So a restart is **two halves that must both happen**: the agent exits (inside), and the host
-reopens its tab (outside). This spec makes each half autonomous and makes the seam between
-them a file, so no part depends on a human being present.
-
-In the normal case the reaper has nothing to kill: `ctx.shutdown()` ends `pi`, the attached
-`docker compose run --rm` client exits, and the container is removed with it. The reaper's
-`--stop` is there for the abnormal case (a client killed with SIGKILL leaves the container
-behind) and is idempotent, so one code path covers both.
+## 1. The wrapper, and why it removes the whole host-side layer
 
 ```text
-agent (container)                 shared exchange dir              host (launcher)
-──────────────────                ──────────────────              ────────────────
-/restart directive
-  → optional new session
-  → write .restart-request.<a>  ──────────────▶  marker
-  → ctx.shutdown()                                 └──▶ reaper: --stop, delete, open tab
-                                                          (launcher run or --watch loop)
+today     tab → agent_run.sh → exec docker compose run        (the tab's process IS the agent)
+proposed  tab → agent_watch.sh → loop { agent_run.sh <agent>; marker? continue : exit }
 ```
 
-## 2. Autonomy levels — pick one, all three use the same marker
+| Property | Reaper design (rejected) | Wrapper |
+|---|---|---|
+| Same **tab** | no — a new tab is opened | **yes** |
+| Tab **position** | appended at the end (Warp cannot reinsert) | **preserved** |
+| Dead tabs per restart | one | **none** |
+| Needs a host daemon | yes (`--watch` loop or LaunchAgent) | **no** |
+| Restart latency | one watcher interval (~20 s) | **immediate** |
+| Crash leaves | a dead tab nobody reaps | a dead tab, as today |
+| Complexity | marker + reaper + lock + levels | marker + loop |
 
-| Level | Who reaps | Latency | Needs |
-|---|---|---|---|
-| **L0 — rendezvous** | the next `agents_start.sh` run (any reason) | minutes to hours | nothing beyond this spec |
-| **L1 — watcher tab** *(recommended default)* | `agents_start.sh --watch`, a dedicated Warp tab with a launch configuration | ~20 s | Warp running |
-| **L2 — login agent** | the same `--watch` under a macOS LaunchAgent | ~20 s, also after a reboot or a Warp crash | one-time install |
+So: no `--watch`, no `--reap`, no reaper script, no LaunchAgent, no launch configuration, no lock
+juggling. The tab becomes its own reaper because it is the thing that will run the agent again.
 
-The marker is identical at every level, so an operator can start at L0 and add L1/L2 later
-without changing any agent's behaviour. **No level requires the operator to be watching.**
+```text
+agent (container)                        shared exchange dir          tab (host, same terminal)
+──────────────────                       ──────────────────          ────────────────────────
+/restart [fresh]
+  → optional newSession()
+  → write .restart-request.<agent>   ───────────────▶  marker  ──────▶ agent_watch.sh loop
+  → ctx.shutdown()                                                     consume marker → relaunch
+                                                                       (same tab, same place)
+```
 
-## 3. Requirements
+## 2. Requirements
 
-**R1 — Directive.** `/restart` and `/restart fresh` as the first line of a mail body (and of
-a trigger file). Never injected as a prompt; no model call.
+**R1 — Directive.** `/restart` and `/restart fresh` as the first line of a mail body or trigger
+file. Never injected as a prompt; no model call.
 
-**R2 — Fresh vs continue.** `/restart` keeps the session: the reopened tab runs `--continue`
-and resumes exactly the conversation that asked to restart. `/restart fresh` calls
-`ctx.newSession({})` **first**, then exits, so the newest session file is the new one and
-`--continue` resumes *that*.
+**R2 — Same tab, same position.** A requested restart re-runs the agent in the tab that already
+exists. No new tab is opened, nothing is appended to the bar, and the operator cleans up
+nothing. This is the requirement the wrapper exists for.
 
-**R3 — Refuse to restart a session switch that failed.** If `newSession()` throws or returns
-`cancelled`, the restart is abandoned: no marker, no shutdown, an error notice. Exiting would
-otherwise resume the old session and silently convert "fresh" into "continue".
+**R3 — Fresh vs continue.** `/restart` keeps the session: the relaunch runs the service command
+(`--continue`) and resumes the conversation that asked. `/restart fresh` calls
+`ctx.newSession({})` **first**, so the newest session file is the new one.
 
-**R4 — Idle only.** The directive fires when the agent is idle; a request arriving mid-turn is
-recorded and executed from `agent_settled`, exactly as `/reload` and `/new` are. A restart
-never interrupts a turn it could have waited for.
+**R4 — A failed session switch cancels the restart.** If `newSession()` throws or returns
+`cancelled`: no marker, no exit, an error notice. Exiting anyway would resume the old session and
+silently downgrade "fresh" to "continue".
 
-**R5 — No marker possible, no restart.** If `PI_TRIGGER_DIR` is unset, unwritable, or the
-rename fails, the directive **refuses** and says so. Exiting without a marker would be
-indistinguishable from a crash (F4) and would leave the tab dead with nobody to reap it.
+**R5 — Idle only.** A request arriving mid-turn is recorded and executed from `agent_settled`,
+as `/reload` and `/new` are.
 
-**R6 — Marker before exit, atomically.** `ctx.shutdown()` is called only after
-`<exchange>/.restart-request.<agent>` has been written and renamed into place. A marker that
-was not written is a restart that did not happen; an exit without a marker is a crash.
+**R6 — Marker before exit, atomically.** `ctx.shutdown()` runs only after
+`<exchange>/.restart-request.<agent>` is written and renamed into place.
 
-**R7 — The marker is the whole protocol.** JSON:
-`{ agent, request, session, fresh, requested_at, reason, restarts_last_hour }`. No agent ever
-needs to know which level is reaping it.
+**R7 — No marker possible, no restart.** If `PI_TRIGGER_DIR` is unset, unwritable, or the rename
+fails, the directive **refuses** and says so. An exit without a marker is a crash (F3) and would
+leave a dead tab with nothing to relaunch it.
 
-**R8 — The reaper acts only on a gone agent, and asks the launcher's own predicate.**
-`agent_run.sh --check <agent>` is the existing, tested answer to "is this agent up" (container
-plus heartbeat plus claim). Live → do nothing (it is about to exit). Not running →
-`agent_run.sh --stop <agent>` (idempotent; usually a no-op because `--rm` already removed the
-container when the process exited), delete the marker, open the tab. The marker expresses
-intent, `--check` expresses state, and **state wins**: a stale marker therefore cannot kill a
-running agent. No new predicate is invented for this feature.
+**R8 — Relaunch only on an explicit, current request.** `agent_watch.sh` relaunches **only** when
+a marker exists and is newer than the loop's own start time. A stale marker (a previous crash, a
+recycled exchange dir) is deleted at loop start and never triggers a relaunch.
 
-**R9 — Marker older than `RESTART_STALE_SECS` (default 300) with the agent still alive** is a
-failed shutdown: notify, delete the marker, do not kill.
+**R9 — A stop is not a restart.** `agent_run.sh --stop`, a SIGINT, a crashed turn and a clean
+`/quit` all leave **no** marker, so the loop exits and the tab goes dead — today's behaviour,
+unchanged. Only the directive (R1) or the tool (R15) creates intent.
 
-**R10 — Backoff, fail-closed, counted where the agent cannot reach.** At most
-`RESTART_MAX_PER_HOUR` (default 3) restarts per agent per hour. The counter lives **host-side**
-in `$HB_DIR/restarts.<agent>` (the launcher's own state directory), not in the exchange dir:
-an agent that can reset its own counter has no budget. Exceeding it does not restart —
-`.restart-refused.<agent>` is written and logged — so a loop cannot boot itself forever, the
-same reasoning as the nudge budget.
+**R10 — Backoff, counted where the agent cannot reach.** At most `RESTART_MAX_PER_HOUR`
+(default 3) relaunches per agent per hour, counted in `$HB_DIR/restarts.<agent>` — the launcher's
+own state directory, not the exchange dir. Over budget: `.restart-refused.<agent>` is written,
+the loop exits, and the agent stays down until the operator acts. A counter the agent can reset
+is not a budget.
 
-**R11 — `--reap` is part of every normal run.** `agents_start.sh` reaps before it opens
-anything, so a marker written while no watcher was running is honoured at the next launch,
-even one triggered by a Dock click.
+**R11 — The loop consumes the marker before relaunching.** One marker, one relaunch: the marker
+is deleted (rename aside) **before** `agent_run.sh` is invoked, so a crash during relaunch cannot
+re-trigger it.
 
-**R12 — `--watch` is opt-in and visible.** `agents_start.sh --watch [--interval N]` (default
-20 s) loops: acquire the launch lock, reap, release, sleep. It never opens tabs it was not
-asked to (reaping is marker-driven only), never reorders, and prints one line per action.
+**R12 — Exit code is preserved.** When the loop ends without a relaunch it exits with the child's
+code, so a tab that shows a failure still shows *which* failure.
 
-**R13 — One reaper at a time.** The existing launch lock serialises the watcher against any
-concurrent launcher run; a second watcher exits rather than double-reaping.
+**R13 — Reason is mandatory.** A restart without a stated reason is refused (`/restart needs a
+reason`); the reason rides into the marker, the session entry and the loop's log line.
 
-**R14 — Order drift is stated, not hidden.** A reopened tab appends at the end of the bar
-(Warp cannot reinsert). The reaper prints that; a later `-R` restores canonical order.
+**R14 — The restart is recorded in the session.** Before exiting, the directive appends
+`{ event: "restart-requested", fresh, reason, at }`, so the reopened session knows why it came
+back — the difference between a restart and a mystery.
 
-**R15 — The restart is recorded in the session.** Before exiting, the extension appends
-`{ event: "restart-requested", fresh, reason, at }`; the reopened session therefore knows why
-it came back, which is the difference between a restart and a mystery.
+**R15 — Self-restart is model-callable, gated like the nudge.** With `PI_RESTART_TOOL=1` the model
+gets a `restart` tool (`fresh?: boolean`, `reason: string`) doing exactly what the directive does.
+Autonomy requires it: a model cannot type a slash command.
 
-**R16 — Reason is mandatory.** Like the nudge, a restart without a stated reason is refused
-(`/restart needs a reason`). The reason rides into the marker and the session entry.
+**R16 — No new privilege, and a peer cannot restart you.** The extension gains no docker or Warp
+access; the loop runs in the tab, under the operator's account. A marker's filename must match its
+JSON `agent`, and a `/restart` whose mail sender is not the agent itself is refused unless listed
+in `PI_RESTART_ALLOWED_FROM` (default empty). Mail is a channel between agents; without this rule
+any peer could halt another's turn.
 
-**R17 — No privilege is added — and a peer cannot restart you.** The extension gains no docker or Warp access; the reaper runs
-in the launcher, on the host, under the operator's account. An agent restarts **itself** only, and the rule has three parts:
+**R17 — Timers survive, deliberately.** Nudge schedules are persisted and resume on
+`session_start`, including after `/restart fresh` (`docs/nudge.md` §Persistence). An agent that
+wants its timers gone stops them before restarting. *(Known edge, to be fixed separately: schedules
+are only reloaded while `PI_NUDGE_TOOL` or `PI_NUDGE_MINUTES` is set at the new start — a
+capability removed at restart silently orphans the file.)*
 
-- the marker's filename is the writing agent, and its JSON `agent` must match — a mismatch is
-  moved aside and logged (F7);
-- **a `/restart` mail whose sender is not the agent itself is refused** unless the sender is
-  listed in `PI_RESTART_ALLOWED_FROM` (default: empty = operator/self only). Mail is a
-  first-class channel *between* agents, so without this an agent could halt a peer's turn —
-  the same reason `host-exec` is unassigned;
-- the reaper runs on the host under the operator's account and reaps only markers.
+**R18 — Off by default, and auditable.** No `PI_RESTART_*` in compose until the operator sets
+`PI_RESTART_TOOL=1` on the agents that may restart themselves. Every restart leaves one session
+entry, one marker (consumed), one loop log line and, on refusal, a `.restart-refused.<agent>`.
 
-**R18 — L2 install is one command and reversible.** `warp/install_restart_agent.sh` writes a
-LaunchAgent plist running `agents_start.sh --watch`, `launchctl load`s it, and
-`--uninstall` removes it. The plist carries no secrets and logs to `~/Library/Logs/pi-fleet-kit-restart.log`.
+## 3. The wrapper's contract
 
-**R19 — Everything is auditable.** One session entry per request, one marker per restart, one
-log line per reap, and `.restart-refused.<agent>` on backoff. A restart that cannot be
-explained afterwards did not follow this spec.
+```text
+agent_watch.sh <agent>
+  1. delete any marker older than this loop's start
+  2. loop:
+       run agent_run.sh <agent>            (foreground; the agent owns the terminal)
+       rc = exit code
+       marker present and current?
+         yes → backoff ok? → consume marker (rename aside), log, continue
+               backoff exceeded → write .restart-refused, log, exit 75
+         no  → exit rc                       (stop, crash, quit: unchanged behaviour)
+```
 
-**R20 — Off by default at the fleet level.** No `PI_RESTART_*` variable is set by compose. The
-directive is inert until the operator sets `PI_RESTART_TOOL=1` on the agents that may restart
-themselves, and the marker is only reaped when a watcher or launcher run exists. Two switches,
-each with an obvious off state.
+Notes that matter in practice:
 
-**R21 — Self-restart is model-callable, gated like the nudge.** With `PI_RESTART_TOOL=1` the
-model gets a `restart` tool (`fresh?: boolean`, `reason: string`), which does exactly what the
-directive does. Autonomy requires it: a model cannot type a slash command, and "the agent
-decides to restart" is the case this spec exists for. Same gate shape as `PI_NUDGE_TOOL`:
-separate from the reaper's existence, off by default.
-
-**R22 — Timers survive, and the answer is deliberate.** Nudge schedules are persisted in
-`<exchange>/.nudge.json` and resume on `session_start`, so a restart does not lose them —
-including `/restart fresh`. That is `docs/nudge.md` §Persistence working as designed, and this
-spec does not weaken it: a "clean" restart that silently cancelled a check-in would be the
-worse surprise. An agent that wants its timers gone stops them (`nudge off`) before restarting.
+- `agent_run.sh` launches with `docker compose run --rm`, so the agent's own exit already removes
+  its container; the loop's next iteration creates a fresh one — **new image and new env are
+  picked up on every in-tab restart**, because compose is re-read each time.
+- The loop must not hold the fleet launch lock: `-R` stops containers, the loop sees no marker and
+  exits, and the launcher opens a fresh tab — `-R` keeps working exactly as today.
+- Tab configs installed **before** this change still run `agent_run.sh` directly and therefore do
+  not relaunch. Migration is `tabs_install.sh` (regenerate) plus reopening the tabs once.
 
 ## 4. Failure modes
 
 | # | Situation | Behaviour |
 |---|---|---|
-| F1 | `/restart` while a turn is running | deferred to `agent_settled`; the marker is written then, not before |
-| F2 | `newSession()` fails or is cancelled on `/restart fresh` | no marker, no exit, error notice (R3) |
-| F3 | marker written, shutdown fails (process survives) | `--check` reports it up, so the reaper **does nothing**; after `RESTART_STALE_SECS` it notifies and deletes (R9) |
-| F4 | agent exits without a marker (crash) | no reap. A crash is not a restart; the operator sees a dead tab, as today |
-| F5 | reaper runs while the agent is exiting | heartbeat gone mid-loop → `agent_run.sh --stop` is idempotent, then one tab opens |
-| F6 | two markers for one agent (request then crash) | keyed by agent, last write wins; the reaper reaps once |
-| F7 | marker JSON `agent` ≠ filename | moved aside and logged (R17) |
-| F8 | `RESTART_MAX_PER_HOUR` exceeded | `.restart-refused.<agent>`, log line, no restart; the agent stays down until the operator acts (fail-closed, not silent) |
-| F9 | watcher killed while reaping | launch lock is reclaimed by age/PID, as today (`fleet_claim.sh`) |
-| F10 | Warp not running when the reaper opens the tab | `open warp://tab_config/…` launches Warp and the tab appears; failure is logged, marker kept for the next attempt |
-| F11 | session file missing for `--continue` | the tab starts fresh; logged as `session-missing` rather than pretending continuity |
-| F12 | no `PI_TRIGGER_DIR`, or the marker rename fails | **refused**: no exit (R5) — a shutdown without a marker is a crash with extra steps |
-| F13 | `/restart` arrives by mail from a peer | refused and logged, unless the sender is in `PI_RESTART_ALLOWED_FROM` (R17) |
-| F14 | reaper cannot open the tab (`open` fails, no Warp) | marker kept, logged, retried next pass; the agent stays down and visible (F10) |
+| F1 | `/restart` mid-turn | deferred to `agent_settled`; no marker until then |
+| F2 | `newSession()` fails on `/restart fresh` | no marker, no exit, error notice (R4) |
+| F3 | agent exits without a marker (crash, `--stop`, Ctrl-C) | loop exits, tab dead — **not** a restart |
+| F4 | stale marker present at loop start | deleted, never reaped (R8) |
+| F5 | marker written, `shutdown()` fails | the agent keeps running; the marker sits until the loop's next start, where it is stale and deleted (R8) |
+| F6 | relaunch crashes before the agent starts | marker already consumed (R11) → loop exits; no infinite reload |
+| F7 | over budget | `.restart-refused`, loop exits 75, agent stays down (R10) |
+| F8 | marker JSON `agent` ≠ filename | moved to `.restart-rejected.<n>`, logged, never relaunched |
+| F9 | `/restart` by mail from a peer | refused and logged unless allowlisted (R16) |
+| F10 | no `PI_TRIGGER_DIR` | directive refuses, no exit (R7) |
+| F11 | two markers for one agent | one is consumed, the other is stale at the next start (R8) |
+| F12 | the tab is closed while the agent runs | loop dies with the tab; a `--continue` start later resumes the session (unchanged) |
 
 ## 5. What changes, once
 
 | File | Change |
 |---|---|
-| `extensions/prompt-trigger` | `/restart [fresh]` directive + state machine + `ctx.shutdown()`; **0.10.0**, SPECS R22 |
-| `warp/agents_start.sh` | `--reap` (always, first) and `--watch [--interval N]` |
-| `warp/restart_reap.sh` | the marker parser + backoff + stop/open logic, testable with fixtures |
-| `warp/install_restart_agent.sh` | L2: LaunchAgent install/uninstall |
-| `warp/launch_configs/restart-watch.yaml` | L1: a tab that runs the watcher, installed by `tabs_install.sh` |
-| `tests/restart.test.sh`, `tests/restart-reap.test.sh` | directive semantics (mock `ctx.shutdown`, assert marker+order), marker/backoff/reap with fixtures |
-| `.gitignore` | `.restart-*.json` in the exchange dir is runtime state, not repo content |
+| `extensions/prompt-trigger` | `/restart [fresh]` directive + `restart` tool + `ctx.shutdown()`; **0.10.0**, SPECS R23 |
+| `warp/agent_watch.sh` | new: the loop above (~40 lines, bash 3.2-safe) |
+| `warp/tabs_install.sh` | emit `agent_watch.sh <agent>` instead of `agent_run.sh <agent>` |
+| `warp/agents_start.sh` | unchanged (no reap pass; `-R` keeps working) |
+| `tests/restart.test.sh` | directive semantics: marker-then-shutdown order, deferral, refusal paths |
+| `tests/agent-watch.test.sh` | the loop with a stub `agent_run.sh`: relaunch on marker, exit on stop, stale marker ignored, backoff, exit-code preservation |
+
+**Not needed, and deliberately not built:** `--watch`, `--reap`, a reaper script, a LaunchAgent,
+a launch configuration, any new lock.
 
 ## 6. Tests
 
 | Suite | Cases |
 |---|---|
-| `prompt-trigger` | `/restart` idle → marker then shutdown (in that order, asserted by call order); mid-turn → deferred, no marker until settle; `/restart fresh` → newSession before marker; newSession failure → no marker, no shutdown; no reason → refused; `PI_RESTART_TOOL` unset → inert; marker for another agent → refused |
-| `restart-reap` | marker + live heartbeat → no action; marker + dead heartbeat → stop + open + delete; stale marker → notify + delete, no kill; 4th restart in an hour → refused file, no stop; malformed marker → moved aside, logged; two markers → one reap |
-| `--watch` | one iteration reaps and sleeps; a second watcher exits on the lock; `--reap` alone exits 0 with no markers |
+| `prompt-trigger` | idle → marker written, then shutdown (order asserted); mid-turn → deferred, no marker; `fresh` → newSession before marker; newSession failure → neither; no reason → refused; `PI_RESTART_TOOL` unset → inert; marker `agent` mismatch → rejected; no exchange dir → refused |
+| `agent-watch` | marker → relaunch (stub counts calls); no marker → exit with child's code; stale marker → deleted, no relaunch; 4th relaunch in an hour → exit 75 + refused file; marker consumed before relaunch; `-R`-style stop (no marker) → exit |
 
 ## 7. Review log
 
 | Round | Finding | Disposition |
 |---|---|---|
-| 1 | the reaper needs a state predicate; "heartbeat live" would have invented a second one beside the launcher's | R8 now uses `agent_run.sh --check`, the tested answer |
-| 2 | the backoff counter was unspecified, and any counter the agent can write is not a budget | R10 puts it in `$HB_DIR` (host-side) |
-| 3 | "no marker possible" had no rule, and exiting anyway is indistinguishable from a crash | R5: refuse, never exit |
-| 4 | **mail is a channel between agents** — so `/restart` by mail let any peer halt another agent's turn | R17 refuses non-self senders unless allowlisted (F13) |
-| 5 | autonomy requires the model to be able to decide — a slash command is not model-callable | R21: a `restart` tool gated by `PI_RESTART_TOOL`, the nudge gate's shape |
-| 6 | the spec was silent on timers, and a restart obviously interacts with them | R22: timers survive, deliberately, cross-referenced to `docs/nudge.md` |
-| 7 | the normal case never needs `--stop`, and saying otherwise implies a kill that does not happen | §1 now states the `--rm` ordering; `--stop` is the abnormal path and idempotent |
+| 1 | the reaper would have invented a second "is it up?" predicate beside `agent_run.sh --check` | the loop needs no predicate at all — it holds the child |
+| 2 | the backoff counter was unspecified; one the agent can write is not a budget | R10: `$HB_DIR`, host-side |
+| 3 | "no marker possible" had no rule, and exiting anyway is a crash in disguise | R7: refuse, never exit |
+| 4 | mail is a channel *between* agents, so `/restart` by mail let any peer halt another's turn | R16: non-self senders refused unless allowlisted |
+| 5 | autonomy needs the model to decide, and a slash command is not model-callable | R15: a `restart` tool, `PI_NUDGE_TOOL`'s gate shape |
+| 6 | timers vs restart was unaddressed | R17: they survive, deliberately — with the known `PI_NUDGE_TOOL` edge named |
+| 7 | **the whole host-side layer existed only because the tab ran the client directly** | replaced by `agent_watch.sh`: same tab, same position, no daemon, no dead tabs (R2) |
+| 8 | a stopping operator must not be undone | R9: relaunch only on an explicit, current marker; a stop writes none |
 
 ## 8. Open questions for the discussion
 
-1. **Default level.** I would ship L0 + L1 and make L2 optional — a LaunchAgent that recreates
-   Warp tabs at login is powerful and slightly surprising; it should be a deliberate install.
-2. **Does `/restart fresh` also clear the nudge schedules?** Today they survive a session
-   change by design. A "clean restart" arguably should not carry yesterday's timers, but
-   clearing them would contradict `docs/nudge.md` §Persistence. My default: **keep them**,
-   and require `/restart fresh` to be paired with `nudge off` when that is what is wanted.
-3. **Should the reaper heal crashed agents** (dead container, no marker)? Tempting, and the
-   same machinery would do it. My default: **no** — an agent the operator deliberately stopped
-   looks identical, and auto-healing would resurrect it. Marker only.
-4. **Cross-agent restart** is refused in R17. If you want a conductor to be able to restart its
-   own team, that is a second, narrower grant (`RESTART_TEAM`) and should be its own decision.
+1. **Tab configs are the migration.** `tabs_install.sh` must regenerate all 15 and the tabs
+   reopened once. Anything subtler worth a version marker in the generated `.toml` so a stale
+   config is detectable? My answer: yes — a `# generated-by: agent_watch` line, checked by
+   `diagnose-tab-groups.sh`.
+2. **Should a crash retry once** before the loop gives up? My answer: no — that would make "dead
+   tab" ambiguous again, and the operator already has `agents_start.sh <agent>`.
+3. **`/restart fresh` and nudge schedules** (R17 edge): fix the loader so persisted schedules
+   resume regardless of `PI_NUDGE_*`, or keep the coupling and warn? My answer: fix the loader —
+   the file is intent, the env is capability, and capability loss should not silently delete
+   intent. That is a small `prompt-trigger` change (0.10.1).
+4. **Cross-agent restart** stays refused; a conductor restarting its team would be a separate
+   `RESTART_TEAM` grant and its own decision.
