@@ -48,9 +48,10 @@
 # WHAT IT GUARANTEES
 #   - One tab per agent: a running container, a live launch claim and a
 #     just-opened marker all suppress a second tab (warp/fleet_claim.sh).
-#   - Canonical order: FLEET_ORDER below is the tab order, the validation set
-#     and the source of the worker group. tests/fleet-order.test.sh holds it and
-#     fails if it drifts from compose.yml.
+#   - Canonical order: the tab order IS compose.yml's service order (FLEET_ORDER is
+#     derived from it, never kept by hand), so the registry and the tabs cannot
+#     disagree. Reordering the stanzas reorders both. tests/fleet-order.test.sh
+#     pins the expected order and proves the derivation.
 #   - Convergence: every click ends with every requested agent running exactly
 #     once, verified at the end; failures are reported loudly, never silently.
 #
@@ -67,30 +68,31 @@
 set -euo pipefail
 
 WARP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# FLEET_ORDER is the TAB ORDER, and the single source of truth for "which agents
-# exist". Tabs can only be appended in Warp, so this list is what -R reproduces:
-#   the fleet-kit itself, then each team in the order you read it
-#   (developer → coding → review), team 1 before team 2, then the solo agents,
-#   then the testing agents, and the worker pool last (it opens as its own group
-#   in its own window — see below).
-# This mirrors the operator's working layout. It is one line to change.
-FLEET_ORDER=(
-  pi-fleet-kit
-  pi-developer-1
-  pi-coding-1
-  pi-review-1
-  pi-developer-2
-  pi-coding-2
-  pi-review-2
-  pi-research
-  pi-personal
-  pi-testing-1
-  pi-testing-2
-  pi-worker-a
-  pi-worker-b
-  pi-worker-c
-  pi-worker-d
-)
+# FLEET_ORDER is the TAB ORDER. It is NOT kept here: it is read from compose.yml,
+# where the service stanzas ARE the order — one source, and the same file the registry
+# generator reads, so the two consumers can never disagree again (they did: the
+# registry followed compose while the launcher followed a hand-kept list).
+#
+# Service order in compose is semantically free: it changes no container, name, volume
+# or network. Reordering the stanzas reorders the tabs, the registry and --order at once.
+#
+# Agents are the services that mount /workspace — the same rule every checker in this
+# repo uses. Workers come last because they open as their own group in their own window
+# (see the launch-configuration note below).
+FLEET_ORDER=()
+while IFS= read -r _agent; do
+  [[ -n "$_agent" ]] && FLEET_ORDER+=("$_agent")
+done < <(awk '
+  /^volumes:/ { sec = "volumes"; next }
+  sec != "volumes" && /^  [a-z0-9-]+:$/ { if (svc != "" && ws) print svc; svc = $1; sub(/:$/, "", svc); ws = 0; next }
+  sec != "volumes" && svc != "" && /pi-agents\// && /:\/workspace/ { ws = 1 }
+  END { if (svc != "" && ws) print svc }
+' "$WARP_DIR/../compose.yml")
+unset _agent
+if (( ${#FLEET_ORDER[@]} == 0 )); then
+  echo "error: no agents found in $WARP_DIR/../compose.yml — refusing to launch nothing" >&2
+  exit 1
+fi
 ALL_AGENTS=("${FLEET_ORDER[@]}")
 
 NEW_WINDOW=0
