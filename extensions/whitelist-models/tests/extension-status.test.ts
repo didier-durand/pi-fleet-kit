@@ -60,20 +60,25 @@ const CATALOGUE = [
 function plain(shown: string[]) {
 	const handlers: Record<string, any> = {};
 	const commands: Record<string, any> = {};
+	const registry = { current: ALLOW as any };
 	const pi: any = {
 		on: (e: string, h: any) => { handlers[e] = h; },
 		appendEntry: () => {}, registerFlag: () => {}, getFlag: () => undefined,
-		registerTool: () => () => {}, setModel: async () => true,
+		registerTool: () => () => {},
+		// a switch must be visible to the extension's own view of "current"
+		setModel: async (m: any) => { registry.current = m; return true; },
 		registerCommand: (n: string, d: any) => { commands[n] = d; },
 	};
 	activate(pi);
-	return { handlers, commands };
+	return { handlers, commands, registry };
 }
 
-function plainCtx(shown: string[]) {
+function plainCtx(shown: string[], registry?: { current: any }) {
 	return {
 		hasUI: true,
-		model: ALLOW,
+		// a snapshot would freeze the model at ctx-creation time, so a switch made by the
+		// extension during session_start would never be visible to its own later reads
+		get model() { return registry ? registry.current : ALLOW; },
 		modelRegistry: { getAvailable: () => CATALOGUE },
 		scopedModels: [],
 		ui: { notify: (m: string) => shown.push(m), setStatus: () => {} },
@@ -139,9 +144,9 @@ test("no allowed model available → red, and it says the session kept running",
 test("`patterns` lists the configured rules, and nothing else", async () => {
 	process.env.PI_MODEL_ALLOW = "openrouter/z-ai/*,openrouter/mistralai/*";
 	const shown: string[] = [];
-	const { handlers, commands } = plain(shown);
-	await handlers.session_start({}, plainCtx(shown));
-	await commands["whitelist-models"].handler("patterns", plainCtx(shown));
+	const { handlers, commands, registry } = plain(shown);
+	await handlers.session_start({}, plainCtx(shown, registry));
+	await commands["whitelist-models"].handler("patterns", plainCtx(shown, registry));
 	const text = shown.join("\n");
 	assert.match(text, /patterns \(enforce, PI_MODEL_ALLOW\): openrouter\/z-ai\/\*, openrouter\/mistralai\/\*/);
 	assert.doesNotMatch(text, /✓|✗/, "no catalogue in the patterns view");
@@ -151,8 +156,8 @@ test("`patterns` lists the configured rules, and nothing else", async () => {
 test("`models` resolves the catalogue through the allowlist, marking each", async () => {
 	process.env.PI_MODEL_ALLOW = "openrouter/z-ai/*,openrouter/mistralai/*";
 	const shown: string[] = [];
-	const { handlers, commands } = plain(shown);
-	const ctx = plainCtx(shown);
+	const { handlers, commands, registry } = plain(shown);
+	const ctx = plainCtx(shown, registry);
 	await handlers.session_start({}, ctx);
 	await commands["whitelist-models"].handler("models", ctx);
 	const text = shown.join("\n");
@@ -167,8 +172,8 @@ test("`models` resolves the catalogue through the allowlist, marking each", asyn
 test("`models all` lists the refused ones too, and the provider can be chosen", async () => {
 	process.env.PI_MODEL_ALLOW = "openrouter/z-ai/*,openrouter/mistralai/*";
 	const shown: string[] = [];
-	const { handlers, commands } = plain(shown);
-	const ctx = plainCtx(shown);
+	const { handlers, commands, registry } = plain(shown);
+	const ctx = plainCtx(shown, registry);
 	await handlers.session_start({}, ctx);
 	await commands["whitelist-models"].handler("models all", ctx);
 	const text = shown.join("\n");
@@ -177,8 +182,47 @@ test("`models all` lists the refused ones too, and the provider can be chosen", 
 	assert.match(text, /✗ openrouter\/openai\/gpt-5/);
 
 	shown.length = 0;
-	await commands["whitelist-models"].handler("models anthropic", plainCtx(shown));
+	await commands["whitelist-models"].handler("models anthropic", plainCtx(shown, registry));
 	assert.match(shown.join("\n"), /no model of provider 'anthropic' is available/, "a provider with no credentials says so");
+	delete process.env.PI_MODEL_ALLOW;
+});
+
+test("`models` sorts, so the same policy always reads the same way", async () => {
+	process.env.PI_MODEL_ALLOW = "openrouter/z-ai/*,openrouter/mistralai/*";
+	const shown: string[] = [];
+	const { handlers, commands, registry } = plain(shown);
+	const ctx = plainCtx(shown, registry);
+	await handlers.session_start({}, ctx);
+	await commands["whitelist-models"].handler("models", ctx);
+	const allowed = shown.join("\n").split("\n").filter((l) => l.startsWith("  ✓"));
+	assert.deepEqual(
+		allowed.map((l) => l.replace(/^\s+✓ /, "").replace(/ .*/, "")),
+		["openrouter/mistralai/mistral-5-nano", "openrouter/z-ai/glm-5.3-flash"],
+		"alphabetical, not registry order",
+	);
+	delete process.env.PI_MODEL_ALLOW;
+});
+
+test("with no policy at all, `models` says everything is allowed", async () => {
+	delete process.env.PI_MODEL_ALLOW;
+	const shown: string[] = [];
+	const { handlers, commands, registry } = plain(shown);
+	const ctx = plainCtx(shown, registry);
+	await handlers.session_start({}, ctx);
+	await commands["whitelist-models"].handler("models", ctx);
+	assert.match(shown.join("\n"), /inactive — no allowlist, so all 5 openrouter models are allowed/);
+});
+
+test("the current model is identifiable even when it is the refused one", async () => {
+	process.env.PI_MODEL_ALLOW = "openrouter/mistralai/*";
+	const shown: string[] = [];
+	const { handlers, commands, registry } = plain(shown);
+	const ctx = plainCtx(shown, registry);
+	await handlers.session_start({}, ctx);   // switches away, so force the marker case
+	await commands["whitelist-models"].handler("models", ctx);
+	const text = shown.join("\n");
+	assert.match(text, /✓ openrouter\/mistralai\/mistral-5-nano {2}← current/, "the switched-to model is current");
+	assert.doesNotMatch(text, /✗ openrouter\/z-ai/, "refusals stay hidden without `all`");
 	delete process.env.PI_MODEL_ALLOW;
 });
 

@@ -245,27 +245,43 @@ export default function (pi: ExtensionAPI) {
 					return;
 				}
 				const currentRef = ctx.model ? refOf(ctx.model as ModelRef) : "";
+				// Sorted, so the same policy always reads the same way — registry order is not
+				// an order, and a list that reshuffles is a list nobody compares across runs.
+				const allowedSet = catalogue
+					.filter((m: any) => isAllowed(policy.allow, m as ModelRef))
+					.map((m: any) => refOf(m as ModelRef))
+					.sort();
+				const refused = catalogue
+					.filter((m: any) => !isAllowed(policy.allow, m as ModelRef))
+					.map((m: any) => refOf(m as ModelRef))
+					.sort();
+				const mark = (ref: string) => (ref === currentRef ? "  ← current" : "");
 				const lines: string[] = [];
-				const allowedSet: string[] = [];
-				const refused: string[] = [];
-				for (const m of catalogue) {
-					const ref = refOf(m as ModelRef);
-					if (isAllowed(policy.allow, m as ModelRef)) allowedSet.push(ref);
-					else refused.push(ref);
+				if (!policy.allow.length) {
+					lines.push(
+						`whitelist-models: inactive — no allowlist, so all ${catalogue.length} ${provider} models are allowed`,
+					);
+				} else {
+					lines.push(
+						`whitelist-models [${policy.mode}] ${provider}: ${catalogue.length} available here · ` +
+							`${allowedSet.length} allowed · ${refused.length} refused`,
+					);
 				}
-				lines.push(
-					`whitelist-models [${policy.mode}] ${provider}: ${catalogue.length} available here · ` +
-						`${allowedSet.length} allowed · ${refused.length} refused`,
-				);
-				for (const ref of allowedSet) {
-					lines.push(`  ✓ ${ref}${ref === currentRef ? "  ← current" : ""}`);
-				}
+				for (const ref of allowedSet) lines.push(`  ✓ ${ref}${mark(ref)}`);
 				if (showAll) {
-					for (const ref of refused) lines.push(`  ✗ ${ref}`);
+					// a provider catalogue can be 50 deep; a notification nobody can read is
+					// the same as no notification
+					const cap = 40;
+					for (const ref of refused.slice(0, cap)) lines.push(`  ✗ ${ref}${mark(ref)}`);
+					if (refused.length > cap) lines.push(`  … ${refused.length - cap} more refused`);
 				} else if (refused.length) {
 					lines.push(`  … ${refused.length} refused (add \`all\` to list them)`);
 				}
-				ctx.ui.notify(lines.join("\n"), allowedSet.length ? "info" : "warning");
+				// the current model must be identifiable even when it is the refused one
+				if (currentRef && !allowedSet.includes(currentRef) && !showAll) {
+					lines.push(`  ✗ ${currentRef}  ← current (NOT allowed)`);
+				}
+				ctx.ui.notify(lines.join("\n"), allowedSet.length || !policy.allow.length ? "info" : "warning");
 				return;
 			}
 
