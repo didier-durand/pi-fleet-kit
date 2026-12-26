@@ -19,7 +19,9 @@ order_of() {  # order_of [agents...] → the resolved order
 	bash "$START" --order "$@" 2>&1
 }
 
-EXPECTED_FULL="pi-fleet-kit pi-developer-1 pi-coding-1 pi-review-1 pi-developer-2 pi-coding-2 pi-review-2 pi-research pi-personal pi-testing-1 pi-testing-2 pi-worker-a pi-worker-b pi-worker-c pi-worker-d"
+# The operator's order: each team in the order it is read, ending with its tester,
+# team 1 before team 2, the solo agents, then the worker pool (own group, own window).
+EXPECTED_FULL="pi-fleet-kit pi-developer-1 pi-coding-1 pi-review-1 pi-testing-1 pi-developer-2 pi-coding-2 pi-review-2 pi-testing-2 pi-research pi-personal pi-worker-a pi-worker-b pi-worker-c pi-worker-d"
 
 echo "the canonical order"
 got="$(order_of | tr '\n' ' ' | sed 's/ $//')"
@@ -28,8 +30,10 @@ got="$(order_of | tr '\n' ' ' | sed 's/ $//')"
 echo "a requested subset keeps its normal slots (the layout is a property of the fleet)"
 got="$(order_of pi-review-1 pi-coding-1 | tr '\n' ' ' | sed 's/ $//')"
 [[ "$got" == "pi-coding-1 pi-review-1" ]] && ok "arguments are reordered, not obeyed" || bad "subset order" "got: $got"
+got="$(order_of pi-testing-2 pi-developer-2 pi-review-1 | tr '\n' ' ' | sed 's/ $//')"
+[[ "$got" == "pi-review-1 pi-developer-2 pi-testing-2" ]] && ok "a team reads developer → review → tester" || bad "team order" "got: $got"
 got="$(order_of pi-personal pi-fleet-kit pi-testing-2 | tr '\n' ' ' | sed 's/ $//')"
-[[ "$got" == "pi-fleet-kit pi-personal pi-testing-2" ]] && ok "three out of order" || bad "3-subset" "got: $got"
+[[ "$got" == "pi-fleet-kit pi-testing-2 pi-personal" ]] && ok "three out of order" || bad "3-subset" "got: $got"
 got="$(order_of pi-worker-c | tr '\n' ' ' | sed 's/ $//')"
 [[ "$got" == "pi-worker-c" ]] && ok "a single agent" || bad "single" "got: $got"
 
@@ -42,6 +46,18 @@ HB="$(mktemp -d)"
 rm -rf "$HB"
 PI_HEARTBEAT_DIR="$HB" bash "$START" --order >/dev/null 2>&1
 [[ ! -e "$HB" ]] && ok "no state directory, no lock, no launch marker" || bad "side effects" "$(ls -a "$HB" 2>/dev/null | tr '\n' ' ')"
+
+echo "ONE source: the launcher reads compose.yml, it does not keep a list"
+if grep -qE "^FLEET_ORDER=\([^)]" "$START"; then
+	bad "no hand-kept list" "agents_start.sh still hardcodes FLEET_ORDER"
+else
+	ok "the order is derived from compose.yml (no hand-kept array)"
+fi
+# reordering the stanzas must be the ONLY way to change the order: prove the launcher
+# and the registry generator read the same file and agree today
+reg="$(awk -F'|' '/^\| pi-/{gsub(/ /,"",$2); printf "%s ", $2}' "$ROOT/fleet/agent-registry.md" | sed 's/ $//')"
+ord="$(order_of | tr '\n' ' ' | sed 's/ $//')"
+[[ "$reg" == "$ord" ]] && ok "registry row order == tab order" || bad "registry vs tabs" "registry: ${reg:0:40}… tabs: ${ord:0:40}…"
 
 echo "drift guard: FLEET_ORDER must list exactly the agents in compose.yml"
 compose_agents="$(awk '

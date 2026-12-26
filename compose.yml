@@ -66,9 +66,6 @@ x-otlp-depends: &otlp-depends
     condition: service_started
 
 services:
-  # pi-fleet-kit: configuration-management agent. Identical image and credential
-  # passthrough, with fully independent state (own Pi home volume, own
-  # workspace) so sessions, auth and files never mix with the other agents.
   pi-fleet-kit:
     # container_name: the launcher (agent_run.sh) names containers exactly this —
     # with it, "up" and "run" produce the SAME container name (no -1 suffixes)
@@ -254,6 +251,295 @@ services:
     # extra_hosts:
     #   - "host.docker.internal:host-gateway"
 
+  pi-coding-1:
+    # container_name: the launcher (agent_run.sh) names containers exactly this —
+    # with it, "up" and "run" produce the SAME container name (no -1 suffixes)
+    container_name: pi-coding-1
+    # profile: what this agent is best at — shown in the generated fleet registry
+    x-profile: "Coding: implements features and fixes directly from requirements in its own workspace"
+    image: ${PI_SANDBOX_IMAGE}
+    volumes:
+      # Private Pi home (config, auth, sessions, extensions):
+      - pi-coding-1-home:/home/pi/.pi/agent
+      # The agent's working folder:
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents/pi-coding-1:/workspace
+      # Skills for THIS agent only (best-practices-github, write-code, write-implementation-plan, write-pull-request, write-ticket, prompt-agent, message-agent, best-practices-python):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-github:/repo-skills/best-practices-github:ro
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-code:/repo-skills/write-code:ro
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-implementation-plan:/repo-skills/write-implementation-plan:ro
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-pull-request:/repo-skills/write-pull-request:ro
+      # Ticket shape (write-ticket — same Author line as the PR contract):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-ticket:/repo-skills/write-ticket:ro
+      # Peer messaging (the message-agent skill — the transport for agent-to-agent mail):
+      # Inter-agent work orders (the prompt-agent skill — the WHAT of delegation):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/prompt-agent:/repo-skills/prompt-agent:ro
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/message-agent:/repo-skills/message-agent:ro
+      # Python house standard (best-practices-python):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-python:/repo-skills/best-practices-python:ro
+      # Read-only repo mount: extensions stay one git pull away from all
+      # agents (git-status is loaded via --extension below):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/extensions:/repo-extensions:ro
+      # Mailbox exchange tree: WHOLE tree (send.sh reaches sibling inboxes
+      # via PI_TRIGGER_DIR/../<to>/inbox — the atomic claim needs one fs):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-exchange:/exchange
+      # Fleet registry + shared fleet-level files (read-only):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/fleet:/fleet:ro
+      # Agent signing key (the signing mandate — see docs/signing-attribution.md):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing:/home/pi/.ssh/signing_key:ro
+    environment:
+      - OPENROUTER_API_KEY
+      # GitHub auth (host passthrough — no need to define these in .env if
+      # they are exported in the shell running docker compose):
+      - GITHUB_TOKEN
+      - GITHUB_USER_NAME
+      # Per-agent commit email (matches the agent's registered GPG key):
+      - GITHUB_USER_EMAIL=durand.didier+pi-coding-1@gmail.com
+      - GPG_PASSPHRASE
+      # Pi Packages auto-installed into the agent home on first launch:
+      - PI_PACKAGES=npm:pi-web-access
+      - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
+      - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-coding-1
+      # content capture (owner's decision): prompts, answers and
+      # tool I/O land on the spans as pi.content.text — R2 redaction applies
+      - PI_OBS_CAPTURE_PROMPTS=1
+      - PI_OBS_CAPTURE_TOOL_IO=1
+      # Mailbox bridge: ACTIVE on this agent (PI_MAILBOX=1 - the entrypoint
+      # derives the mail dir /exchange/<agent id> from the service identity).
+      - PI_MAILBOX=1
+      # Nudge capability (docs/nudge.md): the agent may schedule and stop
+      # its own prompts. No default cadence — the agent decides whether to use it.
+      - PI_NUDGE_TOOL=1
+      # Model allowlist (docs/whitelist-models.md): the three fleet models,
+      # derived from the same variables the --model flags use. REQUIRED:
+      # a missing policy is an error, and the agent-writable file is refused.
+      - PI_MODEL_ALLOW=${PI_FLEET_MODEL_1},${PI_FLEET_MODEL_2},${PI_FLEET_MODEL_3}
+      - PI_MODEL_PIN_REQUIRED=1
+    # Default model (adjust the model ID to taste), and --continue to resume
+    # the most recent session automatically (fresh start: /new inside pi):
+    # Telemetry coupling (see x-otlp-depends): any agent run brings the
+    # collector, Jaeger and the archive watchdog up first.
+    depends_on: *otlp-depends
+
+    command:
+      ["--model", "${PI_FLEET_MODEL_1}", "--continue",
+       "--extension", "/repo-extensions/pi-obs/index.ts",
+       "--extension", "/repo-extensions/git-status/git-status.ts",
+       "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
+       "--extension", "/repo-extensions/whitelist-models/whitelist-models.ts",
+       "--skill", "/repo-skills/best-practices-github",
+       "--skill", "/repo-skills/write-code",
+       "--skill", "/repo-skills/write-implementation-plan",
+
+       "--skill", "/repo-skills/write-pull-request",
+       "--skill", "/repo-skills/write-ticket",
+       "--skill", "/repo-skills/prompt-agent",
+       "--skill", "/repo-skills/best-practices-python",
+       "--skill", "/repo-skills/message-agent"]
+    # Uncomment to reach MCP servers or services running on the host:
+    # extra_hosts:
+    #   - "host.docker.internal:host-gateway"
+
+  # pi-coding-2: second general-purpose coding agent — like pi-coding-1 but on
+  # the DeepSeek A/B model (PI_FLEET_MODEL_2), with fully independent state (own Pi home volume, own
+  # workspace, own exchange dir) so sessions, auth and files never mix.
+  pi-review-1:
+    # container_name: the launcher (agent_run.sh) names containers exactly this —
+    # with it, "up" and "run" produce the SAME container name (no -1 suffixes)
+    container_name: pi-review-1
+    # profile: what this agent is best at — shown in the generated fleet registry
+    x-profile: "Review: reviews new code to improve it and verify it satisfies the requirements"
+    image: ${PI_SANDBOX_IMAGE}
+    volumes:
+      # Private Pi home (config, auth, sessions, extensions):
+      - pi-review-1-home:/home/pi/.pi/agent
+      # The agent's working folder:
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents/pi-review-1:/workspace
+      # Skills for THIS agent only (best-practices-github, review-pull-request, review-dialog, message-agent, best-practices-python):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-github:/repo-skills/best-practices-github:ro
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/review-pull-request:/repo-skills/review-pull-request:ro
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/review-dialog:/repo-skills/review-dialog:ro
+      # Peer messaging (the message-agent skill — the transport for agent-to-agent mail;
+      # pure responder: review orders arrive, the verdict is replied):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/message-agent:/repo-skills/message-agent:ro
+      # Python house standard (best-practices-python):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-python:/repo-skills/best-practices-python:ro
+      # Read-only repo mount: extensions stay one git pull away from all
+      # agents (git-status is loaded via --extension below):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/extensions:/repo-extensions:ro
+      # Mailbox exchange tree: WHOLE tree (send.sh reaches sibling inboxes
+      # via PI_TRIGGER_DIR/../<to>/inbox — the atomic claim needs one fs):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-exchange:/exchange
+      # Fleet registry + shared fleet-level files (read-only):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/fleet:/fleet:ro
+      # Agent signing key (the signing mandate — see docs/signing-attribution.md):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing:/home/pi/.ssh/signing_key:ro
+    environment:
+      - OPENROUTER_API_KEY
+      # GitHub auth (host passthrough — no need to define these in .env if
+      # they are exported in the shell running docker compose):
+      - GITHUB_TOKEN
+      - GITHUB_USER_NAME
+      # Per-agent commit email (matches the agent's registered GPG key):
+      - GITHUB_USER_EMAIL=durand.didier+pi-review-1@gmail.com
+      - GPG_PASSPHRASE
+      # Pi Packages auto-installed into the agent home on first launch:
+      - PI_PACKAGES=npm:pi-web-access
+      - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
+      - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-review-1
+      # content capture (owner's decision): prompts, answers and
+      # tool I/O land on the spans as pi.content.text — R2 redaction applies
+      - PI_OBS_CAPTURE_PROMPTS=1
+      - PI_OBS_CAPTURE_TOOL_IO=1
+      # Mailbox bridge: ACTIVE on this agent (PI_MAILBOX=1 - the entrypoint
+      # derives the mail dir /exchange/<agent id> from the service identity).
+      - PI_MAILBOX=1
+      # Nudge capability (docs/nudge.md): the agent may schedule and stop
+      # its own prompts. No default cadence — the agent decides whether to use it.
+      - PI_NUDGE_TOOL=1
+      # Model allowlist (docs/whitelist-models.md): the three fleet models,
+      # derived from the same variables the --model flags use. REQUIRED:
+      # a missing policy is an error, and the agent-writable file is refused.
+      - PI_MODEL_ALLOW=${PI_FLEET_MODEL_1},${PI_FLEET_MODEL_2},${PI_FLEET_MODEL_3}
+      - PI_MODEL_PIN_REQUIRED=1
+    # Default model (adjust the model ID to taste), and --continue to resume
+    # the most recent session automatically (fresh start: /new inside pi):
+    # Telemetry coupling (see x-otlp-depends): any agent run brings the
+    # collector, Jaeger and the archive watchdog up first.
+    depends_on: *otlp-depends
+
+    command:
+      ["--model", "${PI_FLEET_MODEL_2}", "--continue",
+       "--extension", "/repo-extensions/pi-obs/index.ts",
+       "--extension", "/repo-extensions/git-status/git-status.ts",
+       "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
+       "--extension", "/repo-extensions/whitelist-models/whitelist-models.ts",
+       "--skill", "/repo-skills/best-practices-github",
+       "--skill", "/repo-skills/review-pull-request",
+       "--skill", "/repo-skills/review-dialog",
+       "--skill", "/repo-skills/best-practices-python",
+       "--skill", "/repo-skills/message-agent"]
+    # Uncomment to reach MCP servers or services running on the host:
+    # extra_hosts:
+    #   - "host.docker.internal:host-gateway"
+
+  # pi-review-2: second review agent (PI_FLEET_MODEL_1 — the GLM twin of the A/B pair)
+  pi-testing-1:
+    # container_name: the launcher (agent_run.sh) names containers exactly this —
+    # with it, "up" and "run" produce the SAME container name (no -1 suffixes)
+    container_name: pi-testing-1
+    # profile: what this agent is best at — shown in the generated fleet registry
+    x-profile: "Testing: designs and runs verification, hunts flaky and missing coverage, and reports defects as tickets"
+    image: ${PI_SANDBOX_IMAGE}
+    volumes:
+      # Private Pi home (config, auth, sessions, extensions):
+      - pi-testing-1-home:/home/pi/.pi/agent
+      # The agent's working folder:
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents/pi-testing-1:/workspace
+      # Skills for THIS agent only (best-practices-github, best-practices-python, write-code, write-pull-request, write-ticket, run-live-tests, prompt-agent, message-agent):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-github:/repo-skills/best-practices-github:ro
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-python:/repo-skills/best-practices-python:ro
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-code:/repo-skills/write-code:ro
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-pull-request:/repo-skills/write-pull-request:ro
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-ticket:/repo-skills/write-ticket:ro
+      # Test campaign (run-live-tests): coverage targeting + live exercise
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/run-live-tests:/repo-skills/run-live-tests:ro
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/prompt-agent:/repo-skills/prompt-agent:ro
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/message-agent:/repo-skills/message-agent:ro
+      # Read-only repo mount: extensions stay one git pull away from all
+      # agents (git-status is loaded via --extension below):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/extensions:/repo-extensions:ro
+      # Mailbox exchange tree: WHOLE tree (send.sh reaches sibling inboxes
+      # via PI_TRIGGER_DIR/../<to>/inbox — the atomic claim needs one fs):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-exchange:/exchange
+      # Fleet registry + shared fleet-level files (read-only):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/fleet:/fleet:ro
+      # the operator's exec allowlist — read-only, so an agent cannot widen it:
+      - ${PI_FLEET_KIT_HOME:-$HOME}/.guard:/fleet-policy:ro
+      # Agent signing key (the signing mandate — see docs/signing-attribution.md):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing:/home/pi/.ssh/signing_key:ro
+    environment:
+      - OPENROUTER_API_KEY
+      # GitHub auth (host passthrough — no need to define these in .env if
+      # they are exported in the shell running docker compose):
+      - GITHUB_TOKEN
+      - GITHUB_USER_NAME
+      # Per-agent commit email (matches the agent's registered GPG key):
+      - GITHUB_USER_EMAIL=durand.didier+pi-testing-1@gmail.com
+      - GPG_PASSPHRASE
+      # Pi Packages auto-installed into the agent home on first launch:
+      - PI_PACKAGES=npm:pi-web-access
+      - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
+      # Per-team DinD (docs/dind.md): the capability and the marker.
+      # The guard in /fleet refuses a daemon of another team.
+      - DOCKER_HOST=tcp://pi-docker-proxy-1:2375
+      - PI_DIND=0                  # wired to the host engine through the proxy, not a per-team daemon
+      - PI_DIND_TEAM=1
+      # Host path of the agents root — the host daemon resolves bind
+      # sources on the HOST, not inside this container (docs/host-proxy.md):
+      - PI_HOST_AGENTS_ROOT=${PI_FLEET_KIT_HOME:-$HOME}/pi-agents
+      # Write profile: the proxy allows POST; the guard still enforces the
+      # attachment matrix and the exec/cp allowlist.
+      - PI_GUARD_READONLY=0
+      # The sections this agent's proxy actually grants — the guard refuses
+      # anything outside it (check-compose-consistency keeps the two in step):
+      - PI_PROXY_GRANT=CONTAINERS,EXEC,IMAGES,NETWORKS,POST,ALLOW_START,ALLOW_STOP,ALLOW_RESTARTS
+      # The exec allowlist is POLICY, not configuration: it lives in a file the
+      # agent cannot write, mounted read-only below (docs/host-proxy.md). An env
+      # var here would be agent-writable, i.e. not a boundary.
+      - PI_GUARD_POLICY_DIR=/fleet-policy
+      # Home team for the guard's boundary check (the name has no
+      # numeric suffix to infer it from):
+      # Home team for the guard's boundary check (the name has no
+      # numeric suffix to infer it from):
+      - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-testing-1
+      # content capture (owner's decision): prompts, answers and
+      # tool I/O land on the spans as pi.content.text — R2 redaction applies
+      - PI_OBS_CAPTURE_PROMPTS=1
+      - PI_OBS_CAPTURE_TOOL_IO=1
+      # Mailbox bridge: ACTIVE on this agent (PI_MAILBOX=1 - the entrypoint
+      # derives the mail dir /exchange/<agent id> from the service identity).
+      - PI_MAILBOX=1
+      # Nudge capability (docs/nudge.md): the agent may schedule and stop
+      # its own prompts. No default cadence — the agent decides whether to use it.
+      - PI_NUDGE_TOOL=1
+      # Model allowlist (docs/whitelist-models.md): the three fleet models,
+      # derived from the same variables the --model flags use. REQUIRED:
+      # a missing policy is an error, and the agent-writable file is refused.
+      - PI_MODEL_ALLOW=${PI_FLEET_MODEL_1},${PI_FLEET_MODEL_2},${PI_FLEET_MODEL_3}
+      - PI_MODEL_PIN_REQUIRED=1
+    # Default model (adjust the model ID to taste), and --continue to resume
+    # the most recent session automatically (fresh start: /new inside pi):
+    # Telemetry coupling (see x-otlp-depends): any agent run brings the
+    # collector, Jaeger and the archive watchdog up first.
+    networks:
+      - default
+      - proxy-1-net       # the only route to pi-docker-proxy-1
+    depends_on:
+      # the team's daemon first, then the telemetry coupling (merge key: the
+      # anchor is a mapping, so it is merged, not nested as a list item)
+      <<: *otlp-depends
+      pi-docker-proxy-1:
+        condition: service_started
+
+    command:
+      ["--model", "${PI_FLEET_MODEL_1}", "--continue",
+       "--extension", "/repo-extensions/pi-obs/index.ts",
+       "--extension", "/repo-extensions/git-status/git-status.ts",
+       "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
+       "--extension", "/repo-extensions/whitelist-models/whitelist-models.ts",
+       "--skill", "/repo-skills/best-practices-github",
+       "--skill", "/repo-skills/best-practices-python",
+       "--skill", "/repo-skills/write-code",
+       "--skill", "/repo-skills/write-pull-request",
+       "--skill", "/repo-skills/write-ticket",
+       "--skill", "/repo-skills/run-live-tests",
+       "--skill", "/repo-skills/prompt-agent",
+       "--skill", "/repo-skills/message-agent"]
+    # Uncomment to reach MCP servers or services running on the host:
+    # extra_hosts:
+    #   - "host.docker.internal:host-gateway"
+
+  # pi-testing-2: verification agent (PI_FLEET_MODEL_2 — the DeepSeek twin of the testing pair)
   pi-developer-2:
     # container_name: the launcher (agent_run.sh) names containers exactly this —
     # with it, "up" and "run" produce the SAME container name (no -1 suffixes)
@@ -350,97 +636,6 @@ services:
     # extra_hosts:
     #   - "host.docker.internal:host-gateway"
 
-  pi-coding-1:
-    # container_name: the launcher (agent_run.sh) names containers exactly this —
-    # with it, "up" and "run" produce the SAME container name (no -1 suffixes)
-    container_name: pi-coding-1
-    # profile: what this agent is best at — shown in the generated fleet registry
-    x-profile: "Coding: implements features and fixes directly from requirements in its own workspace"
-    image: ${PI_SANDBOX_IMAGE}
-    volumes:
-      # Private Pi home (config, auth, sessions, extensions):
-      - pi-coding-1-home:/home/pi/.pi/agent
-      # The agent's working folder:
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents/pi-coding-1:/workspace
-      # Skills for THIS agent only (best-practices-github, write-code, write-implementation-plan, write-pull-request, write-ticket, prompt-agent, message-agent, best-practices-python):
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-github:/repo-skills/best-practices-github:ro
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-code:/repo-skills/write-code:ro
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-implementation-plan:/repo-skills/write-implementation-plan:ro
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-pull-request:/repo-skills/write-pull-request:ro
-      # Ticket shape (write-ticket — same Author line as the PR contract):
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-ticket:/repo-skills/write-ticket:ro
-      # Peer messaging (the message-agent skill — the transport for agent-to-agent mail):
-      # Inter-agent work orders (the prompt-agent skill — the WHAT of delegation):
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/prompt-agent:/repo-skills/prompt-agent:ro
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/message-agent:/repo-skills/message-agent:ro
-      # Python house standard (best-practices-python):
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-python:/repo-skills/best-practices-python:ro
-      # Read-only repo mount: extensions stay one git pull away from all
-      # agents (git-status is loaded via --extension below):
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/extensions:/repo-extensions:ro
-      # Mailbox exchange tree: WHOLE tree (send.sh reaches sibling inboxes
-      # via PI_TRIGGER_DIR/../<to>/inbox — the atomic claim needs one fs):
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-exchange:/exchange
-      # Fleet registry + shared fleet-level files (read-only):
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/fleet:/fleet:ro
-      # Agent signing key (the signing mandate — see docs/signing-attribution.md):
-      - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing:/home/pi/.ssh/signing_key:ro
-    environment:
-      - OPENROUTER_API_KEY
-      # GitHub auth (host passthrough — no need to define these in .env if
-      # they are exported in the shell running docker compose):
-      - GITHUB_TOKEN
-      - GITHUB_USER_NAME
-      # Per-agent commit email (matches the agent's registered GPG key):
-      - GITHUB_USER_EMAIL=durand.didier+pi-coding-1@gmail.com
-      - GPG_PASSPHRASE
-      # Pi Packages auto-installed into the agent home on first launch:
-      - PI_PACKAGES=npm:pi-web-access
-      - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
-      - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-coding-1
-      # content capture (owner's decision): prompts, answers and
-      # tool I/O land on the spans as pi.content.text — R2 redaction applies
-      - PI_OBS_CAPTURE_PROMPTS=1
-      - PI_OBS_CAPTURE_TOOL_IO=1
-      # Mailbox bridge: ACTIVE on this agent (PI_MAILBOX=1 - the entrypoint
-      # derives the mail dir /exchange/<agent id> from the service identity).
-      - PI_MAILBOX=1
-      # Nudge capability (docs/nudge.md): the agent may schedule and stop
-      # its own prompts. No default cadence — the agent decides whether to use it.
-      - PI_NUDGE_TOOL=1
-      # Model allowlist (docs/whitelist-models.md): the three fleet models,
-      # derived from the same variables the --model flags use. REQUIRED:
-      # a missing policy is an error, and the agent-writable file is refused.
-      - PI_MODEL_ALLOW=${PI_FLEET_MODEL_1},${PI_FLEET_MODEL_2},${PI_FLEET_MODEL_3}
-      - PI_MODEL_PIN_REQUIRED=1
-    # Default model (adjust the model ID to taste), and --continue to resume
-    # the most recent session automatically (fresh start: /new inside pi):
-    # Telemetry coupling (see x-otlp-depends): any agent run brings the
-    # collector, Jaeger and the archive watchdog up first.
-    depends_on: *otlp-depends
-
-    command:
-      ["--model", "${PI_FLEET_MODEL_1}", "--continue",
-       "--extension", "/repo-extensions/pi-obs/index.ts",
-       "--extension", "/repo-extensions/git-status/git-status.ts",
-       "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
-       "--extension", "/repo-extensions/whitelist-models/whitelist-models.ts",
-       "--skill", "/repo-skills/best-practices-github",
-       "--skill", "/repo-skills/write-code",
-       "--skill", "/repo-skills/write-implementation-plan",
-
-       "--skill", "/repo-skills/write-pull-request",
-       "--skill", "/repo-skills/write-ticket",
-       "--skill", "/repo-skills/prompt-agent",
-       "--skill", "/repo-skills/best-practices-python",
-       "--skill", "/repo-skills/message-agent"]
-    # Uncomment to reach MCP servers or services running on the host:
-    # extra_hosts:
-    #   - "host.docker.internal:host-gateway"
-
-  # pi-coding-2: second general-purpose coding agent — like pi-coding-1 but on
-  # the DeepSeek A/B model (PI_FLEET_MODEL_2), with fully independent state (own Pi home volume, own
-  # workspace, own exchange dir) so sessions, auth and files never mix.
   pi-coding-2:
     # container_name: the launcher (agent_run.sh) names containers exactly this —
     # with it, "up" and "run" produce the SAME container name (no -1 suffixes)
@@ -527,87 +722,6 @@ services:
     # extra_hosts:
     #   - "host.docker.internal:host-gateway"
 
-  pi-review-1:
-    # container_name: the launcher (agent_run.sh) names containers exactly this —
-    # with it, "up" and "run" produce the SAME container name (no -1 suffixes)
-    container_name: pi-review-1
-    # profile: what this agent is best at — shown in the generated fleet registry
-    x-profile: "Review: reviews new code to improve it and verify it satisfies the requirements"
-    image: ${PI_SANDBOX_IMAGE}
-    volumes:
-      # Private Pi home (config, auth, sessions, extensions):
-      - pi-review-1-home:/home/pi/.pi/agent
-      # The agent's working folder:
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents/pi-review-1:/workspace
-      # Skills for THIS agent only (best-practices-github, review-pull-request, review-dialog, message-agent, best-practices-python):
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-github:/repo-skills/best-practices-github:ro
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/review-pull-request:/repo-skills/review-pull-request:ro
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/review-dialog:/repo-skills/review-dialog:ro
-      # Peer messaging (the message-agent skill — the transport for agent-to-agent mail;
-      # pure responder: review orders arrive, the verdict is replied):
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/message-agent:/repo-skills/message-agent:ro
-      # Python house standard (best-practices-python):
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-python:/repo-skills/best-practices-python:ro
-      # Read-only repo mount: extensions stay one git pull away from all
-      # agents (git-status is loaded via --extension below):
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/extensions:/repo-extensions:ro
-      # Mailbox exchange tree: WHOLE tree (send.sh reaches sibling inboxes
-      # via PI_TRIGGER_DIR/../<to>/inbox — the atomic claim needs one fs):
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-exchange:/exchange
-      # Fleet registry + shared fleet-level files (read-only):
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/fleet:/fleet:ro
-      # Agent signing key (the signing mandate — see docs/signing-attribution.md):
-      - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing:/home/pi/.ssh/signing_key:ro
-    environment:
-      - OPENROUTER_API_KEY
-      # GitHub auth (host passthrough — no need to define these in .env if
-      # they are exported in the shell running docker compose):
-      - GITHUB_TOKEN
-      - GITHUB_USER_NAME
-      # Per-agent commit email (matches the agent's registered GPG key):
-      - GITHUB_USER_EMAIL=durand.didier+pi-review-1@gmail.com
-      - GPG_PASSPHRASE
-      # Pi Packages auto-installed into the agent home on first launch:
-      - PI_PACKAGES=npm:pi-web-access
-      - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
-      - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-review-1
-      # content capture (owner's decision): prompts, answers and
-      # tool I/O land on the spans as pi.content.text — R2 redaction applies
-      - PI_OBS_CAPTURE_PROMPTS=1
-      - PI_OBS_CAPTURE_TOOL_IO=1
-      # Mailbox bridge: ACTIVE on this agent (PI_MAILBOX=1 - the entrypoint
-      # derives the mail dir /exchange/<agent id> from the service identity).
-      - PI_MAILBOX=1
-      # Nudge capability (docs/nudge.md): the agent may schedule and stop
-      # its own prompts. No default cadence — the agent decides whether to use it.
-      - PI_NUDGE_TOOL=1
-      # Model allowlist (docs/whitelist-models.md): the three fleet models,
-      # derived from the same variables the --model flags use. REQUIRED:
-      # a missing policy is an error, and the agent-writable file is refused.
-      - PI_MODEL_ALLOW=${PI_FLEET_MODEL_1},${PI_FLEET_MODEL_2},${PI_FLEET_MODEL_3}
-      - PI_MODEL_PIN_REQUIRED=1
-    # Default model (adjust the model ID to taste), and --continue to resume
-    # the most recent session automatically (fresh start: /new inside pi):
-    # Telemetry coupling (see x-otlp-depends): any agent run brings the
-    # collector, Jaeger and the archive watchdog up first.
-    depends_on: *otlp-depends
-
-    command:
-      ["--model", "${PI_FLEET_MODEL_2}", "--continue",
-       "--extension", "/repo-extensions/pi-obs/index.ts",
-       "--extension", "/repo-extensions/git-status/git-status.ts",
-       "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
-       "--extension", "/repo-extensions/whitelist-models/whitelist-models.ts",
-       "--skill", "/repo-skills/best-practices-github",
-       "--skill", "/repo-skills/review-pull-request",
-       "--skill", "/repo-skills/review-dialog",
-       "--skill", "/repo-skills/best-practices-python",
-       "--skill", "/repo-skills/message-agent"]
-    # Uncomment to reach MCP servers or services running on the host:
-    # extra_hosts:
-    #   - "host.docker.internal:host-gateway"
-
-  # pi-review-2: second review agent (PI_FLEET_MODEL_1 — the GLM twin of the A/B pair)
   pi-review-2:
     # container_name: the launcher (agent_run.sh) names containers exactly this —
     # with it, "up" and "run" produce the SAME container name (no -1 suffixes)
@@ -691,6 +805,122 @@ services:
   # pi-research: research agent. Identical image and credential passthrough,
   # with fully independent state (own Pi home volume, own workspace) so
   # sessions, auth and files never mix with the other agents.
+  pi-testing-2:
+    # container_name: the launcher (agent_run.sh) names containers exactly this —
+    # with it, "up" and "run" produce the SAME container name (no -1 suffixes)
+    container_name: pi-testing-2
+    # profile: what this agent is best at — shown in the generated fleet registry
+    x-profile: "Testing: designs and runs verification, hunts flaky and missing coverage, and reports defects as tickets"
+    image: ${PI_SANDBOX_IMAGE}
+    volumes:
+      # Private Pi home (config, auth, sessions, extensions):
+      - pi-testing-2-home:/home/pi/.pi/agent
+      # The agent's working folder:
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents/pi-testing-2:/workspace
+      # Skills for THIS agent only (best-practices-github, best-practices-python, write-code, write-pull-request, write-ticket, run-live-tests, prompt-agent, message-agent):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-github:/repo-skills/best-practices-github:ro
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-python:/repo-skills/best-practices-python:ro
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-code:/repo-skills/write-code:ro
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-pull-request:/repo-skills/write-pull-request:ro
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-ticket:/repo-skills/write-ticket:ro
+      # Test campaign (run-live-tests): coverage targeting + live exercise
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/run-live-tests:/repo-skills/run-live-tests:ro
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/prompt-agent:/repo-skills/prompt-agent:ro
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/message-agent:/repo-skills/message-agent:ro
+      # Read-only repo mount: extensions stay one git pull away from all
+      # agents (git-status is loaded via --extension below):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/extensions:/repo-extensions:ro
+      # Mailbox exchange tree: WHOLE tree (send.sh reaches sibling inboxes
+      # via PI_TRIGGER_DIR/../<to>/inbox — the atomic claim needs one fs):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-exchange:/exchange
+      # Fleet registry + shared fleet-level files (read-only):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/fleet:/fleet:ro
+      # the operator's exec allowlist — read-only, so an agent cannot widen it:
+      - ${PI_FLEET_KIT_HOME:-$HOME}/.guard:/fleet-policy:ro
+      # Agent signing key (the signing mandate — see docs/signing-attribution.md):
+      - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing:/home/pi/.ssh/signing_key:ro
+    environment:
+      - OPENROUTER_API_KEY
+      # GitHub auth (host passthrough — no need to define these in .env if
+      # they are exported in the shell running docker compose):
+      - GITHUB_TOKEN
+      - GITHUB_USER_NAME
+      # Per-agent commit email (matches the agent's registered GPG key):
+      - GITHUB_USER_EMAIL=durand.didier+pi-testing-2@gmail.com
+      - GPG_PASSPHRASE
+      # Pi Packages auto-installed into the agent home on first launch:
+      - PI_PACKAGES=npm:pi-web-access
+      - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
+      # Per-team DinD (docs/dind.md): the capability and the marker.
+      # The guard in /fleet refuses a daemon of another team.
+      - DOCKER_HOST=tcp://pi-docker-proxy-2:2375
+      - PI_DIND=0                  # wired to the host engine through the proxy, not a per-team daemon
+      - PI_DIND_TEAM=2
+      # Host path of the agents root — the host daemon resolves bind
+      # sources on the HOST, not inside this container (docs/host-proxy.md):
+      - PI_HOST_AGENTS_ROOT=${PI_FLEET_KIT_HOME:-$HOME}/pi-agents
+      # Write profile: the proxy allows POST; the guard still enforces the
+      # attachment matrix and the exec/cp allowlist.
+      - PI_GUARD_READONLY=0
+      # The sections this agent's proxy actually grants — the guard refuses
+      # anything outside it (check-compose-consistency keeps the two in step):
+      - PI_PROXY_GRANT=CONTAINERS,EXEC,IMAGES,NETWORKS,POST,ALLOW_START,ALLOW_STOP,ALLOW_RESTARTS
+      # The exec allowlist is POLICY, not configuration: it lives in a file the
+      # agent cannot write, mounted read-only below (docs/host-proxy.md). An env
+      # var here would be agent-writable, i.e. not a boundary.
+      - PI_GUARD_POLICY_DIR=/fleet-policy
+      # Home team for the guard's boundary check (the name has no
+      # numeric suffix to infer it from):
+      # Home team for the guard's boundary check (the name has no
+      # numeric suffix to infer it from):
+      - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-testing-2
+      # content capture (owner's decision): prompts, answers and
+      # tool I/O land on the spans as pi.content.text — R2 redaction applies
+      - PI_OBS_CAPTURE_PROMPTS=1
+      - PI_OBS_CAPTURE_TOOL_IO=1
+      # Mailbox bridge: ACTIVE on this agent (PI_MAILBOX=1 - the entrypoint
+      # derives the mail dir /exchange/<agent id> from the service identity).
+      - PI_MAILBOX=1
+      # Nudge capability (docs/nudge.md): the agent may schedule and stop
+      # its own prompts. No default cadence — the agent decides whether to use it.
+      - PI_NUDGE_TOOL=1
+      # Model allowlist (docs/whitelist-models.md): the three fleet models,
+      # derived from the same variables the --model flags use. REQUIRED:
+      # a missing policy is an error, and the agent-writable file is refused.
+      - PI_MODEL_ALLOW=${PI_FLEET_MODEL_1},${PI_FLEET_MODEL_2},${PI_FLEET_MODEL_3}
+      - PI_MODEL_PIN_REQUIRED=1
+    # Default model (adjust the model ID to taste), and --continue to resume
+    # the most recent session automatically (fresh start: /new inside pi):
+    # Telemetry coupling (see x-otlp-depends): any agent run brings the
+    # collector, Jaeger and the archive watchdog up first.
+    networks:
+      - default
+      - proxy-2-net       # the only route to pi-docker-proxy-2
+    depends_on:
+      # the team's daemon first, then the telemetry coupling (merge key: the
+      # anchor is a mapping, so it is merged, not nested as a list item)
+      <<: *otlp-depends
+      pi-docker-proxy-2:
+        condition: service_started
+
+    command:
+      ["--model", "${PI_FLEET_MODEL_2}", "--continue",
+       "--extension", "/repo-extensions/pi-obs/index.ts",
+       "--extension", "/repo-extensions/git-status/git-status.ts",
+       "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
+       "--extension", "/repo-extensions/whitelist-models/whitelist-models.ts",
+       "--skill", "/repo-skills/best-practices-github",
+       "--skill", "/repo-skills/best-practices-python",
+       "--skill", "/repo-skills/write-code",
+       "--skill", "/repo-skills/write-pull-request",
+       "--skill", "/repo-skills/write-ticket",
+       "--skill", "/repo-skills/run-live-tests",
+       "--skill", "/repo-skills/prompt-agent",
+       "--skill", "/repo-skills/message-agent"]
+    # Uncomment to reach MCP servers or services running on the host:
+    # extra_hosts:
+    #   - "host.docker.internal:host-gateway"
+
   pi-research:
     # container_name: the launcher (agent_run.sh) names containers exactly this —
     # with it, "up" and "run" produce the SAME container name (no -1 suffixes)
@@ -882,342 +1112,6 @@ services:
   # Start with: docker compose -f $PI_FLEET_KIT_HOME/pi-fleet-kit/compose.yml up -d jaeger
   # UI: http://localhost:16686
   # pi-testing-1: verification agent (PI_FLEET_MODEL_1 — the GLM twin of the testing pair)
-  pi-testing-1:
-    # container_name: the launcher (agent_run.sh) names containers exactly this —
-    # with it, "up" and "run" produce the SAME container name (no -1 suffixes)
-    container_name: pi-testing-1
-    # profile: what this agent is best at — shown in the generated fleet registry
-    x-profile: "Testing: designs and runs verification, hunts flaky and missing coverage, and reports defects as tickets"
-    image: ${PI_SANDBOX_IMAGE}
-    volumes:
-      # Private Pi home (config, auth, sessions, extensions):
-      - pi-testing-1-home:/home/pi/.pi/agent
-      # The agent's working folder:
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents/pi-testing-1:/workspace
-      # Skills for THIS agent only (best-practices-github, best-practices-python, write-code, write-pull-request, write-ticket, run-live-tests, prompt-agent, message-agent):
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-github:/repo-skills/best-practices-github:ro
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-python:/repo-skills/best-practices-python:ro
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-code:/repo-skills/write-code:ro
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-pull-request:/repo-skills/write-pull-request:ro
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-ticket:/repo-skills/write-ticket:ro
-      # Test campaign (run-live-tests): coverage targeting + live exercise
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/run-live-tests:/repo-skills/run-live-tests:ro
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/prompt-agent:/repo-skills/prompt-agent:ro
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/message-agent:/repo-skills/message-agent:ro
-      # Read-only repo mount: extensions stay one git pull away from all
-      # agents (git-status is loaded via --extension below):
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/extensions:/repo-extensions:ro
-      # Mailbox exchange tree: WHOLE tree (send.sh reaches sibling inboxes
-      # via PI_TRIGGER_DIR/../<to>/inbox — the atomic claim needs one fs):
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-exchange:/exchange
-      # Fleet registry + shared fleet-level files (read-only):
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/fleet:/fleet:ro
-      # the operator's exec allowlist — read-only, so an agent cannot widen it:
-      - ${PI_FLEET_KIT_HOME:-$HOME}/.guard:/fleet-policy:ro
-      # Agent signing key (the signing mandate — see docs/signing-attribution.md):
-      - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing:/home/pi/.ssh/signing_key:ro
-    environment:
-      - OPENROUTER_API_KEY
-      # GitHub auth (host passthrough — no need to define these in .env if
-      # they are exported in the shell running docker compose):
-      - GITHUB_TOKEN
-      - GITHUB_USER_NAME
-      # Per-agent commit email (matches the agent's registered GPG key):
-      - GITHUB_USER_EMAIL=durand.didier+pi-testing-1@gmail.com
-      - GPG_PASSPHRASE
-      # Pi Packages auto-installed into the agent home on first launch:
-      - PI_PACKAGES=npm:pi-web-access
-      - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
-      # Per-team DinD (docs/dind.md): the capability and the marker.
-      # The guard in /fleet refuses a daemon of another team.
-      - DOCKER_HOST=tcp://pi-docker-proxy-1:2375
-      - PI_DIND=0                  # wired to the host engine through the proxy, not a per-team daemon
-      - PI_DIND_TEAM=1
-      # Host path of the agents root — the host daemon resolves bind
-      # sources on the HOST, not inside this container (docs/host-proxy.md):
-      - PI_HOST_AGENTS_ROOT=${PI_FLEET_KIT_HOME:-$HOME}/pi-agents
-      # Write profile: the proxy allows POST; the guard still enforces the
-      # attachment matrix and the exec/cp allowlist.
-      - PI_GUARD_READONLY=0
-      # The sections this agent's proxy actually grants — the guard refuses
-      # anything outside it (check-compose-consistency keeps the two in step):
-      - PI_PROXY_GRANT=CONTAINERS,EXEC,IMAGES,NETWORKS,POST,ALLOW_START,ALLOW_STOP,ALLOW_RESTARTS
-      # The exec allowlist is POLICY, not configuration: it lives in a file the
-      # agent cannot write, mounted read-only below (docs/host-proxy.md). An env
-      # var here would be agent-writable, i.e. not a boundary.
-      - PI_GUARD_POLICY_DIR=/fleet-policy
-      # Home team for the guard's boundary check (the name has no
-      # numeric suffix to infer it from):
-      # Home team for the guard's boundary check (the name has no
-      # numeric suffix to infer it from):
-      - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-testing-1
-      # content capture (owner's decision): prompts, answers and
-      # tool I/O land on the spans as pi.content.text — R2 redaction applies
-      - PI_OBS_CAPTURE_PROMPTS=1
-      - PI_OBS_CAPTURE_TOOL_IO=1
-      # Mailbox bridge: ACTIVE on this agent (PI_MAILBOX=1 - the entrypoint
-      # derives the mail dir /exchange/<agent id> from the service identity).
-      - PI_MAILBOX=1
-      # Nudge capability (docs/nudge.md): the agent may schedule and stop
-      # its own prompts. No default cadence — the agent decides whether to use it.
-      - PI_NUDGE_TOOL=1
-      # Model allowlist (docs/whitelist-models.md): the three fleet models,
-      # derived from the same variables the --model flags use. REQUIRED:
-      # a missing policy is an error, and the agent-writable file is refused.
-      - PI_MODEL_ALLOW=${PI_FLEET_MODEL_1},${PI_FLEET_MODEL_2},${PI_FLEET_MODEL_3}
-      - PI_MODEL_PIN_REQUIRED=1
-    # Default model (adjust the model ID to taste), and --continue to resume
-    # the most recent session automatically (fresh start: /new inside pi):
-    # Telemetry coupling (see x-otlp-depends): any agent run brings the
-    # collector, Jaeger and the archive watchdog up first.
-    networks:
-      - default
-      - proxy-1-net       # the only route to pi-docker-proxy-1
-    depends_on:
-      # the team's daemon first, then the telemetry coupling (merge key: the
-      # anchor is a mapping, so it is merged, not nested as a list item)
-      <<: *otlp-depends
-      pi-docker-proxy-1:
-        condition: service_started
-
-    command:
-      ["--model", "${PI_FLEET_MODEL_1}", "--continue",
-       "--extension", "/repo-extensions/pi-obs/index.ts",
-       "--extension", "/repo-extensions/git-status/git-status.ts",
-       "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
-       "--extension", "/repo-extensions/whitelist-models/whitelist-models.ts",
-       "--skill", "/repo-skills/best-practices-github",
-       "--skill", "/repo-skills/best-practices-python",
-       "--skill", "/repo-skills/write-code",
-       "--skill", "/repo-skills/write-pull-request",
-       "--skill", "/repo-skills/write-ticket",
-       "--skill", "/repo-skills/run-live-tests",
-       "--skill", "/repo-skills/prompt-agent",
-       "--skill", "/repo-skills/message-agent"]
-    # Uncomment to reach MCP servers or services running on the host:
-    # extra_hosts:
-    #   - "host.docker.internal:host-gateway"
-
-  # pi-testing-2: verification agent (PI_FLEET_MODEL_2 — the DeepSeek twin of the testing pair)
-  pi-testing-2:
-    # container_name: the launcher (agent_run.sh) names containers exactly this —
-    # with it, "up" and "run" produce the SAME container name (no -1 suffixes)
-    container_name: pi-testing-2
-    # profile: what this agent is best at — shown in the generated fleet registry
-    x-profile: "Testing: designs and runs verification, hunts flaky and missing coverage, and reports defects as tickets"
-    image: ${PI_SANDBOX_IMAGE}
-    volumes:
-      # Private Pi home (config, auth, sessions, extensions):
-      - pi-testing-2-home:/home/pi/.pi/agent
-      # The agent's working folder:
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-agents/pi-testing-2:/workspace
-      # Skills for THIS agent only (best-practices-github, best-practices-python, write-code, write-pull-request, write-ticket, run-live-tests, prompt-agent, message-agent):
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-github:/repo-skills/best-practices-github:ro
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-python:/repo-skills/best-practices-python:ro
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-code:/repo-skills/write-code:ro
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-pull-request:/repo-skills/write-pull-request:ro
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/write-ticket:/repo-skills/write-ticket:ro
-      # Test campaign (run-live-tests): coverage targeting + live exercise
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/run-live-tests:/repo-skills/run-live-tests:ro
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/prompt-agent:/repo-skills/prompt-agent:ro
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/message-agent:/repo-skills/message-agent:ro
-      # Read-only repo mount: extensions stay one git pull away from all
-      # agents (git-status is loaded via --extension below):
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/extensions:/repo-extensions:ro
-      # Mailbox exchange tree: WHOLE tree (send.sh reaches sibling inboxes
-      # via PI_TRIGGER_DIR/../<to>/inbox — the atomic claim needs one fs):
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-exchange:/exchange
-      # Fleet registry + shared fleet-level files (read-only):
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/fleet:/fleet:ro
-      # the operator's exec allowlist — read-only, so an agent cannot widen it:
-      - ${PI_FLEET_KIT_HOME:-$HOME}/.guard:/fleet-policy:ro
-      # Agent signing key (the signing mandate — see docs/signing-attribution.md):
-      - ${PI_FLEET_KIT_HOME:-$HOME}/.ssh/pi-agent-signing:/home/pi/.ssh/signing_key:ro
-    environment:
-      - OPENROUTER_API_KEY
-      # GitHub auth (host passthrough — no need to define these in .env if
-      # they are exported in the shell running docker compose):
-      - GITHUB_TOKEN
-      - GITHUB_USER_NAME
-      # Per-agent commit email (matches the agent's registered GPG key):
-      - GITHUB_USER_EMAIL=durand.didier+pi-testing-2@gmail.com
-      - GPG_PASSPHRASE
-      # Pi Packages auto-installed into the agent home on first launch:
-      - PI_PACKAGES=npm:pi-web-access
-      - PI_OBS_OTLP_ENDPOINT=http://otlp-jaeger:4318
-      # Per-team DinD (docs/dind.md): the capability and the marker.
-      # The guard in /fleet refuses a daemon of another team.
-      - DOCKER_HOST=tcp://pi-docker-proxy-2:2375
-      - PI_DIND=0                  # wired to the host engine through the proxy, not a per-team daemon
-      - PI_DIND_TEAM=2
-      # Host path of the agents root — the host daemon resolves bind
-      # sources on the HOST, not inside this container (docs/host-proxy.md):
-      - PI_HOST_AGENTS_ROOT=${PI_FLEET_KIT_HOME:-$HOME}/pi-agents
-      # Write profile: the proxy allows POST; the guard still enforces the
-      # attachment matrix and the exec/cp allowlist.
-      - PI_GUARD_READONLY=0
-      # The sections this agent's proxy actually grants — the guard refuses
-      # anything outside it (check-compose-consistency keeps the two in step):
-      - PI_PROXY_GRANT=CONTAINERS,EXEC,IMAGES,NETWORKS,POST,ALLOW_START,ALLOW_STOP,ALLOW_RESTARTS
-      # The exec allowlist is POLICY, not configuration: it lives in a file the
-      # agent cannot write, mounted read-only below (docs/host-proxy.md). An env
-      # var here would be agent-writable, i.e. not a boundary.
-      - PI_GUARD_POLICY_DIR=/fleet-policy
-      # Home team for the guard's boundary check (the name has no
-      # numeric suffix to infer it from):
-      # Home team for the guard's boundary check (the name has no
-      # numeric suffix to infer it from):
-      - PI_OBS_RESOURCE_SERVICE=pi-agent-pi-testing-2
-      # content capture (owner's decision): prompts, answers and
-      # tool I/O land on the spans as pi.content.text — R2 redaction applies
-      - PI_OBS_CAPTURE_PROMPTS=1
-      - PI_OBS_CAPTURE_TOOL_IO=1
-      # Mailbox bridge: ACTIVE on this agent (PI_MAILBOX=1 - the entrypoint
-      # derives the mail dir /exchange/<agent id> from the service identity).
-      - PI_MAILBOX=1
-      # Nudge capability (docs/nudge.md): the agent may schedule and stop
-      # its own prompts. No default cadence — the agent decides whether to use it.
-      - PI_NUDGE_TOOL=1
-      # Model allowlist (docs/whitelist-models.md): the three fleet models,
-      # derived from the same variables the --model flags use. REQUIRED:
-      # a missing policy is an error, and the agent-writable file is refused.
-      - PI_MODEL_ALLOW=${PI_FLEET_MODEL_1},${PI_FLEET_MODEL_2},${PI_FLEET_MODEL_3}
-      - PI_MODEL_PIN_REQUIRED=1
-    # Default model (adjust the model ID to taste), and --continue to resume
-    # the most recent session automatically (fresh start: /new inside pi):
-    # Telemetry coupling (see x-otlp-depends): any agent run brings the
-    # collector, Jaeger and the archive watchdog up first.
-    networks:
-      - default
-      - proxy-2-net       # the only route to pi-docker-proxy-2
-    depends_on:
-      # the team's daemon first, then the telemetry coupling (merge key: the
-      # anchor is a mapping, so it is merged, not nested as a list item)
-      <<: *otlp-depends
-      pi-docker-proxy-2:
-        condition: service_started
-
-    command:
-      ["--model", "${PI_FLEET_MODEL_2}", "--continue",
-       "--extension", "/repo-extensions/pi-obs/index.ts",
-       "--extension", "/repo-extensions/git-status/git-status.ts",
-       "--extension", "/repo-extensions/prompt-trigger/prompt-trigger.ts",
-       "--extension", "/repo-extensions/whitelist-models/whitelist-models.ts",
-       "--skill", "/repo-skills/best-practices-github",
-       "--skill", "/repo-skills/best-practices-python",
-       "--skill", "/repo-skills/write-code",
-       "--skill", "/repo-skills/write-pull-request",
-       "--skill", "/repo-skills/write-ticket",
-       "--skill", "/repo-skills/run-live-tests",
-       "--skill", "/repo-skills/prompt-agent",
-       "--skill", "/repo-skills/message-agent"]
-    # Uncomment to reach MCP servers or services running on the host:
-    # extra_hosts:
-    #   - "host.docker.internal:host-gateway"
-
-  jaeger:
-    image: jaegertracing/jaeger:latest
-    container_name: jaeger
-    # Restart on crash (not on explicit stop): the OTLP backend should be
-    # self-healing — if it crashes, Docker brings it back within seconds.
-    networks:
-      - dind-1-net        # reachable only from pi-testing-1
-    restart: unless-stopped
-    # Jaeger v2 requires an explicit --config (OTel Collector format).
-    # The config adds metrics/logs pipelines (the default only has traces,
-    # which 404s pi-obs's /v1/metrics and /v1/logs requests).
-    # In-memory storage: traces are lost on restart (Badger persistence deferred
-    # — the v2.23.0 Badger config keys differ from the documented format).
-    volumes:
-      - ./config/otelcol-jaeger.yaml:/jaeger/config.yaml:ro
-    command: ["--config", "/jaeger/config.yaml"]
-    ports:
-      # Jaeger UI — open http://localhost:16686 in the host browser.
-      # Only this port needs host mapping; agents reach the OTLP
-      # collector over the compose network (service name `otlp-jaeger`),
-      # not via host ports.
-      - "16686:16686"
-      # OTLP/HTTP — uncomment to expose to the host (e.g. for the
-      # pi-obs test scripts running outside Docker):
-      # - "4318:4318"
-    environment:
-      - COLLECTOR_OTLP_ENABLED=true
-    # NOT labeled pi.agent.fleet=1: this is infrastructure, not an agent.
-    # docker compose run --rm otlp-jaeger would be wrong (it is a daemon).
-
-  # otlp-collector: the FIRST-LEVEL telemetry backend, on the host AND in CI.
-  # It carries the `otlp-jaeger` NETWORK ALIAS on the compose network, so
-  # agents keep exporting to http://otlp-jaeger:4318 with a byte-identical
-  # compose config — no agent drift, ever.
-  #
-  # One service, two configs, env-selected (the collector binary takes a
-  # single --config; compose interpolates the path):
-  #   host (default) → otelcol-watchdog.yaml: fan-out to Jaeger (UI/storage,
-  #     via OTLP/gRPC to `jaeger:4317`, bounded queue + retry forever) AND a
-  #     permanent raw OTLP/JSONL archive (/data/otel-archive.jsonl, 512 MB
-  #     rotation, no age/count limit) — the otel-watchdog service tails it
-  #     and alerts on faults, error spans and stream silence.
-  #   CI (fleet test)  → otelcol-capture.yaml: file-only capture to
-  #     /data/otel-capture.jsonl — push-based, deterministic assertions on
-  #     raw OTLP; Jaeger is not running there, no fan-out noise.
-  otlp-collector:
-    image: otel/opentelemetry-collector-contrib:latest
-    container_name: otlp-collector
-    restart: unless-stopped
-    command: ["--config", "/etc/otelcol/${OTELCOL_CONFIG:-otelcol-watchdog.yaml}"]
-    volumes:
-      - ./config/otelcol-watchdog.yaml:/etc/otelcol/otelcol-watchdog.yaml:ro
-      - ./config/otelcol-capture.yaml:/etc/otelcol/otelcol-capture.yaml:ro
-      - otel-capture:/data
-    ports:
-      # The collector's own health check — CI polls it to prove the backend
-      # RUNS (not just exists) before any agent is brought up.
-      - "13133:13133"
-      # OTLP/HTTP — exposed to the host: pi sessions running OUTSIDE Docker
-      # (the Mac) export to the same backend — the Mac settings.json points
-      # pi-obs at http://localhost:4318. The fleet agents reach the same
-      # collector over the compose network and never use this mapping.
-      - "4318:4318"
-    networks:
-      default:
-        aliases: [otlp-jaeger]
-    # Runs as root: the contrib image's UID 10001 cannot rely on the named
-    # volume's ownership; root sidesteps it and docker cp reads the capture
-    # regardless of who owns the file.
-    user: "0"
-
-  # otel-watchdog: real-time alerting over the permanent archive — the host
-  # operator's watchdog. Tails /data/otel-archive.jsonl (the collector's
-  # file leg) and raises alerts on: pi-obs fault log records (severity
-  # ERROR), error spans (failed tools, aborted turns), agent arrivals and
-  # stream silence (collector up but nothing flowing). Alerts go to stdout
-  # (docker compose logs -f otel-watchdog) and durably to
-  # /data/watchdog-alerts.jsonl. Dependency-free (fs + timers only).
-  # Starts automatically with any agent run (the agents' depends_on aliases
-  # x-otlp-depends), including in CI — where it idles quietly: the CI capture
-  # config writes otel-capture.jsonl, and a not-yet-created archive file is
-  # simply "nothing to watch" (the tailer retries).
-  otel-watchdog:
-    image: node:24-alpine
-    container_name: otel-watchdog
-    restart: unless-stopped
-    command: ["node", "/watchdog/watchdog.mjs"]
-    volumes:
-      - ./utils/watchdog:/watchdog:ro
-      - otel-capture:/data
-    environment:
-      - WATCHDOG_ARCHIVE=/data/otel-archive.jsonl
-      - WATCHDOG_STATE=/data/watchdog-state.json
-      - WATCHDOG_ALERTS=/data/watchdog-alerts.jsonl
-      # silence alarm after 6h without any OTLP data (agents are idle most
-      # of the time — silence alone is normal; a full quiet window is not):
-      - WATCHDOG_QUIET_HOURS=6
-      - WATCHDOG_POLL_MS=5000
-    depends_on:
-      - otlp-collector
-
-
-  # pi-worker-a: worker pool member — takes orders, produces artifacts (model GLM)
   pi-worker-a:
     # container_name: the launcher names containers exactly this (no -1 suffix)
     container_name: pi-worker-a
@@ -1618,6 +1512,109 @@ services:
   # on the host engine. That is root-equivalent on the host; the filter below and
   # the guard's attachment matrix are the only limits. Pinned by digest.
   # ---------------------------------------------------------------------------
+  jaeger:
+    image: jaegertracing/jaeger:latest
+    container_name: jaeger
+    # Restart on crash (not on explicit stop): the OTLP backend should be
+    # self-healing — if it crashes, Docker brings it back within seconds.
+    networks:
+      - dind-1-net        # reachable only from pi-testing-1
+    restart: unless-stopped
+    # Jaeger v2 requires an explicit --config (OTel Collector format).
+    # The config adds metrics/logs pipelines (the default only has traces,
+    # which 404s pi-obs's /v1/metrics and /v1/logs requests).
+    # In-memory storage: traces are lost on restart (Badger persistence deferred
+    # — the v2.23.0 Badger config keys differ from the documented format).
+    volumes:
+      - ./config/otelcol-jaeger.yaml:/jaeger/config.yaml:ro
+    command: ["--config", "/jaeger/config.yaml"]
+    ports:
+      # Jaeger UI — open http://localhost:16686 in the host browser.
+      # Only this port needs host mapping; agents reach the OTLP
+      # collector over the compose network (service name `otlp-jaeger`),
+      # not via host ports.
+      - "16686:16686"
+      # OTLP/HTTP — uncomment to expose to the host (e.g. for the
+      # pi-obs test scripts running outside Docker):
+      # - "4318:4318"
+    environment:
+      - COLLECTOR_OTLP_ENABLED=true
+    # NOT labeled pi.agent.fleet=1: this is infrastructure, not an agent.
+    # docker compose run --rm otlp-jaeger would be wrong (it is a daemon).
+
+  # otlp-collector: the FIRST-LEVEL telemetry backend, on the host AND in CI.
+  # It carries the `otlp-jaeger` NETWORK ALIAS on the compose network, so
+  # agents keep exporting to http://otlp-jaeger:4318 with a byte-identical
+  # compose config — no agent drift, ever.
+  #
+  # One service, two configs, env-selected (the collector binary takes a
+  # single --config; compose interpolates the path):
+  #   host (default) → otelcol-watchdog.yaml: fan-out to Jaeger (UI/storage,
+  #     via OTLP/gRPC to `jaeger:4317`, bounded queue + retry forever) AND a
+  #     permanent raw OTLP/JSONL archive (/data/otel-archive.jsonl, 512 MB
+  #     rotation, no age/count limit) — the otel-watchdog service tails it
+  #     and alerts on faults, error spans and stream silence.
+  #   CI (fleet test)  → otelcol-capture.yaml: file-only capture to
+  #     /data/otel-capture.jsonl — push-based, deterministic assertions on
+  #     raw OTLP; Jaeger is not running there, no fan-out noise.
+  otlp-collector:
+    image: otel/opentelemetry-collector-contrib:latest
+    container_name: otlp-collector
+    restart: unless-stopped
+    command: ["--config", "/etc/otelcol/${OTELCOL_CONFIG:-otelcol-watchdog.yaml}"]
+    volumes:
+      - ./config/otelcol-watchdog.yaml:/etc/otelcol/otelcol-watchdog.yaml:ro
+      - ./config/otelcol-capture.yaml:/etc/otelcol/otelcol-capture.yaml:ro
+      - otel-capture:/data
+    ports:
+      # The collector's own health check — CI polls it to prove the backend
+      # RUNS (not just exists) before any agent is brought up.
+      - "13133:13133"
+      # OTLP/HTTP — exposed to the host: pi sessions running OUTSIDE Docker
+      # (the Mac) export to the same backend — the Mac settings.json points
+      # pi-obs at http://localhost:4318. The fleet agents reach the same
+      # collector over the compose network and never use this mapping.
+      - "4318:4318"
+    networks:
+      default:
+        aliases: [otlp-jaeger]
+    # Runs as root: the contrib image's UID 10001 cannot rely on the named
+    # volume's ownership; root sidesteps it and docker cp reads the capture
+    # regardless of who owns the file.
+    user: "0"
+
+  # otel-watchdog: real-time alerting over the permanent archive — the host
+  # operator's watchdog. Tails /data/otel-archive.jsonl (the collector's
+  # file leg) and raises alerts on: pi-obs fault log records (severity
+  # ERROR), error spans (failed tools, aborted turns), agent arrivals and
+  # stream silence (collector up but nothing flowing). Alerts go to stdout
+  # (docker compose logs -f otel-watchdog) and durably to
+  # /data/watchdog-alerts.jsonl. Dependency-free (fs + timers only).
+  # Starts automatically with any agent run (the agents' depends_on aliases
+  # x-otlp-depends), including in CI — where it idles quietly: the CI capture
+  # config writes otel-capture.jsonl, and a not-yet-created archive file is
+  # simply "nothing to watch" (the tailer retries).
+  otel-watchdog:
+    image: node:24-alpine
+    container_name: otel-watchdog
+    restart: unless-stopped
+    command: ["node", "/watchdog/watchdog.mjs"]
+    volumes:
+      - ./utils/watchdog:/watchdog:ro
+      - otel-capture:/data
+    environment:
+      - WATCHDOG_ARCHIVE=/data/otel-archive.jsonl
+      - WATCHDOG_STATE=/data/watchdog-state.json
+      - WATCHDOG_ALERTS=/data/watchdog-alerts.jsonl
+      # silence alarm after 6h without any OTLP data (agents are idle most
+      # of the time — silence alone is normal; a full quiet window is not):
+      - WATCHDOG_QUIET_HOURS=6
+      - WATCHDOG_POLL_MS=5000
+    depends_on:
+      - otlp-collector
+
+
+  # pi-worker-a: worker pool member — takes orders, produces artifacts (model GLM)
   pi-docker-proxy-1:
     image: tecnativa/docker-socket-proxy@sha256:2cfd6b651b35e7721f16a1c7920e2892ba1d24f534c66395881e3777b6335774
     container_name: pi-docker-proxy-1

@@ -307,12 +307,17 @@ in. `agents_start.sh` therefore has a single ordered list, `FLEET_ORDER`:
 
 ```text
 pi-fleet-kit
-pi-developer-1  pi-coding-1  pi-review-1      ← team 1, in the order you read it
-pi-developer-2  pi-coding-2  pi-review-2      ← team 2, same order
+pi-developer-1  pi-coding-1  pi-review-1  pi-testing-1     ← team 1, tester last
+pi-developer-2  pi-coding-2  pi-review-2  pi-testing-2     ← team 2, same order
 pi-research     pi-personal
-pi-testing-1    pi-testing-2
-pi-worker-a … pi-worker-d                     ← the pool, last (own group, own window)
+pi-worker-a … pi-worker-d                                  ← the pool, own group, own window
 ```
+
+**This list is not kept in the launcher.** It is `compose.yml`'s service order — the
+launcher derives it, the registry generator reads the same file, and the order test proves
+they agree. Reordering the service stanzas is therefore the *only* way to change the tab
+order, and it cannot drift from the registry: not because two lists are kept in step, but
+because there is one list.
 
 Consequences worth knowing:
 
