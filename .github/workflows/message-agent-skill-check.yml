@@ -139,6 +139,11 @@ jobs:
       - name: Agent restart wrapper tests
         run: bash tests/agent-watch.test.sh
 
+      # The Signed-By uid is matched literally; a plus-addressed email used as a regex
+      # matches nothing, and the failure is silent (docs/signing-attribution.md).
+      - name: Signed-By uid matching tests
+        run: bash tests/signing-uid.test.sh
+
       # Tab order is the launcher's product: Warp can only append, so the order the
       # script opens in IS the layout. Pinned here, with a drift guard against
       # compose.yml (an agent without a slot would be an unknown name at launch).

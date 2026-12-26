@@ -124,11 +124,28 @@ if [[ -s "$SIGN_KEY" ]]; then
     # Signed-By alignment: make THIS agent's uid primary in the local keyring
     # (per-boot, ephemeral) so signatures report the agent's own address —
     # otherwise gpg reports whichever uid is primary on the shared key
-    MY_UID="$(gpg --with-colons --list-keys 2>/dev/null | awk -F: -v e="$AGENT_EMAIL" '$1=="uid" && $0 ~ e {print $10; exit}')"
-    KEY_FPR="$(gpg --with-colons --list-keys 2>/dev/null | awk -F: '$1=="fpr" {print $11; exit}')"
+    # LITERAL match (see utils/gpg-own-uid.awk): matching the email as a regex
+    # silently fails for plus-addressed identities, and the failure is invisible
+    # because the guard below then skips the whole step.
+    MY_UID="$(gpg --with-colons --list-keys 2>/dev/null \
+      | awk -F: -v e="$AGENT_EMAIL" -f /usr/local/bin/gpg-own-uid.awk)"
+    # fpr carries the fingerprint in FIELD 10 of --with-colons output (asking for 11
+    # yields an empty string, which the guard below then reads as "nothing to do")
+    KEY_FPR="$(gpg --with-colons --list-keys 2>/dev/null | awk -F: '$1=="fpr" {print $10; exit}')"
     if [ -n "${MY_UID:-}" ] && [ -n "${KEY_FPR:-}" ]; then
       gpg --batch --pinentry-mode loopback --quick-set-primary-uid "$KEY_FPR" "$MY_UID" 2>/dev/null || true
     fi
+    # Say it out loud when the alignment did not happen: a wrong Signed-By is a
+    # wrong attribution on every commit this agent makes, and silence is how the
+    # fleet ran for days signing as another agent.
+    PRIMARY_UID="$(gpg --with-colons --list-keys 2>/dev/null | awk -F: '$1=="uid" {print $10; exit}')"
+    case "$PRIMARY_UID" in
+      *"$AGENT_EMAIL"*) : ;;
+      *)
+        echo "[entrypoint] WARNING: Signed-By will be WRONG — primary uid is '<${PRIMARY_UID:-none}>', this agent is $AGENT_EMAIL" >&2
+        echo "[entrypoint]          check that the signing key carries this agent's uid and that gpg --quick-set-primary-uid succeeded" >&2
+        ;;
+    esac
   else
     git config --global user.signingkey "$SIGN_KEY"
   fi

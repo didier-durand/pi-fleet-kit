@@ -130,6 +130,9 @@ RUN npm install -g --ignore-scripts @earendil-works/pi-coding-agent
 # Entrypoint wrapper: sets git identity + token-based credential helper from
 # env vars passed by docker compose, then execs `pi`.
 COPY utils/entrypoint.sh /usr/local/bin/entrypoint.sh
+# Literal uid matching for Signed-By alignment (tests/signing-uid.test.sh):
+# a plus-addressed email used as a REGEX matches nothing, and the failure is silent.
+COPY utils/gpg-own-uid.awk /usr/local/bin/gpg-own-uid.awk
 RUN chmod +x /usr/local/bin/entrypoint.sh
 
 # Run as an unprivileged user (least privilege): the agent executes arbitrary
