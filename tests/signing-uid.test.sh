@@ -60,6 +60,14 @@ weird="uid:u::::1::hash::Other <durand.didier+pi-reviewX1@gmail.com>::::::::::0:
 got="$(printf '%s\n' "$weird" | awk -F: -v e='durand.didier+pi-review-1@gmail.com' -f "$AWK_FILE")"
 [[ -z "$got" ]] && ok "'.' does not wildcard" || bad "dot wildcard" "matched '$got'"
 
+echo "the fingerprint is field 10 — asking for 11 gave an empty string"
+# Both halves of the alignment were broken: the uid matched nothing AND the fpr was read from
+# the wrong field, so the `[ -n ] && [ -n ]` guard skipped without a word either way.
+fpr10="$(printf '%s\n' "$LISTING" | awk -F: '$1=="fpr" {print $10; exit}')"
+[[ "$fpr10" == "ABCDEF0123456789ABCDEF0123456789ABCDEF01" ]] && ok "fpr from \$10" || bad "fpr field" "got '$fpr10'"
+fpr11="$(printf '%s\n' "$LISTING" | awk -F: '$1=="fpr" {print $11; exit}')"
+[[ -z "$fpr11" ]] && ok "\$11 is empty (the second silent failure)" || bad "\$11" "got '$fpr11'"
+
 echo
 if (( FAIL == 0 )); then
 	printf 'signing-uid: %d passed, 0 failed\n' "$PASS"

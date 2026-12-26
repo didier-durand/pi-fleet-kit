@@ -58,6 +58,13 @@ gpg --quick-set-primary-uid "$KEY_FPR" "$MY_UID"   # MY_UID = this agent's uid o
   both the positive (own identity) and the negative (a neighbour, and the '.'
   wildcard case). The entrypoint now also VERIFIES the result and warns when the
   primary uid is not the agent's own address.
+
+⚠ A SECOND silent failure sat in the same three lines: the fingerprint was read
+  from field 11 of `--with-colons` output instead of field 10, so KEY_FPR was
+  always empty. With `[ -n "$MY_UID" ] && [ -n "$KEY_FPR" ]` guarding the call,
+  the alignment was skipped whenever EITHER half was wrong — two bugs, one
+  guard, and no message. Verified fixed end-to-end on a live keyring: the
+  primary uid became the agent's own address.
 ```
 
 Consequences worth knowing:

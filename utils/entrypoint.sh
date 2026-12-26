@@ -129,7 +129,9 @@ if [[ -s "$SIGN_KEY" ]]; then
     # because the guard below then skips the whole step.
     MY_UID="$(gpg --with-colons --list-keys 2>/dev/null \
       | awk -F: -v e="$AGENT_EMAIL" -f /usr/local/bin/gpg-own-uid.awk)"
-    KEY_FPR="$(gpg --with-colons --list-keys 2>/dev/null | awk -F: '$1=="fpr" {print $11; exit}')"
+    # fpr carries the fingerprint in FIELD 10 of --with-colons output (asking for 11
+    # yields an empty string, which the guard below then reads as "nothing to do")
+    KEY_FPR="$(gpg --with-colons --list-keys 2>/dev/null | awk -F: '$1=="fpr" {print $10; exit}')"
     if [ -n "${MY_UID:-}" ] && [ -n "${KEY_FPR:-}" ]; then
       gpg --batch --pinentry-mode loopback --quick-set-primary-uid "$KEY_FPR" "$MY_UID" 2>/dev/null || true
     fi
