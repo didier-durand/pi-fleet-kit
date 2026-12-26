@@ -47,10 +47,27 @@ Case-insensitive, anchored whole-ref matches: `*` is any run of characters **inc
 special). Each pattern is tried against `provider/id` **and** the bare id, so
 `openrouter/deepseek/*` and `deepseek/deepseek-v4.1-flash-1017` both work.
 
-## Commands
+## The status line: silence, or a violation
+
+Nothing is shown while the policy is satisfied. A permanent `3 model patterns` would be
+information the operator configured themselves, and a line that is always on stops being read.
+
+**A violation paints a red line, and it stays.** It names what was refused and what replaced it,
+and adds a count once there has been more than one in the session:
+
+```
+models: anthropic/claude-opus-4 refused → openrouter/z-ai/glm-5.3-flash
+models: openrouter/openai/gpt-5 NOT allowed and no allowed model available — still running it (2 violations this session)
+```
+
+`warn` mode paints red too — the action differs, the violation does not. The line is cleared when
+the session ends, because it belongs to that session.
+
+## Commands — where the allowlist is displayed
 
 ```text
-/whitelist-models              status: list, mode, source, current model, violations
+/whitelist-models              status: the patterns, the mode, the source, the current model,
+                               and whether it is inside the list
 /whitelist-models check <ref>  would this model be allowed, and by which pattern
 /whitelist-models reload       re-read the sources without restarting
 ```

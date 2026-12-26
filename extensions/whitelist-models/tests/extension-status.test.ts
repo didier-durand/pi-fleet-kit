@@ -1,0 +1,132 @@
+/**
+ * extension-status.test.ts — the only line whitelist-models ever shows.
+ *
+ * The rule it pins: silence at startup, and a RED line that PERSISTS when a violation
+ * happens. The first version printed `models [enforce] 3 model patterns` permanently —
+ * information the operator had just configured themselves — and a line that is always
+ * present stops being read.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import activate from "../whitelist-models.ts";
+
+const RED = "\x1b[31m";
+
+interface Harness {
+	statuses: string[];
+	setModel: (m: unknown) => Promise<boolean>;
+	handlers: Record<string, (e?: unknown, c?: unknown) => Promise<void>>;
+	ctx: any;
+	switchedTo: string[];
+}
+
+function harness(models: Array<{ provider: string; id: string }>, current: { provider: string; id: string }): Harness {
+	const statuses: string[] = [];
+	const switchedTo: string[] = [];
+	const handlers: Record<string, (e?: unknown, c?: unknown) => Promise<void>> = {};
+	const pi: any = {
+		on: (e: string, h: any) => { handlers[e] = h; },
+		appendEntry: () => {},
+		registerCommand: () => {},
+		registerFlag: () => {},
+		getFlag: () => undefined,
+		registerTool: () => () => {},
+		setModel: async (m: any) => { switchedTo.push(`${m.provider}/${m.id}`); return true; },
+	};
+	const ctx: any = {
+		hasUI: true,
+		model: current,
+		modelRegistry: { getAvailable: () => models },
+		scopedModels: [],
+		ui: {
+			notify: () => {},
+			setStatus: (_k: string, text: string | undefined) => { statuses.push(text ?? "(cleared)"); },
+		},
+	};
+	activate(pi);
+	return { statuses, setModel: pi.setModel, handlers, ctx, switchedTo };
+}
+
+const ALLOW = { provider: "openrouter", id: "z-ai/glm-5.3-flash" };
+const OFF = { provider: "anthropic", id: "claude-opus-4" };
+
+test("nothing is shown at startup when the current model is allowed", async () => {
+	process.env.PI_MODEL_ALLOW = "openrouter/z-ai/glm-5.3-flash";
+	const h = harness([ALLOW], ALLOW);
+	await h.handlers.session_start({}, h.ctx);
+	assert.deepEqual(h.statuses, [], "no startup line at all");
+	assert.deepEqual(h.switchedTo, [], "and nothing to switch");
+	delete process.env.PI_MODEL_ALLOW;
+});
+
+test("a violation shows a RED line naming what was refused and what replaced it", async () => {
+	process.env.PI_MODEL_ALLOW = "openrouter/z-ai/glm-5.3-flash";
+	const h = harness([ALLOW], OFF);
+	await h.handlers.session_start({}, h.ctx);
+	const line = h.statuses.at(-1) ?? "";
+	assert.ok(line.startsWith(RED), `must be red: ${JSON.stringify(line)}`);
+	assert.match(line, /anthropic\/claude-opus-4 refused → openrouter\/z-ai\/glm-5\.3-flash/);
+	assert.equal(h.switchedTo.length, 1, "and the model was actually switched back");
+	delete process.env.PI_MODEL_ALLOW;
+});
+
+test("the violation line PERSISTS through a later allowed switch", async () => {
+	process.env.PI_MODEL_ALLOW = "openrouter/z-ai/glm-5.3-flash";
+	const h = harness([ALLOW], OFF);
+	await h.handlers.session_start({}, h.ctx);
+	const before = h.statuses.length;
+	// an allowed model select afterwards must not repaint the status line
+	await h.handlers.model_select({ model: ALLOW, previousModel: OFF, source: "set" }, h.ctx);
+	assert.equal(h.statuses.length, before, "no status update for an allowed model");
+	assert.ok((h.statuses.at(-1) ?? "").includes(RED), "the red line is still there");
+	delete process.env.PI_MODEL_ALLOW;
+});
+
+test("warn mode also paints red — the action differs, the violation does not", async () => {
+	process.env.PI_MODEL_ALLOW = "openrouter/z-ai/glm-5.3-flash";
+	process.env.PI_MODEL_PIN_MODE = "warn";
+	const h = harness([ALLOW], OFF);
+	await h.handlers.session_start({}, h.ctx);
+	const line = h.statuses.at(-1) ?? "";
+	assert.ok(line.startsWith(RED), "red in warn mode too");
+	assert.match(line, /not allowed \(warn\) — allowed: openrouter\/z-ai\/glm-5\.3-flash/);
+	assert.equal(h.switchedTo.length, 0, "warn never switches");
+	delete process.env.PI_MODEL_ALLOW;
+	delete process.env.PI_MODEL_PIN_MODE;
+});
+
+test("no allowed model available → red, and it says the session kept running", async () => {
+	process.env.PI_MODEL_ALLOW = "openrouter/z-ai/glm-5.3-flash";
+	const h = harness([OFF], OFF);   // the catalogue has nothing allowed
+	await h.handlers.session_start({}, h.ctx);
+	const line = h.statuses.at(-1) ?? "";
+	assert.ok(line.startsWith(RED));
+	assert.match(line, /NOT allowed and no allowed model available — still running it/);
+	delete process.env.PI_MODEL_ALLOW;
+});
+
+test("the allowlist is one command away, which is why no line is needed", async () => {
+	process.env.PI_MODEL_ALLOW = "openrouter/z-ai/glm-5.3-flash,openrouter/mistralai/mistral-5-nano";
+	const shown: string[] = [];
+	const handlers: Record<string, any> = {};
+	const commands: Record<string, any> = {};
+	const pi: any = {
+		on: (e: string, h: any) => { handlers[e] = h; },
+		appendEntry: () => {}, registerFlag: () => {}, getFlag: () => undefined,
+		registerTool: () => () => {}, setModel: async () => true,
+		registerCommand: (n: string, d: any) => { commands[n] = d; },
+	};
+	const ctx: any = {
+		hasUI: true, model: ALLOW,
+		modelRegistry: { getAvailable: () => [ALLOW] }, scopedModels: [],
+		ui: { notify: (m: string) => shown.push(m), setStatus: () => {} },
+	};
+	activate(pi);
+	await handlers.session_start({}, ctx);
+	await commands["whitelist-models"].handler("status", ctx);
+	const text = shown.join("\n");
+	assert.match(text, /openrouter\/z-ai\/glm-5\.3-flash/, "the list is printed on demand");
+	assert.match(text, /openrouter\/mistralai\/mistral-5-nano/);
+	assert.match(text, /\(allowed\)/, "and whether the current model is inside it");
+	delete process.env.PI_MODEL_ALLOW;
+});

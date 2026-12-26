@@ -73,10 +73,19 @@ export default function (pi: ExtensionAPI) {
 		pi.appendEntry("whitelist-models", { ...data, mode: policy.mode, at: Date.now() });
 	};
 
+	const RED = "\x1b[31m";
+	const RESET = "\x1b[0m";
 	const setStatus = (ctx: any, text: string) => {
 		if (!ctx?.hasUI) return;
 		lastStatus = text;
 		ctx.ui.setStatus("whitelist-models", text);
+	};
+	/** The only line this extension ever shows: a violation, in red, and it persists —
+	 *  an attribution failure that vanishes on the next model switch is a failure nobody
+	 *  remembers. Counted, so a repeat offender is visible at a glance. */
+	const setViolation = (ctx: any, text: string) => {
+		const many = violations > 1 ? ` (${violations} violations this session)` : "";
+		setStatus(ctx, `${RED}${text}${many}${RESET}`);
 	};
 
 	const resolve = (): void => {
@@ -114,7 +123,7 @@ export default function (pi: ExtensionAPI) {
 
 	const firstAllowed = (ctx: any): any | undefined => available(ctx).find((m) => isAllowed(policy.allow, m as ModelRef));
 
-	const revertTo = async (ctx: any, target: any, why: string): Promise<void> => {
+	const revertTo = async (ctx: any, target: any, ref: string, why: string): Promise<void> => {
 		applying = true;
 		try {
 			const ok = await pi.setModel(target);
@@ -126,7 +135,7 @@ export default function (pi: ExtensionAPI) {
 					: `whitelist-models: ${why} — could not switch to ${refOf(target as ModelRef)}`,
 				ok ? "warning" : "error",
 			);
-			setStatus(ctx, `pinned ${refOf(target as ModelRef)}`);
+			setViolation(ctx, `models: ${ref} refused → ${refOf(target as ModelRef)}`);
 		} finally {
 			applying = false;
 		}
@@ -146,6 +155,7 @@ export default function (pi: ExtensionAPI) {
 		entry({ event: "violation", action: policy.mode === "warn" ? "warned" : "pending", model: ref, source });
 
 		if (policy.mode === "warn") {
+			setViolation(ctx, `models: ${ref} not allowed (warn) — allowed: ${policy.allow.join(", ")}`);
 			notify(ctx, `whitelist-models (warn): ${ref} is not allowed`, "warning");
 			return;
 		}
@@ -153,10 +163,11 @@ export default function (pi: ExtensionAPI) {
 		const target = previous && isAllowed(policy.allow, previous as ModelRef) ? previous : firstAllowed(ctx);
 		if (!target) {
 			entry({ event: "violation", action: "unreverted", model: ref, source, detail: "no allowed model is available" });
+			setViolation(ctx, `models: ${ref} NOT allowed and no allowed model available — still running it`);
 			notify(ctx, `whitelist-models: ${ref} is not allowed and no allowed model is available`, "error");
 			return;
 		}
-		await revertTo(ctx, target, `${ref} is not allowed`);
+		await revertTo(ctx, target, ref, `${ref} is not allowed`);
 	};
 
 	pi.registerFlag("model-allow", {
@@ -241,10 +252,9 @@ export default function (pi: ExtensionAPI) {
 			return;
 		}
 
-		// "model patterns", not "patterns": the footer shows the text without the key,
-		// so the line must say what it counts on its own.
-		const n = policy.allow.length;
-		setStatus(ctx, `models [${policy.mode}] ${n} model pattern${n === 1 ? "" : "s"}`);
+		// No startup status line. A permanent "3 model patterns" told the operator
+		// nothing they did not already configure, and a line that is always present
+		// stops being read. The allowlist is one command away: /whitelist-models.
 		await guard(ctx, ctx.model, undefined, "startup");
 	});
 
