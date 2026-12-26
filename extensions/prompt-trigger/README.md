@@ -88,6 +88,9 @@ Two contract rules, both learned the hard way:
 - **Unknown parameters are refused**, naming the accepted set. A silently ignored argument is
   how a schedule ends up with a reason nobody wrote (`text_placeholder` instead of `text`
   did exactly that, live).
+- **Every refusal is diagnosable**: it appends a session entry carrying the argument keys that
+  actually arrived, so "the caller never sent it" and "the transport dropped it" can be told
+  apart afterwards (`/pi-trigger list` shows the transcript's entries).
 
 | Property | Behaviour |
 |---|---|

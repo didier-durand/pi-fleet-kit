@@ -1010,6 +1010,52 @@ test("the end of a schedule is an event, not an absence", { timeout: 10000 }, as
 	}
 });
 
+// --- #35: every refusal records what ARRIVED -------------------------------
+
+test("a refusal records the received argument keys, not just what was missing", { timeout: 10000 }, async (t) => {
+	// The defect this fixes: three refusals in a row, identical text, and no way to
+	// tell "the caller never sent `text`" from "the transport dropped it".
+	const { root } = makeFleet();
+	process.env.PI_TRIGGER_DIR = root;
+	const h = activate({ nudgeTool: true });
+	try {
+		const tool = h.tools.find((x) => x.name === "nudge") as unknown as {
+			execute: (id: string, args: Record<string, unknown>) => Promise<{ content: Array<{ text: string }> }>;
+		};
+		await tool.execute("c1", { action: "start", minutes: 8, id: "build", max_ticks: 5 });
+
+		const entry = h.appended
+			.map((x) => x.data as Record<string, unknown>)
+			.filter((d) => typeof d?.refused === "string")
+			.at(-1);
+		assert.ok(entry, `a refusal entry was written: ${JSON.stringify(h.appended)}`);
+		assert.equal(entry.refused.includes("start needs `text`"), true);
+		assert.deepEqual(entry.received, ["action", "id", "max_ticks", "minutes"], "what ARRIVED, sorted");
+		assert.equal(entry.has_text, false, "and whether a text key was present at all");
+	} finally {
+		delete process.env.PI_TRIGGER_DIR;
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test("an unknown parameter is also recorded with the received set", { timeout: 10000 }, async (t) => {
+	const { root } = makeFleet();
+	process.env.PI_TRIGGER_DIR = root;
+	const h = activate({ nudgeTool: true });
+	try {
+		const tool = h.tools.find((x) => x.name === "nudge") as unknown as {
+			execute: (id: string, args: Record<string, unknown>) => Promise<{ content: Array<{ text: string }> }>;
+		};
+		await tool.execute("c1", { action: "start", minutes: 1, text_placeholder: "x" });
+		const entry = h.appended.map((x) => x.data as Record<string, unknown>).filter((d) => typeof d?.refused === "string").at(-1);
+		assert.deepEqual(entry?.unknown, ["text_placeholder"]);
+		assert.deepEqual(entry?.received, ["action", "minutes", "text_placeholder"]);
+	} finally {
+		delete process.env.PI_TRIGGER_DIR;
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+});
+
 // --- R18: /reload is a directive, not a prompt ------------------------------
 
 test("/reload is consumed as a directive: never injected, dispatched when idle", { timeout: 10000 }, async (t) => {

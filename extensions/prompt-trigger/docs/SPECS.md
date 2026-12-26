@@ -463,6 +463,11 @@ midnight, so the start can never read as later than the fire), **`missed=N`** wh
   the bill-with-a-heartbeat case the design refuses.
 - Tests that start a schedule mock the timers and stop it; a live interval otherwise keeps
   the test process alive (the suite hung once while this was written).
+- **Every refusal records what ARRIVED**: a session entry `{ refused, received, ... }` where
+  `received` is the sorted argument keys that reached `execute()` (plus `has_text` for the
+  missing-reason refusal, and the offending keys for an unknown parameter). Without it, "the
+  caller never sent the reason" and "the transport dropped it" are indistinguishable — and
+  one of them is a defect worth chasing (#35, 0.9.4).
 
 ### R18 — `/reload` is a directive: a fleet-wide refresh channel
 
