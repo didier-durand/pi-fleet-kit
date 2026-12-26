@@ -306,5 +306,6 @@ file. On success send.sh also prints
 
 ## Used by
 
+- `check-fleet-config`
 - `prompt-agent`
 - `write-pull-request`
