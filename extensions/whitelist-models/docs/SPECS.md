@@ -53,8 +53,14 @@ is usually a typo.
 **R10 — Commands.** `/whitelist-models [status|check <ref>|reload]`. `check` uses the same
 `ModelRef` construction and the same matcher as enforcement, so it cannot disagree.
 
-**R11 — UI.** Status line `models [mode] N model patterns` while the policy is active, cleared on
-`session_shutdown`; notifications only when `ctx.hasUI` (RPC and print modes stay silent).
+**R11 — UI: silence, or a violation.** No status line while the policy is satisfied — a permanent
+count of the operator's own configuration is noise, and a line that is always present stops being
+read. The allowlist is displayed on demand by `/whitelist-models`.
+
+A violation sets a **red** status line that **persists** for the rest of the session: it names the
+refused model and the replacement, and appends a count after the first. `warn` mode paints red too
+(the action differs, the violation does not), and the `unreverted` case says the session kept
+running. The line is cleared on `session_shutdown`. Notifications only when `ctx.hasUI`.
 
 **R12 — Performance.** Compiled patterns are cached per pattern string; a violation checks
 the previous model first and only walks the catalogue when it must.

@@ -47,13 +47,46 @@ Case-insensitive, anchored whole-ref matches: `*` is any run of characters **inc
 special). Each pattern is tried against `provider/id` **and** the bare id, so
 `openrouter/deepseek/*` and `deepseek/deepseek-v4.1-flash-1017` both work.
 
-## Commands
+## The status line: silence, or a violation
+
+Nothing is shown while the policy is satisfied. A permanent `3 model patterns` would be
+information the operator configured themselves, and a line that is always on stops being read.
+
+**A violation paints a red line, and it stays.** It names what was refused and what replaced it,
+and adds a count once there has been more than one in the session:
+
+```
+models: anthropic/claude-opus-4 refused → openrouter/z-ai/glm-5.3-flash
+models: openrouter/openai/gpt-5 NOT allowed and no allowed model available — still running it (2 violations this session)
+```
+
+`warn` mode paints red too — the action differs, the violation does not. The line is cleared when
+the session ends, because it belongs to that session.
+
+## Commands — where the allowlist is displayed
 
 ```text
-/whitelist-models              status: list, mode, source, current model, violations
-/whitelist-models check <ref>  would this model be allowed, and by which pattern
+/whitelist-models              status: patterns, mode, source, current model, violations
+/whitelist-models patterns     just the configured patterns — for tuning a glob
+/whitelist-models models       the provider's catalogue resolved through the allowlist
+/whitelist-models models all   …including the refused ones, each marked
+/whitelist-models models <p>   another provider (default: openrouter)
+/whitelist-models check <ref>  would one reference be allowed, and by which pattern
 /whitelist-models reload       re-read the sources without restarting
 ```
+
+`models` is the view that answers a question the patterns cannot:
+
+```text
+whitelist-models [enforce] openrouter: 5 available here · 2 allowed · 3 refused
+  ✓ openrouter/z-ai/glm-5.3-flash  ← current
+  ✓ openrouter/mistralai/mistral-5-nano
+  … 3 refused (add `all` to list them)
+```
+
+It resolves against the models **available in this agent** (credentials included), so a glob that
+matches nothing — or a pattern naming a model this agent cannot reach — is visible instead of
+implied.
 
 ## Audit trail
 
