@@ -232,9 +232,10 @@ Notes that matter in practice:
 
 | File | Change |
 |---|---|
-| `extensions/prompt-trigger` | `/restart [fresh]` directive + `restart` tool + `ctx.shutdown()`; **0.10.0**, SPECS R23 |
+| `extensions/prompt-trigger` | `/restart [fresh]` directive + `restart` tool + `ctx.shutdown()` + the nudge-loader fix (D3); **0.10.0**, SPECS R23/R24 |
 | `warp/agent_watch.sh` | new: the loop above (~40 lines, bash 3.2-safe) |
-| `warp/tabs_install.sh` | emit `agent_watch.sh <agent>` instead of `agent_run.sh <agent>` |
+| `warp/tabs_install.sh` | emit `agent_watch.sh <agent>` + `# generated-by: agent_watch` (D1) |
+| `warp/diagnose-tab-groups.sh` | report tab configs without the provenance line (D1) |
 | `warp/agents_start.sh` | unchanged (no reap pass; `-R` keeps working) |
 | `tests/restart.test.sh` | directive semantics: marker-then-shutdown order, deferral, refusal paths |
 | `tests/agent-watch.test.sh` | the loop with a stub `agent_run.sh`: relaunch on marker, exit on stop, stale marker ignored, backoff, exit-code preservation |
@@ -264,18 +265,30 @@ a launch configuration, any new lock.
 | 8 | a stopping operator must not be undone | R9: relaunch only on an explicit, current marker; a stop writes none |
 | 9 | **"continue" was the default in prose only** — the accepted forms and the failure of a coerced `fresh` were never enumerated, and a destructive verb cannot rely on good intentions | R3 is now an exhaustive table of every path to a session decision; R19 refuses every form it does not recognise instead of guessing |
 | 10 | a `--continue` that cannot continue was a silent fresh start | F15: it says so, in the session entry and the loop log |
+| 11 | four questions were left open where three were really decisions with one obvious safe answer | settled as D1–D4; D1 and D3 add code to the release rather than to a follow-up |
 
-## 9. Open questions for the discussion
+## 9. Decisions (settled 2026-12-26)
 
-1. **Tab configs are the migration.** `tabs_install.sh` must regenerate all 15 and the tabs
-   reopened once. Anything subtler worth a version marker in the generated `.toml` so a stale
-   config is detectable? My answer: yes — a `# generated-by: agent_watch` line, checked by
-   `diagnose-tab-groups.sh`.
-2. **Should a crash retry once** before the loop gives up? My answer: no — that would make "dead
-   tab" ambiguous again, and the operator already has `agents_start.sh <agent>`.
-3. **`/restart fresh` and nudge schedules** (R17 edge): fix the loader so persisted schedules
-   resume regardless of `PI_NUDGE_*`, or keep the coupling and warn? My answer: fix the loader —
-   the file is intent, the env is capability, and capability loss should not silently delete
-   intent. That is a small `prompt-trigger` change (0.10.1).
-4. **Cross-agent restart** stays refused; a conductor restarting its team would be a separate
-   `RESTART_TEAM` grant and its own decision.
+**D1 — Tab configs carry a provenance marker.** `tabs_install.sh` writes
+`# generated-by: agent_watch` into every config it emits for an agent. `diagnose-tab-groups.sh`
+reports configs without it, and `agents_start.sh` prints one line when any installed config
+predates the wrapper (`N tab configs predate the wrapper — run tabs_install.sh`). A stale config
+must be *detectable*, because its only symptom is a restart that silently does nothing.
+
+**D2 — No crash retry.** The loop relaunches only on a current marker. A crash, a `--stop`, a
+SIGINT and a quit all end it, and the tab prints `exited without a restart request (rc=N)` so the
+reason is visible. A self-healing loop would undo deliberate stops, hide configuration errors
+behind a flickering tab, and make "dead tab" ambiguous again.
+
+**D3 — Nudge schedules survive capability loss; they do not fire without it.** The loader always
+reads `<exchange>/.nudge.json`; when the nudge capability is off (`PI_NUDGE_TOOL` and
+`PI_NUDGE_MINUTES` both unset) the schedules are **kept, not ticked**, with one notification
+(`2 schedules persisted, nudge capability off — not ticking`). Intent (the file) and capability
+(the env) are separate facts: losing the second must delete neither the first nor the operator's
+expectation that nothing fires. Implemented in the same release as the restart (`prompt-trigger`
+0.10.0), not after it.
+
+**D4 — Cross-agent restart stays refused.** `RESTART_TEAM` is not part of this work: the blast
+radius is a whole pool halting, and a requester-side flag is agent-writable, so it could only be
+done properly as a read-only policy file (`~/.guard/<agent>.restart`) — its own spec if ever
+wanted. Until then a conductor escalates to the operator: one message, no new authority.
