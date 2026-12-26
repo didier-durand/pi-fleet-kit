@@ -89,9 +89,22 @@ file. Never injected as a prompt; no model call.
 exists. No new tab is opened, nothing is appended to the bar, and the operator cleans up
 nothing. This is the requirement the wrapper exists for.
 
-**R3 — Fresh vs continue.** `/restart` keeps the session: the relaunch runs the service command
-(`--continue`) and resumes the conversation that asked. `/restart fresh` calls
-`ctx.newSession({})` **first**, so the newest session file is the new one.
+**R3 — Continue is the default on every path; a new session requires an exact request.**
+A restart resumes the conversation that asked for it unless the request says otherwise, and there
+is exactly one way to say otherwise:
+
+| Request | Session after the restart |
+|---|---|
+| `/restart` (mail or trigger file) | **continue** — `--continue` resumes this conversation |
+| `/restart fresh` (mail or trigger file) — the exact two words | fresh — see R19 |
+| `restart` tool, `fresh` absent | **continue** |
+| `restart` tool, `fresh: false` | **continue** |
+| `restart` tool, `fresh` anything else (`"true"`, `1`, `"yes"`) | **nothing happens** — the call is refused as a client error (R19); no restart, no session change |
+| `PI_RESTART_*` unset | nothing happens at all (R18) |
+
+Nothing in the relaunch path can produce a fresh session: `agent_watch.sh` runs the service
+command, which is `--continue`, and it never chooses a session. **Losing a conversation is the one
+outcome this feature may not cause by accident.**
 
 **R4 — A failed session switch cancels the restart.** If `newSession()` throws or returns
 `cancelled`: no marker, no exit, an error notice. Exiting anyway would resume the old session and
@@ -156,6 +169,18 @@ capability removed at restart silently orphans the file.)*
 `PI_RESTART_TOOL=1` on the agents that may restart themselves. Every restart leaves one session
 entry, one marker (consumed), one loop log line and, on refusal, a `.restart-refused.<agent>`.
 
+**R19 — Ambiguity is refused, never guessed.** The accepted forms are exactly `/restart` and
+`/restart fresh` (trailing whitespace tolerated; the word `fresh` matched case-insensitively). Any
+other first line beginning with `/restart` — `/restart new`, `/restart --fresh`,
+`/restart fresh please`, `/restart  fresh extra` — is **refused** with a message naming the two
+forms and the fact that nothing was restarted. The tool's `fresh` parameter must be the boolean
+`true`; a string `"true"` or a number is a client error, not a coercion, because a coercion is how
+"continue" becomes "fresh" by typo.
+
+Rationale, since this reads fussy: a mis-parsed *continue* destroys work silently, and a
+mis-parsed *fresh* loses the conversation the request came from. The only safe parser for a
+destructive verb is one that refuses everything it does not recognise.
+
 ## 4. The wrapper's contract
 
 ```text
@@ -199,6 +224,9 @@ Notes that matter in practice:
 | F10 | no `PI_TRIGGER_DIR` | directive refuses, no exit (R7) |
 | F11 | two markers for one agent | one is consumed, the other is stale at the next start (R8) |
 | F12 | the tab is closed while the agent runs | loop dies with the tab; a `--continue` start later resumes the session (unchanged) |
+| F13 | `/restart new`, `/restart --fresh`, `/restart fresh please` | **refused**: nothing restarted, both forms named in the message (R19) |
+| F14 | `restart` tool called with `fresh: "true"` or `fresh: 1` | refused as a client error; a *continue* restart is not performed either — the call did not say what it meant |
+| F15 | `--continue` finds no session file | the tab starts clean and **says so**: session entry `continue-failed`, loop log line. A continue that cannot continue must not pretend it did |
 
 ## 6. What changes, once
 
@@ -219,6 +247,7 @@ a launch configuration, any new lock.
 | Suite | Cases |
 |---|---|
 | `prompt-trigger` | idle → marker written, then shutdown (order asserted); mid-turn → deferred, no marker; `fresh` → newSession before marker; newSession failure → neither; no reason → refused; `PI_RESTART_TOOL` unset → inert; marker `agent` mismatch → rejected; no exchange dir → refused |
+| `prompt-trigger` (defaults) | `restart` tool with no `fresh` → marker has `"fresh": false` and the session is untouched; `fresh: false` → same; `fresh: "true"` and `fresh: 1` → **refused**, no marker; `/restart new` and `/restart fresh please` → refused, no marker; `/restart` by mail → marker then shutdown, `newSession` never called |
 | `agent-watch` | marker → relaunch (stub counts calls); no marker → exit with child's code; stale marker → deleted, no relaunch; 4th relaunch in an hour → exit 75 + refused file; marker consumed before relaunch; `-R`-style stop (no marker) → exit |
 
 ## 8. Review log
@@ -233,6 +262,8 @@ a launch configuration, any new lock.
 | 6 | timers vs restart was unaddressed | R17: they survive, deliberately — with the known `PI_NUDGE_TOOL` edge named |
 | 7 | **the whole host-side layer existed only because the tab ran the client directly** | replaced by `agent_watch.sh`: same tab, same position, no daemon, no dead tabs (R2) |
 | 8 | a stopping operator must not be undone | R9: relaunch only on an explicit, current marker; a stop writes none |
+| 9 | **"continue" was the default in prose only** — the accepted forms and the failure of a coerced `fresh` were never enumerated, and a destructive verb cannot rely on good intentions | R3 is now an exhaustive table of every path to a session decision; R19 refuses every form it does not recognise instead of guessing |
+| 10 | a `--continue` that cannot continue was a silent fresh start | F15: it says so, in the session entry and the loop log |
 
 ## 9. Open questions for the discussion
 
