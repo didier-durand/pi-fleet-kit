@@ -78,7 +78,53 @@ Your own container's mounts are visible: `ls /repo-skills /repo-extensions` and 
 A mismatch here means **your container predates the last recreate**, and the fleet
 answer will be misleading until it is fixed — report that before broadcasting.
 
-### 3. Broadcast one request per agent
+### 2b. Version gate — do this BEFORE asking for behaviour
+
+A missing behaviour on an agent whose component predates the feature is **not a
+defect and not a finding**: it is an old container. Read the component's version first
+and compare it with the repo header and the merge date of the feature:
+
+```bash
+grep -m1 '"version"' /repo-extensions/<ext>/package.json      # what the agent runs
+grep -m1 '^Skill version:' skills/<skill>/SKILL.md            # what it should run
+git log -1 --format=%cI <the commit that added the feature>   # when it landed
+```
+
+A container older than that commit **cannot** implement the feature. Say so, name the
+fix (`agent_run.sh --stop <agent>` then `agents_start.sh <agent>`), and stop
+diagnosing the mechanism — two agents produced plausible mechanism theories where the
+answer was a version field they had themselves reported an hour earlier.
+
+### 3. Broadcast one request per agent — two rounds, never one
+
+**Round 1 asks for the action and an immediate acknowledgement.** It must be quick to
+judge, so every reply carries two things the sender needs to decide what to do next:
+
+```text
+STATUS: <RESTARTING | DONE | NOT-ENABLED | ERROR>
+EXT: <component name> <version it is running>
+```
+
+`STATUS` tells you the request landed; `EXT` tells you whether it *could* land. An
+`NOT-ENABLED` or a version older than the feature ends that agent's thread in one
+round-trip instead of two.
+
+**Round 2 asks only for proofs, only from agents that acknowledged**, and only after
+their relaunch. A proof requested in round 1 always returns "not yet" — honestly,
+and uselessly (see the traps below).
+
+Message shape that survives both parsers:
+
+```text
+/restart <the reason>            ← line 1: the directive is only parsed here
+Author: <agent> (<type> - <version>)   ← line 2: attribution, never first for a directive
+```
+
+Putting the Author line first — as every other artefact requires — makes the memo
+arrive as ordinary prose, and a capable model will then act on it its own way. That is
+not a failure of the model; it is a failure of the message.
+
+### 3b. Broadcast one request per agent
 
 Ask for values that can be compared without knowing the sender:
 
@@ -163,6 +209,10 @@ Five agents reported `NO CONSUMED MARKER` truthfully from a snapshot taken secon
 before their own relaunch, one of them strengthened by observing that *other*
 agents' markers existed — which is not a comparison at different lifecycle points,
 it is two different moments.
+
+**Trap 3 — theorise last.** When a behaviour is missing, read the component's version
+before proposing a mechanism. Two agents explained the mailbox as the wrong channel
+when their extension simply predated the feature.
 
 **Therefore the protocol is two messages, never one:**
 
