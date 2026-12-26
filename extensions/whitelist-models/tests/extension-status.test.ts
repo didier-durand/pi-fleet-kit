@@ -48,6 +48,37 @@ function harness(models: Array<{ provider: string; id: string }>, current: { pro
 }
 
 const ALLOW = { provider: "openrouter", id: "z-ai/glm-5.3-flash" };
+
+const CATALOGUE = [
+	{ provider: "openrouter", id: "z-ai/glm-5.3-flash" },
+	{ provider: "openrouter", id: "deepseek/deepseek-v4.1-flash-1017" },
+	{ provider: "openrouter", id: "mistralai/mistral-5-nano" },
+	{ provider: "openrouter", id: "anthropic/claude-opus-4" },
+	{ provider: "openrouter", id: "openai/gpt-5" },
+];
+
+function plain(shown: string[]) {
+	const handlers: Record<string, any> = {};
+	const commands: Record<string, any> = {};
+	const pi: any = {
+		on: (e: string, h: any) => { handlers[e] = h; },
+		appendEntry: () => {}, registerFlag: () => {}, getFlag: () => undefined,
+		registerTool: () => () => {}, setModel: async () => true,
+		registerCommand: (n: string, d: any) => { commands[n] = d; },
+	};
+	activate(pi);
+	return { handlers, commands };
+}
+
+function plainCtx(shown: string[]) {
+	return {
+		hasUI: true,
+		model: ALLOW,
+		modelRegistry: { getAvailable: () => CATALOGUE },
+		scopedModels: [],
+		ui: { notify: (m: string) => shown.push(m), setStatus: () => {} },
+	};
+}
 const OFF = { provider: "anthropic", id: "claude-opus-4" };
 
 test("nothing is shown at startup when the current model is allowed", async () => {
@@ -102,6 +133,52 @@ test("no allowed model available → red, and it says the session kept running",
 	const line = h.statuses.at(-1) ?? "";
 	assert.ok(line.startsWith(RED));
 	assert.match(line, /NOT allowed and no allowed model available — still running it/);
+	delete process.env.PI_MODEL_ALLOW;
+});
+
+test("`patterns` lists the configured rules, and nothing else", async () => {
+	process.env.PI_MODEL_ALLOW = "openrouter/z-ai/*,openrouter/mistralai/*";
+	const shown: string[] = [];
+	const { handlers, commands } = plain(shown);
+	await handlers.session_start({}, plainCtx(shown));
+	await commands["whitelist-models"].handler("patterns", plainCtx(shown));
+	const text = shown.join("\n");
+	assert.match(text, /patterns \(enforce, PI_MODEL_ALLOW\): openrouter\/z-ai\/\*, openrouter\/mistralai\/\*/);
+	assert.doesNotMatch(text, /✓|✗/, "no catalogue in the patterns view");
+	delete process.env.PI_MODEL_ALLOW;
+});
+
+test("`models` resolves the catalogue through the allowlist, marking each", async () => {
+	process.env.PI_MODEL_ALLOW = "openrouter/z-ai/*,openrouter/mistralai/*";
+	const shown: string[] = [];
+	const { handlers, commands } = plain(shown);
+	const ctx = plainCtx(shown);
+	await handlers.session_start({}, ctx);
+	await commands["whitelist-models"].handler("models", ctx);
+	const text = shown.join("\n");
+	assert.match(text, /openrouter: 5 available here · 2 allowed · 3 refused/, `got: ${text}`);
+	assert.match(text, /✓ openrouter\/z-ai\/glm-5\.3-flash {2}← current/, "the current model is marked");
+	assert.match(text, /✓ openrouter\/mistralai\/mistral-5-nano/);
+	assert.match(text, /… 3 refused \(add `all` to list them\)/, "refused are counted, not dumped");
+	assert.doesNotMatch(text, /✗ openrouter\/anthropic/, "and not listed without `all`");
+	delete process.env.PI_MODEL_ALLOW;
+});
+
+test("`models all` lists the refused ones too, and the provider can be chosen", async () => {
+	process.env.PI_MODEL_ALLOW = "openrouter/z-ai/*,openrouter/mistralai/*";
+	const shown: string[] = [];
+	const { handlers, commands } = plain(shown);
+	const ctx = plainCtx(shown);
+	await handlers.session_start({}, ctx);
+	await commands["whitelist-models"].handler("models all", ctx);
+	const text = shown.join("\n");
+	assert.match(text, /✗ openrouter\/deepseek\/deepseek-v4\.1-flash-1017/, "a non-matching sibling is refused");
+	assert.match(text, /✗ openrouter\/anthropic\/claude-opus-4/, `got: ${text}`);
+	assert.match(text, /✗ openrouter\/openai\/gpt-5/);
+
+	shown.length = 0;
+	await commands["whitelist-models"].handler("models anthropic", plainCtx(shown));
+	assert.match(shown.join("\n"), /no model of provider 'anthropic' is available/, "a provider with no credentials says so");
 	delete process.env.PI_MODEL_ALLOW;
 });
 

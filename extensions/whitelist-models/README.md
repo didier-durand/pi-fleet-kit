@@ -66,11 +66,27 @@ the session ends, because it belongs to that session.
 ## Commands — where the allowlist is displayed
 
 ```text
-/whitelist-models              status: the patterns, the mode, the source, the current model,
-                               and whether it is inside the list
-/whitelist-models check <ref>  would this model be allowed, and by which pattern
+/whitelist-models              status: patterns, mode, source, current model, violations
+/whitelist-models patterns     just the configured patterns — for tuning a glob
+/whitelist-models models       the provider's catalogue resolved through the allowlist
+/whitelist-models models all   …including the refused ones, each marked
+/whitelist-models models <p>   another provider (default: openrouter)
+/whitelist-models check <ref>  would one reference be allowed, and by which pattern
 /whitelist-models reload       re-read the sources without restarting
 ```
+
+`models` is the view that answers a question the patterns cannot:
+
+```text
+whitelist-models [enforce] openrouter: 5 available here · 2 allowed · 3 refused
+  ✓ openrouter/z-ai/glm-5.3-flash  ← current
+  ✓ openrouter/mistralai/mistral-5-nano
+  … 3 refused (add `all` to list them)
+```
+
+It resolves against the models **available in this agent** (credentials included), so a glob that
+matches nothing — or a pattern naming a model this agent cannot reach — is visible instead of
+implied.
 
 ## Audit trail
 

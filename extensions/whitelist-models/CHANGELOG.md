@@ -12,6 +12,11 @@ operator a number they had configured themselves one compose file ago. Removed.
   `unreverted` case says the session kept running on a model it was told not to use.
 - **The allowlist is a command**, not a banner: `/whitelist-models` prints the patterns, the mode,
   the source, and whether the current model is inside the list.
+- **Two views instead of one blob**: `/whitelist-models patterns` shows the rules alone (for tuning
+  a glob), and `/whitelist-models models [provider] [all]` resolves the provider's **available**
+  catalogue through the allowlist — `5 available here · 2 allowed · 3 refused`, each allowed model
+  marked, the current one arrowed, and `all` to list the refused ones too. The default provider is
+  `openrouter`; a provider with no credentials says so instead of showing an empty list.
 - 6 new extension-level tests (32 total): no line at startup · red on revert · the line survives a
   later allowed switch · red in warn mode · the unreverted wording · the command still shows the list.
 

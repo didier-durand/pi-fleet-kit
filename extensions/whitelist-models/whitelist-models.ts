@@ -219,6 +219,56 @@ export default function (pi: ExtensionAPI) {
 				return;
 			}
 
+			// `patterns` — the configured rules, nothing else. Useful when tuning a glob.
+			if (sub === "patterns") {
+				ctx.ui.notify(
+					policy.allow.length
+						? `whitelist-models patterns (${policy.mode}, ${policy.source}): ${policy.allow.join(", ")}`
+						: "whitelist-models patterns: none — the extension is inactive",
+					policy.allow.length ? "info" : "warning",
+				);
+				return;
+			}
+
+			// `models [provider] [all]` — the catalogue of one provider, resolved through the
+			// allowlist, so the question "what may I actually use?" has an answer. Default
+			// provider: openrouter (the fleet's only one); `all` also lists what is refused.
+			if (sub === "models") {
+				const provider = parts[1] && parts[1] !== "all" ? parts[1] : "openrouter";
+				const showAll = parts.includes("all");
+				const catalogue = available(ctx).filter((m: any) => String(m?.provider ?? "") === provider);
+				if (!catalogue.length) {
+					ctx.ui.notify(
+						`whitelist-models: no model of provider '${provider}' is available here (credentials?)`,
+						"warning",
+					);
+					return;
+				}
+				const currentRef = ctx.model ? refOf(ctx.model as ModelRef) : "";
+				const lines: string[] = [];
+				const allowedSet: string[] = [];
+				const refused: string[] = [];
+				for (const m of catalogue) {
+					const ref = refOf(m as ModelRef);
+					if (isAllowed(policy.allow, m as ModelRef)) allowedSet.push(ref);
+					else refused.push(ref);
+				}
+				lines.push(
+					`whitelist-models [${policy.mode}] ${provider}: ${catalogue.length} available here · ` +
+						`${allowedSet.length} allowed · ${refused.length} refused`,
+				);
+				for (const ref of allowedSet) {
+					lines.push(`  ✓ ${ref}${ref === currentRef ? "  ← current" : ""}`);
+				}
+				if (showAll) {
+					for (const ref of refused) lines.push(`  ✗ ${ref}`);
+				} else if (refused.length) {
+					lines.push(`  … ${refused.length} refused (add \`all\` to list them)`);
+				}
+				ctx.ui.notify(lines.join("\n"), allowedSet.length ? "info" : "warning");
+				return;
+			}
+
 			const current = ctx.model ? refOf(ctx.model as ModelRef) : "unknown";
 			if (!policy.allow.length) {
 				ctx.ui.notify(
