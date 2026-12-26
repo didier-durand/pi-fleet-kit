@@ -134,6 +134,11 @@ jobs:
       - name: Warp launch-claim tests
         run: bash tests/warp-claim.test.sh
 
+      # The wrapper that relaunches an agent in its own tab (docs/restart.md) is filesystem +
+      # exit codes only, so the loop's decisions are testable with a stub and no docker.
+      - name: Agent restart wrapper tests
+        run: bash tests/agent-watch.test.sh
+
       # Tab order is the launcher's product: Warp can only append, so the order the
       # script opens in IS the layout. Pinned here, with a drift guard against
       # compose.yml (an agent without a slot would be an unknown name at launch).

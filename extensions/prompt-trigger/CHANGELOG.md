@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.10.0] - 2026-12-26 — restart from a message, in the same tab (`docs/restart.md`)
+
+An agent can end its own process and have it relaunched **in its own Warp tab** by the loop the
+tab runs — no host daemon, no dead tabs, no position drift.
+
+- **`/restart` and `/restart fresh`** as a mail or trigger-file directive, and a `restart` tool
+  when `PI_RESTART_TOOL=1`. The directive records intent; our own command `/pi-trigger restart`
+  performs the session decision, the marker and `ctx.shutdown()`, because `newSession()` exists
+  only in a command context.
+- **Continue is the default on every path**; `fresh` requires the exact word or the boolean
+  `true`. `fresh: "true"` and `1` are refused as client errors, never coerced — a coercion is how
+  a continue becomes a fresh by typo. An unrecognised form (`/restart new`) is refused, not
+  guessed.
+- **Marker before exit, atomically** (`.restart-request.<agent>`); if it cannot be written the
+  restart is refused, because exiting without it is a crash. `fresh` runs `newSession()` first,
+  so the newest session is the one `--continue` resumes.
+- **Idle only**: a request arriving mid-turn is dispatched from `agent_settled`.
+- **A peer cannot restart an agent** unless listed in `PI_RESTART_ALLOWED_FROM`; a reason is
+  mandatory and rides into the marker.
+- **D3 fix (docs/restart.md)**: persisted nudge schedules are now loaded even when the nudge
+  capability is off — kept, not ticked, and reported once. Losing a capability no longer silently
+  orphans the intent file.
+- 147 tests, 7 new: default-continue, exact-fresh, ambiguous refused, peer refused, marker then
+  shutdown (order), fresh-before-marker, non-boolean `fresh` refused.
+
+
 ## [0.9.4] - 2026-12-26 — every nudge refusal says what ARRIVED (#35)
 
 Three refusals in a row, identical text, and no way to tell whether the caller never sent

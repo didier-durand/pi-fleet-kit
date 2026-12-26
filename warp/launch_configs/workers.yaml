@@ -1,3 +1,4 @@
+# generated-by: agent_watch — the pool tabs relaunch in place (docs/restart.md)
 # Warp Launch Configuration: the four workers as ONE TAB GROUP.
 #
 # Why this file exists: Tab Configs (`~/.warp/tab_configs/*.toml`) cannot
@@ -40,28 +41,28 @@ windows:
         layout:
           cwd: ""
           commands:
-            - exec: ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/warp/agent_run.sh pi-worker-a
+            - exec: ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/warp/agent_watch.sh pi-worker-a
         group: 0
       - title: pi-worker-b
         color: green
         layout:
           cwd: ""
           commands:
-            - exec: ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/warp/agent_run.sh pi-worker-b
+            - exec: ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/warp/agent_watch.sh pi-worker-b
         group: 0
       - title: pi-worker-c
         color: yellow
         layout:
           cwd: ""
           commands:
-            - exec: ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/warp/agent_run.sh pi-worker-c
+            - exec: ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/warp/agent_watch.sh pi-worker-c
         group: 0
       - title: pi-worker-d
         color: red
         layout:
           cwd: ""
           commands:
-            - exec: ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/warp/agent_run.sh pi-worker-d
+            - exec: ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/warp/agent_watch.sh pi-worker-d
         group: 0
     tab_groups:
       - name: Workers

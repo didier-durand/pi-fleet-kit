@@ -1,3 +1,4 @@
+# generated-by: agent_watch — do not run agent_run.sh directly (docs/restart.md)
 # Tab Config: pi-developer-2 agent (Docker sandbox)
 # Install: copy to $HOME/.warp/tab_configs/  (macOS stable)
 # The compose service command includes --continue, so each launch resumes
@@ -14,5 +15,5 @@ id = "main"
 type = "terminal"
 # no 'directory': Warp's directory field expands only ~ and {{param}} — not
 # env vars — and agent_run.sh self-locates the repo from its own path.
-commands = ["${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/warp/agent_run.sh pi-developer-2"]
+commands = ["${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/warp/agent_watch.sh pi-developer-2"]
 	is_focused = true

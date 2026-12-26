@@ -417,6 +417,30 @@ turn, so every doubtful case sends. (Defect and rationale:
   younger than the window — pruning a young marker opens the gap between the
   check and the write that the window exists to close.
 
+### R23 — Restart: continue by default, fresh only on an exact request
+
+`/restart` and `/restart fresh` (mail or trigger file) plus a `restart` tool, all three behind the
+one capability switch `PI_RESTART_TOOL=1` — the name says *tool* but it gates the mail directive
+too, because a capability that is half-off is worse than one that is off. The directive **records** intent; `/pi-trigger restart` performs it, because
+`newSession()` exists only in a command context and the marker must precede `ctx.shutdown()`.
+
+- **Continue is the default on every path** — absent `fresh`, `fresh: false`, and anything that is
+  not the boolean `true` (`"true"`, `1`) which is a refused client error, not a coercion.
+- The accepted directive forms are exactly `/restart` and `/restart fresh`; every other
+  `/restart …` is refused with both forms named. A destructive verb may not guess.
+- Session decision → marker (atomic) → shutdown, in that order; no marker means no restart.
+- Idle only (deferred to `agent_settled`), a reason is mandatory, and a peer may not restart an
+  agent unless listed in `PI_RESTART_ALLOWED_FROM`.
+- The marker is the only signal the tab's `agent_watch.sh` loop reads; `fresh` is applied by the
+  agent beforehand and is never re-interpreted at relaunch.
+
+### R24 — Persisted nudge schedules survive capability loss
+
+The loader reads `<exchange>/.nudge.json` regardless of `PI_NUDGE_*`. With the capability off the
+schedules are **kept, not ticked**, and reported once. The file is intent, the env is capability:
+losing the second must delete neither the first nor the operator's expectation that nothing fires.
+(`docs/restart.md` D3.)
+
 ### R21 — Directives that need a command context dispatch one
 
 `newSession()` and `reload()` are declared on `ExtensionCommandContext` only; a mailbox tick
@@ -582,6 +606,7 @@ rationale: `docs/nudge.md`.
 | 1.4.1 | 2026-11-30 | Didier Durand | the dialog end to end: normative walkthrough of the round trip (send → catch → settle → re-catch) with the writer/asymmetry table; level-1 summary corrected — reply/error envelopes are built by the extension (R12), not `send.sh` |
 | 1.5.0 | 2026-12-01 | Didier Durand | self-identifying deliveries: the delivered prompt carries a mailbox header line (id, sender, correlated-reply recipe); multi-turn tasks specified — first-turn auto-reply is a status, the final report is a --type=reply correlated envelope (shipped v0.4.5) |
 | 1.6.0 | 2026-12-23 | Didier Durand | R16 specified and shipped in v0.7.0: fail-open duplicate-reply suppression (marker written after the send, bounded `PI_REPLY_DEDUPE_WINDOW`, errors and requests never deduped, receiver skips the *injection* but keeps the bookkeeping) — fixes the defect in `docs/duplicate-replies.md` |
+| 1.12.0 | 2026-12-26 | R23 (restart: continue by default, exact-fresh only) and R24 (nudge schedules survive capability loss) specified and shipped in v0.10.0 |
 | 1.11.0 | 2026-12-24 | R21 specified and shipped in v0.9.3: a directive that needs a command context dispatches an extension command — `/new` by mail threw `ctx.newSession is not a function` for three versions because the mock ctx was richer than reality |
 | 1.10.0 | 2026-12-24 | R20 specified and shipped in v0.9.2: `missed`, `last`, `by=` provenance, a notified end, and the stop rule that provenance makes enforceable (the agent may not cancel an operator schedule) |
 | 1.9.0 | 2026-12-24 | R19 specified and shipped in v0.9.1: the nudge tool refuses unknown parameters and requires a stated reason for `start` — found by a live self-test in a real session |
