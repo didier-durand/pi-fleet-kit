@@ -59,7 +59,7 @@ interface Harness {
 	ctx: Record<string, unknown>;
 }
 
-function activate(opts: { nudgeTool?: boolean } = {}): Harness {
+function activate(opts: { nudgeTool?: boolean; restartTool?: boolean } = {}): Harness {
 	const sent: Array<{ text: string; opts?: unknown }> = [];
 	const notified: string[] = [];
 	const newSessions: Array<Record<string, unknown>> = [];
@@ -71,6 +71,9 @@ function activate(opts: { nudgeTool?: boolean } = {}): Harness {
 	// the capability asks for it explicitly.
 	if (opts.nudgeTool === true) process.env.PI_NUDGE_TOOL = "1";
 	else delete process.env.PI_NUDGE_TOOL;
+	if (opts.restartTool === true) process.env.PI_RESTART_TOOL = "1";
+	else delete process.env.PI_RESTART_TOOL;
+	delete process.env.PI_RESTART_ALLOWED_FROM;
 	delete process.env.PI_NUDGE_TEXT;   // the default reason must never leak in from the shell
 	const pi = {
 		on: (event: string, handler: unknown) => { handlers[event] = handler as never; },
@@ -87,6 +90,7 @@ function activate(opts: { nudgeTool?: boolean } = {}): Harness {
 	};
 	const widgets: Array<{ key: string; lines: string[] }> = [];
 	let reloads = 0;
+	let shutdowns = 0;
 	const tools: Array<{ name: string }> = [];
 	const flags: Record<string, unknown> = {};
 	const ctx = {
@@ -95,6 +99,7 @@ function activate(opts: { nudgeTool?: boolean } = {}): Harness {
 		ui: { notify: (msg: string, _level?: string) => notified.push(msg), setWidget: (key: string, lines: string[]) => { widgets.push({ key, lines }); } },
 		newSession: (o: Record<string, unknown>) => { newSessions.push(o); return Promise.resolve({ cancelled: false }); },
 		reload: () => { reloads++; return Promise.resolve(); },
+		shutdown: () => { shutdowns++; },
 		// the branch: one user entry + one assistant entry — the reply body
 		sessionManager: { getBranch: () => [
 			{ type: "message", message: { role: "user", content: [{ type: "text", text: "the question" }] } },
@@ -106,6 +111,7 @@ function activate(opts: { nudgeTool?: boolean } = {}): Harness {
 		pi: pi as never, commands, sent, notified, newSessions, appended, handlers,
 		ctx: ctx as never, widgets, tools,
 		reloads: () => reloads,
+		shutdowns: () => shutdowns,
 	};
 }
 
@@ -1003,6 +1009,165 @@ test("the end of a schedule is an event, not an absence", { timeout: 10000 }, as
 			h.appended.some((x) => (x.data as { stopped?: string })?.stopped === "tick budget reached"),
 			"and the session records why",
 		);
+	} finally {
+		await h.handlers.session_shutdown();
+		delete process.env.PI_TRIGGER_DIR;
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+});
+
+// --- docs/restart.md: continue by default, fresh only on the exact form ----------
+
+const restartAsk = (body: string, over: Record<string, unknown> = {}) => envelope("pi-b", body, over);
+
+test("/restart dispatches our command and never ends the process itself", { timeout: 10000 }, async (t) => {
+	// The tick has no newSession and must not exit from an event handler: it records the
+	// request, the command owns the session decision, the marker and the shutdown.
+	t.mock.timers.enable({ apis: ["setInterval"] });
+	const { root, dirB } = makeFleet();
+	process.env.PI_TRIGGER_DIR = dirB;
+	const h = activate({ restartTool: true });
+	try {
+		await h.handlers.session_start(null, h.ctx);
+		const env = restartAsk("/restart\npolish the docs", { from: "pi-b" });
+		fs.writeFileSync(path.join(dirB, "inbox", `${env.id}.json`), JSON.stringify(env));
+		await runTicks(t, 1);
+		assert.equal(h.shutdowns(), 0, "the tick must not shut the process down");
+		const dispatched = h.sent.find((x) => x.text.startsWith("/pi-trigger restart"));
+		assert.ok(dispatched, `dispatched: ${JSON.stringify(h.sent.map((x) => x.text))}`);
+		assert.match(dispatched?.text ?? "", /^\/pi-trigger restart polish the docs$/, "CONTINUE is the default: no 'fresh' word");
+		assert.deepEqual(dispatched?.opts, { expandPromptTemplates: true });
+	} finally {
+		await h.handlers.session_shutdown();
+		delete process.env.PI_TRIGGER_DIR;
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test("/restart fresh is the only way to ask for a new session", { timeout: 10000 }, async (t) => {
+	t.mock.timers.enable({ apis: ["setInterval"] });
+	const { root, dirB } = makeFleet();
+	process.env.PI_TRIGGER_DIR = dirB;
+	const h = activate({ restartTool: true });
+	try {
+		await h.handlers.session_start(null, h.ctx);
+		const env = restartAsk("/restart fresh\nextension needs a new process", { from: "pi-b" });
+		fs.writeFileSync(path.join(dirB, "inbox", `${env.id}.json`), JSON.stringify(env));
+		await runTicks(t, 1);
+		assert.match(h.sent.find((x) => x.text.startsWith("/pi-trigger restart"))?.text ?? "", /restart fresh extension needs a new process/);
+	} finally {
+		await h.handlers.session_shutdown();
+		delete process.env.PI_TRIGGER_DIR;
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test("an ambiguous or reasonless restart is REFUSED, never guessed", { timeout: 10000 }, async (t) => {
+	t.mock.timers.enable({ apis: ["setInterval"] });
+	const { root, dirB } = makeFleet();
+	process.env.PI_TRIGGER_DIR = dirB;
+	const h = activate({ restartTool: true });
+	try {
+		await h.handlers.session_start(null, h.ctx);
+		for (const [body, label] of [
+			["/restart new\nwhy", "unknown form"],
+			["/restart --fresh\nwhy", "flag form"],
+			["/restart", "no reason"],
+		]) {
+			const env = restartAsk(body, { from: "pi-b" });
+			fs.writeFileSync(path.join(dirB, "inbox", `${env.id}.json`), JSON.stringify(env));
+			await runTicks(t, 1);
+			assert.equal(
+				h.sent.filter((x) => x.text.startsWith("/pi-trigger restart")).length,
+				0,
+				`${label}: nothing dispatched`,
+			);
+			assert.ok(h.notified.some((m) => /unrecognised restart form|needs a reason/.test(m)), `${label}: said why`);
+		}
+	} finally {
+		await h.handlers.session_shutdown();
+		delete process.env.PI_TRIGGER_DIR;
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test("a peer cannot restart an agent; the agent itself can", { timeout: 10000 }, async (t) => {
+	t.mock.timers.enable({ apis: ["setInterval"] });
+	const { root, dirB } = makeFleet();
+	process.env.PI_TRIGGER_DIR = dirB;
+	const h = activate({ restartTool: true });
+	try {
+		await h.handlers.session_start(null, h.ctx);
+		const peer = restartAsk("/restart\nbecause I said so", { from: "pi-a" });
+		fs.writeFileSync(path.join(dirB, "inbox", `${peer.id}.json`), JSON.stringify(peer));
+		await runTicks(t, 1);
+		assert.equal(h.sent.filter((x) => x.text.startsWith("/pi-trigger restart")).length, 0, "peer refused");
+		assert.ok(h.notified.some((m) => /may not restart this agent/.test(m)), `notified: ${h.notified}`);
+
+		const self = restartAsk("/restart\nmy own reason", { from: "pi-b" });
+		fs.writeFileSync(path.join(dirB, "inbox", `${self.id}.json`), JSON.stringify(self));
+		await runTicks(t, 1);
+		assert.equal(h.sent.filter((x) => x.text.startsWith("/pi-trigger restart")).length, 1, "self allowed");
+	} finally {
+		await h.handlers.session_shutdown();
+		delete process.env.PI_TRIGGER_DIR;
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test("the command writes the marker then shuts down, in that order", { timeout: 10000 }, async (t) => {
+	const { root, dirB } = makeFleet();
+	process.env.PI_TRIGGER_DIR = dirB;
+	const h = activate({ restartTool: true });
+	try {
+		await h.handlers.session_start(null, h.ctx);
+		await h.commands["pi-trigger"].handler("restart tidy the tree", h.ctx);
+		const marker = path.join(dirB, ".restart-request.pi-b");
+		assert.ok(fs.existsSync(marker), "marker written");
+		const body = JSON.parse(fs.readFileSync(marker, "utf8"));
+		assert.equal(body.agent, "pi-b");
+		assert.equal(body.fresh, false, "continue by default");
+		assert.equal(body.reason, "tidy the tree");
+		assert.equal(h.shutdowns(), 1, "and only then the process ends");
+	} finally {
+		await h.handlers.session_shutdown();
+		delete process.env.PI_TRIGGER_DIR;
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test("`restart fresh` switches session BEFORE writing the marker", { timeout: 10000 }, async (t) => {
+	const { root, dirB } = makeFleet();
+	process.env.PI_TRIGGER_DIR = dirB;
+	const h = activate({ restartTool: true });
+	try {
+		await h.handlers.session_start(null, h.ctx);
+		await h.commands["pi-trigger"].handler("restart fresh new process please", h.ctx);
+		assert.equal(h.newSessions.length, 1, "newSession ran first");
+		const body = JSON.parse(fs.readFileSync(path.join(dirB, ".restart-request.pi-b"), "utf8"));
+		assert.equal(body.fresh, true);
+		assert.equal(h.shutdowns(), 1);
+	} finally {
+		await h.handlers.session_shutdown();
+		delete process.env.PI_TRIGGER_DIR;
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test("the tool refuses a non-boolean `fresh` and never coerces it", { timeout: 10000 }, async (t) => {
+	const { root, dirB } = makeFleet();
+	process.env.PI_TRIGGER_DIR = dirB;
+	const h = activate({ restartTool: true });
+	try {
+		await h.handlers.session_start(null, h.ctx);
+		const tool = h.tools.find((x) => x.name === "restart") as unknown as {
+			execute: (id: string, args: Record<string, unknown>) => Promise<{ content: Array<{ text: string }> }>;
+		};
+		const out = await tool.execute("c1", { reason: "why not", fresh: "true" });
+		assert.match(out.content[0].text, /refused: `fresh` must be the boolean/);
+		assert.equal(h.sent.filter((x) => x.text.startsWith("/pi-trigger restart")).length, 0);
+		const ok = await tool.execute("c2", { reason: "fine" });
+		assert.match(ok.content[0].text, /restart \(continue\) requested/);
 	} finally {
 		await h.handlers.session_shutdown();
 		delete process.env.PI_TRIGGER_DIR;

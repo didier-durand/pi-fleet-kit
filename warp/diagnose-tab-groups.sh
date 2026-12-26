@@ -19,6 +19,26 @@ THRESHOLD="2026.09.16"   # first release with tab groups in launch configs
 NAME_EXPECTED="Pi workers"
 
 say() { printf '%s\n' "$*"; }
+
+# docs/restart.md D1: a tab config without the provenance line predates the wrapper, so its
+# tab cannot relaunch the agent — the one symptom is a restart that silently does nothing.
+report_wrapper_provenance() {
+	local dir="$1" f n=0 total=0
+	printf '%s\n' "— restart wrapper (docs/restart.md)"
+	for f in "$dir"/*.toml; do
+		[[ -e "$f" ]] || continue
+		total=$((total + 1))
+		if grep -q "generated-by: agent_watch" "$f"; then
+			printf '  %-28s wrapper\n' "$(basename "$f")"
+		else
+			printf '  %-28s NO WRAPPER (restart will not relaunch)\n' "$(basename "$f")"
+			n=$((n + 1))
+		fi
+	done
+	(( total == 0 )) && printf '  (no tab configs in %s)\n' "$dir"
+	(( n > 0 )) && printf '  → %s stale config(s): run tabs_install.sh, then reopen those tabs\n' "$n"
+	return 0
+}
 hdr() { printf '\n── %s\n' "$*"; }
 
 launch_dir() {

@@ -134,6 +134,10 @@ export default function (pi: ExtensionAPI) {
 	// which is what users saw. The directive therefore dispatches OUR command.
 	let newSessionPending = false;
 	let newSessionKickoff = "";
+	// A restart is a destructive verb: one pending request, dispatched as our own command
+	// (only a command context has newSession; shutdown exists everywhere but one path is
+	// simpler to reason about), and never guessed from an ambiguous directive.
+	let restartPending: { fresh: boolean; reason: string; from: string } | null = null;
 
 	let nudgeTimer: ReturnType<typeof setInterval> | undefined;
 	// several schedules may coexist (docs/nudge.md): each fires on its own cadence
@@ -471,6 +475,32 @@ export default function (pi: ExtensionAPI) {
 				requeueOrFail(d, claimed, { ...env, attempts: env.attempts + 1 });
 			}
 		};
+		// docs/restart.md: a restart is a directive, and the marker is the only signal the
+		// tab's loop reads. Refusal is explicit; nothing is guessed.
+		{
+			const rd = parseRestartDirective(env.body);
+			if (rd !== null) {
+				moveTo(claimed, path.join(d, "processed", path.basename(claimed)));
+				if (rd.kind === "refuse") {
+					ledgerAppend(d, env.id, "refused: unrecognised restart form");
+					if (ctx.hasUI) ctx.ui.notify(`[prompt-trigger] ${rd.why}`, "warning");
+					if (env.type === "request") writeReply(d, selfId, env, rd.why);
+					return;
+				}
+				const said = requestRestart(pi, ctx, rd.kind === "fresh", rd.reason, env.from ?? "");
+				ledgerAppend(d, env.id, `restart ${rd.kind}: ${said}`);
+				if (env.type === "request") {
+					writeReply(
+						d,
+						selfId,
+						env,
+						`restart ${rd.kind} requested — the tab relaunches this agent ${rd.kind === "fresh" ? "with a fresh session" : "continuing this session"} once it exits`,
+					);
+				}
+				return;
+			}
+		}
+
 		// R18: /reload is a DIRECTIVE — it never reaches the model as a prompt, and it
 		// costs no model call. A REQUEST is answered by the extension itself: waiting
 		// for a turn that will never happen is how a request times out into a failure.
@@ -558,6 +588,21 @@ export default function (pi: ExtensionAPI) {
 		if (!content) {
 			tryDelete(file);
 			return;
+		}
+
+		// Directive: /restart [fresh] — same contract, from a file the operator dropped.
+		{
+			const rd = parseRestartDirective(content);
+			if (rd !== null) {
+				tryDelete(file);
+				if (rd.kind === "refuse") {
+					pi.appendEntry("prompt-trigger", { event: "restart-refused", why: rd.why });
+					if (ctx.hasUI) ctx.ui.notify(`[prompt-trigger] ${rd.why}`, "warning");
+					return;
+				}
+				requestRestart(pi, ctx, rd.kind === "fresh", rd.reason, "operator");
+				return;
+			}
 		}
 
 		// Directive: /reload — reload extensions, skills, prompts and context files.
@@ -737,6 +782,110 @@ export default function (pi: ExtensionAPI) {
 		pi.sendUserMessage("/pi-trigger reload", { expandPromptTemplates: true } as never);
 	}
 
+	type RestartDirective =
+		| { kind: "continue" | "fresh"; reason: string }
+		| { kind: "refuse"; why: string }
+		| null;
+
+	/** `/restart` and `/restart fresh` — the exact forms. Anything else beginning with
+	 *  `/restart` is refused rather than guessed: a mis-read "continue" destroys work, and
+	 *  a mis-read "fresh" loses the conversation the request came from. */
+	function parseRestartDirective(text: string): RestartDirective {
+		const lines = text.split("\n");
+		const first = (lines[0] ?? "").trim();
+		if (!/^\/restart\b/i.test(first)) return null;
+		const reason = lines.slice(1).join("\n");
+		if (/^\/restart$/i.test(first)) return { kind: "continue", reason };
+		if (/^\/restart\s+fresh$/i.test(first)) return { kind: "fresh", reason };
+		return {
+			kind: "refuse",
+			why:
+				`unrecognised restart form: "${first.slice(0, 40)}" — accepted are exactly ` +
+				"`/restart` (continue) and `/restart fresh` (new session). Nothing was restarted.",
+		};
+	}
+
+	/** Write `.restart-request.<agent>` atomically. Returns false if it could not be written:
+	 *  exiting without it would be a crash, so the caller must refuse instead. */
+	function writeRestartMarker(fresh: boolean, reason: string): boolean {
+		if (!dir) return false;
+		const target = path.join(dir, `.restart-request.${selfId}`);
+		const tmp = `${target}.tmp-${process.pid}`;
+		const body = JSON.stringify(
+			{
+				agent: selfId,
+				request: fresh ? "restart-fresh" : "restart",
+				fresh,
+				reason,
+				session: sessionId,
+				requested_at: Math.floor(Date.now() / 1000),
+				restarts_last_hour: 0,
+			},
+			null,
+			2,
+		);
+		try {
+			fs.writeFileSync(tmp, body);
+			fs.renameSync(tmp, target);
+			return true;
+		} catch {
+			try {
+				fs.unlinkSync(tmp);
+			} catch {
+				/* nothing to clean */
+			}
+			return false;
+		}
+	}
+
+	/** Dispatch our own `/pi-trigger restart` — the command owns newSession, the marker and
+	 *  the shutdown, so there is exactly one path that can end this process. */
+	function fireRestart(pi: ExtensionAPI, ctx: ExtensionContext): void {
+		if (restartPending === null) return;
+		const { fresh, reason } = restartPending;
+		restartPending = null;
+		const oneLine = reason.replace(/\s+/g, " ").trim();
+		pi.appendEntry("prompt-trigger", { event: "restart-dispatched", fresh, reason: oneLine, at: Date.now() });
+		pi.sendUserMessage(
+			`/pi-trigger restart${fresh ? " fresh" : ""} ${oneLine}`,
+			{ expandPromptTemplates: true } as never,
+		);
+	}
+
+	/** Record a restart request: coalesced, deferred while a turn runs, refused without a reason. */
+	function requestRestart(
+		pi: ExtensionAPI,
+		ctx: ExtensionContext,
+		fresh: boolean,
+		reason: string,
+		from: string,
+	): string {
+		const why = reason.replace(/\s+/g, " ").trim();
+		if (!why) {
+			return "/restart needs a reason: put it on the lines after the directive (it travels into the marker and the session)";
+		}
+		if (process.env.PI_RESTART_TOOL !== "1") {
+			return "restart is not enabled for this agent (PI_RESTART_TOOL=1) — nothing was requested";
+		}
+		if (restartPending !== null) {
+			if (ctx.hasUI) ctx.ui.notify("[prompt-trigger] a restart is already pending — ignored", "warning");
+			return "a restart is already pending";
+		}
+		const allowed = (process.env.PI_RESTART_ALLOWED_FROM ?? "")
+			.split(/[,\s]+/)
+			.filter(Boolean);
+		if (from !== "" && from !== selfId && from !== "operator" && !allowed.includes(from)) {
+			pi.appendEntry("prompt-trigger", { event: "restart-refused", why: "not allowed to restart this agent", from });
+			if (ctx.hasUI) ctx.ui.notify(`[prompt-trigger] ${from} may not restart this agent`, "warning");
+			return `refused: ${from} is not allowed to restart ${selfId} (PI_RESTART_ALLOWED_FROM)`;
+		}
+		restartPending = { fresh, reason: why, from };
+		pi.appendEntry("prompt-trigger", { event: "restart-requested", fresh, reason: why, from, at: Date.now() });
+		if (!nudgeBusy) fireRestart(pi, ctx);
+		else if (ctx.hasUI) ctx.ui.notify("[prompt-trigger] restart requested — runs when the agent settles", "info");
+		return fresh ? "restart (fresh session) requested" : "restart (continue) requested";
+	}
+
 	/** Dispatch our own `/new` command — the only place newSession() exists. */
 	function fireNewSession(pi: ExtensionAPI, ctx: ExtensionContext): void {
 		if (!newSessionPending) return;
@@ -854,6 +1003,23 @@ export default function (pi: ExtensionAPI) {
 		uiCtx = ctx; // the footer widget renders from this context
 		// the nudge is independent of the mailbox: it runs whenever PI_NUDGE_MINUTES is
 		// set, and only its PERSISTENCE needs the exchange dir (docs/nudge.md)
+		// D3 (docs/restart.md): the file is INTENT, the env is CAPABILITY. A capability
+		// removed at the next start must not silently orphan schedules — keep them, do not
+		// tick, and say so once.
+		if (nudgeConfig === null) {
+			const kept = dir ? loadNudgeStates(dir) : [];
+			if (kept.length > 0) {
+				nudgeStates = kept;
+				pi.appendEntry("prompt-trigger-nudge", { event: "schedules-kept", count: kept.length, reason: "capability off" });
+				if (ctx.hasUI) {
+					ctx.ui.notify(
+						`[prompt-trigger] ${kept.length} nudge schedule(s) persisted, nudge capability off — not ticking`,
+						"warning",
+					);
+				}
+				renderMailStatus();
+			}
+		}
 		if (nudgeConfig !== null) {
 			const resumed = dir ? loadNudgeStates(dir) : [];
 			if (resumed.length > 0) {
@@ -922,6 +1088,9 @@ export default function (pi: ExtensionAPI) {
 	pi.on("agent_settled", async (_event, ctx) => {
 		// the documented place to send a command from a handler; a reload requested
 		// mid-turn must wait until nothing is running (Pi cannot reload while it is)
+		// Restart first, deliberately: it is terminal (the process ends), so a pending
+		// reload or /new would be work done for a session that is about to stop existing.
+		if (restartPending !== null) fireRestart(pi, ctx);
 		if (newSessionPending) fireNewSession(pi, ctx);
 		if (reloadPending) fireReload(pi, ctx);
 	});
@@ -1058,12 +1227,76 @@ export default function (pi: ExtensionAPI) {
 		});
 	}
 
+	// The model-callable restart (RESTART_TOOL): autonomy needs it, since a slash command is
+	// not callable from a turn. It records intent and returns; the dispatch happens on
+	// agent_settled so a restart never interrupts the turn that asked for it.
+	if (process.env.PI_RESTART_TOOL === "1") {
+		pi.registerTool({
+			name: "restart",
+			label: "restart",
+			description:
+				"Restart this agent's process in its own tab. Continues the current session unless " +
+				"fresh is exactly true. A reason is mandatory.",
+			parameters: Type.Object({
+				reason: Type.String(),
+				fresh: Type.Optional(Type.Boolean()),
+			}),
+			execute: async (_id: string, args: { reason?: string; fresh?: unknown }) => {
+				const toolResult = (text: string) => ({ content: [{ type: "text" as const, text }], details: {} });
+				if (args?.fresh !== undefined && typeof args.fresh !== "boolean") {
+					pi.appendEntry("prompt-trigger", { event: "restart-refused", why: "fresh was not a boolean", got: typeof args.fresh });
+					return toolResult(
+						"refused: `fresh` must be the boolean true or false — a string like \"true\" is not consent. Nothing was restarted.",
+					);
+				}
+				const r = requestRestart(pi, uiCtx ?? ({} as ExtensionContext), args?.fresh === true, String(args?.reason ?? ""), "");
+				pi.appendEntry("prompt-trigger", { event: "restart-tool", fresh: args?.fresh === true, result: r });
+				return toolResult(r);
+			},
+		});
+	}
+
 	pi.registerCommand("pi-trigger", {
 		description: "Mailbox activity: messages sent / received / failed (usage: /pi-trigger [list])",
 		handler: (async (args: string, ctx: ExtensionCommandContext) => {
 			const parts = args.trim().split(/\s+/).filter(Boolean);
 			const sub = parts[0] || "list";
 
+			if (sub === "restart") {
+				// TERMINAL. Order is the contract (docs/restart.md R3/R6): session decision,
+				// then the marker, then the exit. Exiting without a marker would be a crash.
+				const fresh = (parts[1] ?? "").toLowerCase() === "fresh";
+				const rest = parts.slice(fresh ? 2 : 1).join(" ").trim();
+				if (!rest) {
+					ctx.ui.notify("[prompt-trigger] restart needs a reason after the form", "error");
+					return;
+				}
+				if (fresh) {
+					if (typeof ctx.newSession !== "function") {
+						ctx.ui.notify("[prompt-trigger] a fresh restart is unavailable in this runtime", "error");
+						return;
+					}
+					const res = (await ctx.newSession({})) as { cancelled?: boolean } | undefined;
+					if (res?.cancelled) {
+						ctx.ui.notify("[prompt-trigger] restart cancelled: the new session was not created", "warning");
+						return;
+					}
+				}
+				if (!writeRestartMarker(fresh, rest)) {
+					ctx.ui.notify(
+						"[prompt-trigger] restart refused: the marker could not be written (no exchange dir?) — nothing was stopped",
+						"error",
+					);
+					return;
+				}
+				pi.appendEntry("prompt-trigger", { event: "restart", fresh, reason: rest, at: Date.now() });
+				if (typeof ctx.shutdown === "function") {
+					ctx.shutdown();
+					return;
+				}
+				ctx.ui.notify("[prompt-trigger] restart unavailable in this runtime", "error");
+				return;
+			}
 			if (sub === "new") {
 				// the ONLY place newSession() exists (ExtensionCommandContext). The
 				// kickoff goes through withSession, so it lands in the NEW session.

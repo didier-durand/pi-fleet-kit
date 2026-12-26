@@ -359,6 +359,20 @@ if [[ -f "$COMPOSE_EXTRA" ]]; then
   echo "Extra skills: $(grep -c -- '- ' "$COMPOSE_EXTRA" 2>/dev/null || echo 0) mount(s) from $(basename "$COMPOSE_EXTRA")"
 fi
 
+# --- 1c. Stale tab configs cannot relaunch (docs/restart.md D1) --------------
+# A config installed before the wrapper runs agent_run.sh directly, so its tab dies with
+# the agent and a restart request silently does nothing. Name it here, once, instead of
+# letting the operator discover it when a restart does not happen.
+if (( ! NO_INSTALL )) || [[ -n "${TAB_CONFIGS_DIR:-}${PI_TAB_CONFIGS_DIR:-}" ]]; then
+  cfg_dir="${TAB_CONFIGS_DIR:-${PI_TAB_CONFIGS_DIR:-$(default_tab_configs_dir)}}"
+  stale=0
+  for f in "$cfg_dir"/*.toml; do
+    [[ -e "$f" ]] || continue
+    grep -q "generated-by: agent_watch" "$f" || stale=$((stale + 1))
+  done
+  (( stale > 0 )) && echo "warning: $stale tab config(s) predate the restart wrapper — run tabs_install.sh, then reopen those tabs"
+fi
+
 # --- 2. Open one tab per agent ----------------------------------------------
 
 # Bring the running Warp window to the front (no new window, no new tab).
