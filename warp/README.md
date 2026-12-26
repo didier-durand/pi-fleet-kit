@@ -298,11 +298,18 @@ Consequences, so nobody repeats the search:
   `mdfind` is not evidence either way; the `ls` above is.
 - The Scripting toggle is therefore downstream: it cannot enable a surface the build does not
   contain. Check the bundle first, the settings pane second.
-- Not established: whether Preview, dogfood or Linux builds ship it. The same `ls` on one of
-  those settles it.
+- **Preview is not a candidate either.** `script/macos/bundle` gates the feature per channel: only
+  `RELEASE_CHANNEL = dev` adds `warp_control_cli` to `FEATURES`, and the wrapper is written only
+  when that feature is present. Preview and Stable both omit it. So the trigger is not "a wrapper
+  appears on Stable" — that is a proxy — but **`warp_control_cli` being enabled for a public
+  channel**.
+- There is **no standalone package** to install either: no cask, formula, npm or apt entry (Oz has
+  all four) and no release assets. A standalone build target (`--artifact warpctrl`) exists but
+  hard-errors without the feature and needs a running feature-enabled app to serve requests, so
+  it is not a way around the gate.
 
-If a future Stable build ships the wrapper, this is what becomes possible, in the order worth
-building it:
+If `warp_control_cli` is ever enabled for a public channel, this is what becomes possible, in the
+order worth building it:
 
 | First | Why |
 |---|---|
