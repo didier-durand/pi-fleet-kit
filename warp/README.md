@@ -269,6 +269,37 @@ Newly added files appear in the `+` menu automatically — no restart needed.
 - Tip: right-click any tab in Warp and choose **Save as new config** to
   capture its current state as a new `.toml`.
 
+### Restarting one agent, and why there is no `--fresh`
+
+Warp exposes **no API to enumerate tabs, close a tab, or re-exec a process in a tab**.
+`warp://tab_config` and `warp://launch` can only *open*. Three consequences, all by
+platform limit rather than by omission:
+
+| Asked for | Reality |
+|---|---|
+| "restart the agent in the tab it already has" | **not expressible** — the tab's process *is* the attached docker client; stopping the container ends it and nothing can re-run it from outside |
+| "`--fresh`: close the fleet tabs first" | **not expressible** — nothing can close a tab, and tab titles are not readable |
+| "skip tabs the fleet did not create, by title" | **not expressible** — no titles |
+
+So the fleet does the two things it *can* do, and says so:
+
+```bash
+./warp/agent_run.sh --stop pi-review-2      # end that agent's container
+./warp/agents_start.sh pi-review-2          # open its tab (new tab, canonical slot)
+```
+```bash
+./warp/agents_start.sh -R                   # the whole fleet: stop every container,
+                                            # reopen in canonical order
+```
+
+`-R` is the closest equivalent to "close and reopen": every container is stopped, every
+tab is opened fresh, and **the old tabs are left dead on screen** — the script prints that,
+because a finished process in a tab looks exactly like a crash. Close them by hand.
+
+What *is* idempotent: **no second tab is ever opened for an agent** that is running or
+mid-launch (`warp/fleet_claim.sh`): a repeated start is a no-op in containers, and the
+summary reports why each agent was skipped rather than calling them all "already running".
+
 ### Tab order is fixed, and it is a property of the fleet
 
 Warp can only **append** tabs, so the tab order IS the order the launcher opens them

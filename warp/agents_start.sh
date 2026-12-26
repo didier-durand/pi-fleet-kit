@@ -421,6 +421,10 @@ echo
 echo "Opening agent tab(s) in Warp (skipping agents running or just launched):"
 opened=0
 skipped=0
+skip_running=0
+skip_launching=0
+skip_debounce=0
+skip_deferred=0
 GROUP_PENDING=0
 if worker_group_wanted; then GROUP_PENDING=1; fi
 GROUP_DONE=0
@@ -481,23 +485,23 @@ open_worker_group() {
 for agent in "${agents[@]}"; do
   if agent_running "$agent"; then
     echo "  skipped:  $agent (already running in an open tab)"
-    skipped=$((skipped + 1))
+    skipped=$((skipped + 1)); skip_running=$((skip_running + 1))
     continue
   fi
   if being_launched "$agent"; then
     echo "  skipped:  $agent (a tab is launching it right now — $(fc_claim_owner "$HB_DIR" "$agent"))"
-    skipped=$((skipped + 1))
+    skipped=$((skipped + 1)); skip_launching=$((skip_launching + 1))
     continue
   fi
   if recently_launched "$agent"; then
     echo "  skipped:  $agent (a tab was opened <${LAUNCH_DEBOUNCE}s ago — still booting)"
-    skipped=$((skipped + 1))
+    skipped=$((skipped + 1)); skip_debounce=$((skip_debounce + 1))
     continue
   fi
   # the pool is opened as ONE group after this loop (see the order note above)
   if (( GROUP_PENDING )) && [[ "$agent" == pi-worker-* ]]; then
     echo "  deferred: $agent (opened with the \"$LAUNCH_CONFIG_NAME\" group at the end)"
-    skipped=$((skipped + 1))
+    skipped=$((skipped + 1)); skip_deferred=$((skip_deferred + 1))
     continue
   fi
   uri="warp://tab_config/${agent//-/_}"
@@ -544,10 +548,24 @@ if (( REORDER )); then
   echo "Reorder done. New tabs are in compose.yml order at the end of the bar —"
   echo "close any old agent tabs left over (they now show a finished process)."
 elif (( opened == 0 )); then
-  echo "All requested agents are already running — focusing Warp (no new tabs)."
+  echo "Nothing to do: every requested agent already has a running container — focusing"
+  echo "Warp. No tab was opened, and none was closed (Warp cannot close a tab)."
   focus_warp
 else
-  echo "Done: $opened started, $skipped skipped (already running)."
+  # Truthful by construction: the fleet never opens a second tab for one agent, and
+  # it cannot close a tab at all — so the line reports the reasons it HAS, and says
+  # out loud what it did NOT do (warp/README.md, "Restarting one agent").
+  reasons=""
+  sep=""
+  if (( skip_running ));   then reasons="${reasons}${sep}${skip_running} running";        sep=", "; fi
+  if (( skip_launching )); then reasons="${reasons}${sep}${skip_launching} launching now"; sep=", "; fi
+  if (( skip_debounce ));  then reasons="${reasons}${sep}${skip_debounce} opened moments ago"; sep=", "; fi
+  if (( skip_deferred ));  then reasons="${reasons}${sep}${skip_deferred} in the worker group"; sep=", "; fi
+  why=""
+  if [ -n "$reasons" ]; then why=" ($reasons)"; fi
+  echo "Done: $opened opened, $skipped skipped${why}."
+  echo "Nothing was closed: Warp cannot close a tab. Existing tabs stay where they are,"
+  echo "and a tab whose container was stopped now shows a finished process — close it by hand."
   if (( GROUP_DONE )); then
     echo "The worker pool is grouped (\"$LAUNCH_CONFIG_NAME\") in its own window."
     echo "Placement: every other agent opened in the ACTIVE window; the pool opened"
