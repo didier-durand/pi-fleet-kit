@@ -490,11 +490,17 @@ export default function (pi: ExtensionAPI) {
 				const said = requestRestart(pi, ctx, rd.kind === "fresh", rd.reason, env.from ?? "");
 				ledgerAppend(d, env.id, `restart ${rd.kind}: ${said}`);
 				if (env.type === "request") {
+					// The reply carries the OUTCOME. It used to carry a hard-coded
+					// "requested —", so a refusal (wrong sender, capability off, already
+					// pending, no reason) was answered with a sentence describing a restart
+					// that had not been requested at all.
 					writeReply(
 						d,
 						selfId,
 						env,
-						`restart ${rd.kind} requested — the tab relaunches this agent ${rd.kind === "fresh" ? "with a fresh session" : "continuing this session"} once it exits`,
+						said.startsWith("refused")
+							? said
+							: `restart ${rd.kind} requested — the tab relaunches this agent ${rd.kind === "fresh" ? "with a fresh session" : "continuing this session"} once it exits`,
 					);
 				}
 				return;
@@ -1250,7 +1256,12 @@ export default function (pi: ExtensionAPI) {
 					);
 				}
 				const r = requestRestart(pi, uiCtx ?? ({} as ExtensionContext), args?.fresh === true, String(args?.reason ?? ""), "");
-				pi.appendEntry("prompt-trigger", { event: "restart-tool", fresh: args?.fresh === true, result: r });
+				pi.appendEntry("prompt-trigger", {
+					event: "restart-tool",
+					fresh: args?.fresh === true,
+					reason: String(args?.reason ?? ""),
+					result: r,
+				});
 				return toolResult(r);
 			},
 		});

@@ -61,10 +61,18 @@ const sent = [];
 const handlers = {};
 activate({
 	on: (e, h) => { handlers[e] = h; },
-	sendUserMessage: (text) => { sent.push(text); },
+	sendUserMessage: (text, opts) => { sent.push(text); void opts; },
 	appendEntry: () => {},
 	registerCommand: () => {},
+	// capabilities are gated by env; this harness declares "none" rather than inheriting
+	// the shell's (every fleet agent carries PI_NUDGE_TOOL=1 and PI_RESTART_TOOL=1, and a
+	// missing registerTool made these race scenarios fail with a TypeError)
+	registerTool: () => () => {},
+	registerFlag: () => {},
+	getFlag: () => undefined,
 });
+delete process.env.PI_RESTART_TOOL;
+delete process.env.PI_NUDGE_TOOL;
 const ctx = { hasUI: true, ui: { notify: () => {} }, newSession: () => Promise.resolve() };
 
 function dropPrompt(name, content) {
