@@ -1,24 +1,31 @@
 ---
-name: check-fleet-config
+name: drive-fleet-status
 description: >
-  Verify that every fleet agent runs the versions the repository says it should:
-  the Pi binary, each loaded extension, and each mounted skill, compared against
-  the repo headers and against the per-service assignment in compose.yml. Use
-  when validating a rollout, after a restart or image pull, when an agent behaves
-  inconsistently with the rest, when a skill or extension version is in doubt, or
-  when the operator asks whether the fleet is up to date.
+  Drive the fleet's status and prove it: broadcast a request to every agent (a
+  restart, a version report, a proof collection), collect the answers from the
+  exchange directory, and verify the result against artefacts rather than against
+  consensus — the Pi binary, each extension, each mounted skill and each service's
+  assignment in compose.yml. Use when validating a rollout, rolling out a new
+  extension or image, restarting agents from a message, when an agent behaves
+  inconsistently with the rest, or when the operator asks whether the fleet is up
+  to date.
 ---
 
-# Check the fleet's configuration
+# Drive and verify the fleet's status
 
-Skill version: 1.0.0 (semver — matches tag skill-check-fleet-config-1.0.0)
+Skill version: 2.0.0 (semver — matches tag skill-drive-fleet-status-2.0.0)
 Author: Didier Durand
 Date: 2026-12-26
 
 ## Purpose
 
-Answer "is every agent on the version the repo says?" with evidence, and answer it
-per-agent instead of by consensus. Three things are checked, against two authorities:
+Answer, per agent and with evidence: *is this agent running what the repository
+declares, and is it alive in the state I think?* — and, when the answer requires
+action, drive the fleet to that state (restart, reload) instead of asking the
+operator to do it by hand.
+
+The authority is always the **repository** and the **artefact on disk**, never the
+fleet's own average and never an agent's inference about itself.
 
 | What | Compared against |
 |---|---|
@@ -71,7 +78,53 @@ Your own container's mounts are visible: `ls /repo-skills /repo-extensions` and 
 A mismatch here means **your container predates the last recreate**, and the fleet
 answer will be misleading until it is fixed — report that before broadcasting.
 
-### 3. Broadcast one request per agent
+### 2b. Version gate — do this BEFORE asking for behaviour
+
+A missing behaviour on an agent whose component predates the feature is **not a
+defect and not a finding**: it is an old container. Read the component's version first
+and compare it with the repo header and the merge date of the feature:
+
+```bash
+grep -m1 '"version"' /repo-extensions/<ext>/package.json      # what the agent runs
+grep -m1 '^Skill version:' skills/<skill>/SKILL.md            # what it should run
+git log -1 --format=%cI <the commit that added the feature>   # when it landed
+```
+
+A container older than that commit **cannot** implement the feature. Say so, name the
+fix (`agent_run.sh --stop <agent>` then `agents_start.sh <agent>`), and stop
+diagnosing the mechanism — two agents produced plausible mechanism theories where the
+answer was a version field they had themselves reported an hour earlier.
+
+### 3. Broadcast one request per agent — two rounds, never one
+
+**Round 1 asks for the action and an immediate acknowledgement.** It must be quick to
+judge, so every reply carries two things the sender needs to decide what to do next:
+
+```text
+STATUS: <RESTARTING | DONE | NOT-ENABLED | ERROR>
+EXT: <component name> <version it is running>
+```
+
+`STATUS` tells you the request landed; `EXT` tells you whether it *could* land. An
+`NOT-ENABLED` or a version older than the feature ends that agent's thread in one
+round-trip instead of two.
+
+**Round 2 asks only for proofs, only from agents that acknowledged**, and only after
+their relaunch. A proof requested in round 1 always returns "not yet" — honestly,
+and uselessly (see the traps below).
+
+Message shape that survives both parsers:
+
+```text
+/restart <the reason>            ← line 1: the directive is only parsed here
+Author: <agent> (<type> - <version>)   ← line 2: attribution, never first for a directive
+```
+
+Putting the Author line first — as every other artefact requires — makes the memo
+arrive as ordinary prose, and a capable model will then act on it its own way. That is
+not a failure of the model; it is a failure of the message.
+
+### 3b. Broadcast one request per agent
 
 Ask for values that can be compared without knowing the sender:
 
@@ -133,6 +186,49 @@ A table of agents × (pi, extensions, skills, assignment) with each cell `ok`,
 `MISMATCH(got→want)`, or `—` for could-not-check, then a short list of deltas. Fix
 nothing: a repair hides the fact that the rollout was uneven, which is the thing the
 operator wanted to know.
+
+## Measuring a restart — three proofs, and two traps
+
+An agent that has been restarted cannot testify to it from the outside; these are
+the three artefacts that can be checked, in increasing specificity:
+
+| Proof | Command | Proves | Cannot prove |
+|---|---|---|---|
+| sandbox age | `echo $(( $(date +%s) - $(stat -c %Y /proc/1) ))` | *a* restart happened, recently | which mechanism, or that *this* request caused it |
+| session entry | `grep -o '"customType":"prompt-trigger","data":{"event":"restart[^}]*}' "$PI_SESSION_FILE"` | intent was recorded, with reason and `fresh` | that anything happened |
+| consumed marker | `ls -t /exchange/"$PI_AGENT_ID"/.restart-consumed.* \| head -1` | **the wrapper relaunched it in place** | why (session entry) |
+
+**Trap 1 — `/proc/uptime` is the machine, not the sandbox.** The kernel is shared;
+`/proc/uptime` reports the host's uptime and can never show a container restart.
+`pid 1`'s start time is the per-sandbox fact. (Learned by being told so by four
+agents who ran the command I gave them and reported that it could not mean what I
+said it meant.)
+
+**Trap 2 — never compare your pending state with another agent's completed one.**
+Five agents reported `NO CONSUMED MARKER` truthfully from a snapshot taken seconds
+before their own relaunch, one of them strengthened by observing that *other*
+agents' markers existed — which is not a comparison at different lifecycle points,
+it is two different moments.
+
+**Trap 3 — theorise last.** When a behaviour is missing, read the component's version
+before proposing a mechanism. Two agents explained the mailbox as the wrong channel
+when their extension simply predated the feature.
+
+**Therefore the protocol is two messages, never one:**
+
+```text
+message 1   /restart <reason>          ← the directive MUST be line 1 (see below)
+message 2   (after the relaunch) prove it
+```
+
+A proof asked in the same message as the request will always answer "not yet" and be
+honest and useless.
+
+**Directive lines vs the Author line.** Every skill in this fleet requires the Author
+line first; a `/restart` directive must be the *first* line to be parsed. They cannot
+both be first. Put the directive on line 1 and the Author line immediately after —
+otherwise the memo arrives as ordinary prose and the model may act on it its own way
+(which is how a tool call, not a directive, produced twelve correct restarts).
 
 ## Bars
 

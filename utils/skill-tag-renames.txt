@@ -12,3 +12,4 @@ github-best-practices         -> best-practices-github
 web-research                  -> research-web
 publishing-best-practices     -> best-practices-publishing
 apply-pull-request            -> apply-pull-request-review
+check-fleet-config              -> drive-fleet-status

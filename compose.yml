@@ -85,7 +85,7 @@ services:
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/message-agent:/repo-skills/message-agent:ro
       # Python house standard (best-practices-python):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/best-practices-python:/repo-skills/best-practices-python:ro
-      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/check-fleet-config:/repo-skills/check-fleet-config:ro
+      - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/skills/drive-fleet-status:/repo-skills/drive-fleet-status:ro
       # Read-only repo mount: extensions stay one git pull away from all
       # agents (git-status is loaded via --extension below):
       - ${PI_FLEET_KIT_HOME:-$HOME}/pi-fleet-kit/extensions:/repo-extensions:ro
@@ -148,7 +148,7 @@ services:
        "--skill", "/repo-skills/build-skill",
        "--skill", "/repo-skills/best-practices-github",
        "--skill", "/repo-skills/best-practices-python",
-       "--skill", "/repo-skills/check-fleet-config",
+       "--skill", "/repo-skills/drive-fleet-status",
        "--skill", "/repo-skills/message-agent"]
     # Uncomment to reach MCP servers or services running on the host:
     # extra_hosts:

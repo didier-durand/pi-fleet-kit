@@ -49,7 +49,7 @@ flowchart TD
         BSK["build-skill"]
         HW["hello-world"]
         RW["research-web"]
-        CFG["check-fleet-config"]
+        CFG["drive-fleet-status"]
         WCD["write-competitive-dossier"]
     end
 
