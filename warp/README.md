@@ -271,15 +271,40 @@ Newly added files appear in the `+` menu automatically — no restart needed.
 
 ### Restarting one agent, and why there is no `--fresh`
 
-Warp exposes **no API to enumerate tabs, close a tab, or re-exec a process in a tab**.
-`warp://tab_config` and `warp://launch` can only *open*. Three consequences, all by
-platform limit rather than by omission:
+**No URI action closes, moves or renames a tab** — `warp://tab_config` and `warp://launch`
+can only *open*. Three consequences, all by platform limit rather than by omission:
 
 | Asked for | Reality |
 |---|---|
 | "restart the agent in the tab it already has" | **not expressible** — the tab's process *is* the attached docker client; stopping the container ends it and nothing can re-run it from outside |
 | "`--fresh`: close the fleet tabs first" | **not expressible** — nothing can close a tab, and tab titles are not readable |
 | "skip tabs the fleet did not create, by title" | **not expressible** — no titles |
+
+Warp **ships** a local control CLI, `warpctrl`, in stable since release `2026.06.24`: `tab.list`,
+`tab.close`, `tab.move`, `tab.rename`, plus window/pane equivalents — gated behind
+**Settings → Scripting**, which is off by default on Stable/Preview/OSS/Integration
+(`warpdotdev/warp`, `specs/warp-control-cli/PRODUCT.md`; changelog `2026.06.24`).
+
+It is **not a binary on `PATH` and not inside an `.app` bundle as a file named `warpctrl`**: it
+is a control mode served by the running Warp app, invoked through a per-channel wrapper that is
+installed only by **Command Palette → "Install Warp Control CLI command"** (or the same control
+under Settings → Scripting). `mdfind -name warpctrl` therefore finds nothing even when the
+feature is present — a negative Spotlight hit is not evidence of absence.
+
+On the machine this fleet runs on, that install step has not been performed and the Scripting
+pane has not been confirmed, so the limits above stand **today**. Once it is installed and
+enabled, this is what becomes possible, in the order worth building it:
+
+| First | Why |
+|---|---|
+| `tab.move` | repairs order **without `-R`** — no agent's turn killed to sort the bar |
+| `tab.rename` | identity by our own marker instead of a title heuristic |
+| `tab.close` | `--fresh` and a truthful `closed K` — each close **verified** with `tab.list`, because Warp's own warnings (running process, unsaved file, shared session) can *cancel* a close |
+
+Until then, `-R` remains the order tool and old tabs are closed by hand. **Boundary, unchanged:**
+`warpctrl` is same-user only with no inside/outside distinction, so an agent with host-exec on
+the launcher host could close the operator's tabs — fleet agents run in containers without the
+CLI and without host loopback, and must stay that way.
 
 So the fleet does the two things it *can* do, and says so:
 
