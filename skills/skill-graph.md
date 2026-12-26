@@ -49,10 +49,12 @@ flowchart TD
         BSK["build-skill"]
         HW["hello-world"]
         RW["research-web"]
+        CFG["check-fleet-config"]
         WCD["write-competitive-dossier"]
     end
 
     PA --> MSG
+    CFG --> MSG
 
     WS --> RW
     WCD --> RW
