@@ -49,11 +49,13 @@ flowchart TD
         BSK["build-skill"]
         HW["hello-world"]
         RW["research-web"]
+        WCD["write-competitive-dossier"]
     end
 
     PA --> MSG
 
     WS --> RW
+    WCD --> RW
     WS --> PA
     WS --> RDG
     WIP --> WS

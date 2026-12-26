@@ -165,3 +165,4 @@ the user or target audience dictates otherwise:
 
 - `best-practices-publishing`
 - `write-specifications`
+- `write-competitive-dossier`
