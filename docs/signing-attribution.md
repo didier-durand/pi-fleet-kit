@@ -43,6 +43,23 @@ The fix is one line at boot, in the agent's **own ephemeral keyring**
 gpg --quick-set-primary-uid "$KEY_FPR" "$MY_UID"   # MY_UID = this agent's uid on the key
 ```
 
+```text
+⚠ The uid must be matched LITERALLY. The first implementation used
+
+    awk '$1=="uid" && $0 ~ e'          # e = durand.didier+pi-testing-1@gmail.com
+
+  where '+', '.', '(' and friends are REGEX metacharacters. A plus-addressed
+  identity therefore matched NO uid at all — not even its own — so MY_UID was
+  empty, the guard skipped the set-primary step, and every agent signed with the
+  key export's built-in primary uid (pi-review-2's). Silent, and it survived
+  several days of pushes because the signature itself was valid.
+
+  utils/gpg-own-uid.awk uses index($0, e) > 0; tests/signing-uid.test.sh pins
+  both the positive (own identity) and the negative (a neighbour, and the '.'
+  wildcard case). The entrypoint now also VERIFIES the result and warns when the
+  primary uid is not the agent's own address.
+```
+
 Consequences worth knowing:
 
 - **It is per boot, per container.** Each agent's keyring marks its own uid

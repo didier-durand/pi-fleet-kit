@@ -13,7 +13,7 @@ description: >
 
 # Drive and verify the fleet's status
 
-Skill version: 2.0.0 (semver — matches tag skill-drive-fleet-status-2.0.0)
+Skill version: 2.1.0 (semver — matches tag skill-drive-fleet-status-2.1.0)
 Author: Didier Durand
 Date: 2026-12-26
 
@@ -94,6 +94,21 @@ A container older than that commit **cannot** implement the feature. Say so, nam
 fix (`agent_run.sh --stop <agent>` then `agents_start.sh <agent>`), and stop
 diagnosing the mechanism — two agents produced plausible mechanism theories where the
 answer was a version field they had themselves reported an hour earlier.
+
+### 2c. Identity audit — an agent can be version-current and still misattributed
+
+Every commit carries a `Signed-By`, and it is set from the keyring's **primary uid**, not from
+`git config user.email`. Ask each agent for both and compare:
+
+```bash
+git config user.email
+gpg --with-colons --list-keys | awk -F: '$1=="uid" {print $10; exit}'
+```
+
+A mismatch means every commit that agent makes is attributed to whoever owns that uid — a
+correctness problem that no version check catches, because the signature is *valid* and the
+version is current. It is the same class as a reply that reports intent instead of outcome:
+the artefact says one thing and the label says another.
 
 ### 3. Broadcast one request per agent — two rounds, never one
 
