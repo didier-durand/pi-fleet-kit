@@ -238,6 +238,7 @@ Notes that matter in practice:
 | `warp/diagnose-tab-groups.sh` | report tab configs without the provenance line (D1) |
 | `warp/agents_start.sh` | unchanged (no reap pass; `-R` keeps working) |
 | `tests/restart.test.sh` | directive semantics: marker-then-shutdown order, deferral, refusal paths |
+| `utils/gen-fleet-registry.sh` | `Restart` column, so the capability is visible per agent (D4-era lesson: a fleet-wide switch that is invisible gets assumed) |
 | `tests/agent-watch.test.sh` | the loop with a stub `agent_run.sh`: relaunch on marker, exit on stop, stale marker ignored, backoff, exit-code preservation |
 
 **Not needed, and deliberately not built:** `--watch`, `--reap`, a reaper script, a LaunchAgent,
