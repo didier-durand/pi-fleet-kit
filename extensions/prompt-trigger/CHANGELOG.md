@@ -1,38 +1,121 @@
-## [0.8.0] - 2026-12-24 — nudge: a self-triggered prompt on an interval
+# Changelog
 
-Integrates `pi-personal`'s proposed `interval-nudge` extension as a feature of this
-one, instead of shipping a second extension beside it (design: `docs/nudge.md`).
+## [0.9.4] - 2026-12-26 — every nudge refusal says what ARRIVED (#35)
 
-A `sleep` in a bash call occupies the turn for the whole interval; a timer **outside**
-the agent loop injects a message when it fires and the editor stays live.
+Three refusals in a row, identical text, and no way to tell whether the caller never sent
+`text` or the transport dropped it. One of those is a defect worth chasing; a tool result
+that says only "needs text" cannot distinguish them.
 
-**Six decisions change the proposal where this fleet's constraints bite:**
+- Every refusal now appends a session entry — `{ refused, received, ... }` — where
+  `received` is the sorted list of argument keys that reached `execute()`. The missing-text
+  refusal adds `has_text`, so "no key at all" and "a key with an empty value" also separate.
+- All four refusal paths covered: unknown parameter (with the offending keys), invalid
+  `minutes`, invalid `max_ticks`, missing `text`.
+- **The contract is unchanged**: `start` still requires a stated reason, unknown parameters
+  are still refused. This only makes the next occurrence self-diagnosing.
+- This file was itself repaired in the same change: the 0.9.x sections had been appended
+  BELOW 0.8.0 (newest-first broken, header lost). check-extension now asserts that the first
+  heading is the package version, which is what would have caught it.
+- 140 tests, two new: the received set for a missing text, and for an unknown parameter.
 
-- **off by default** — `PI_NUDGE_MINUTES` unset means no schedule (fleet-wide a default
-  interval would fire in every session, including unrelated work);
-- **`followUp`, never `steer`, and no lane knob** — `steer` is the fleet's priority
-  lane, and a tick only fires when idle, so a lane setting would have nothing to choose
-  between;
-- **the schedule is persisted** (`<exchange>/.nudge.json`) — a session can be recreated
-  at any time, and a cadence that silently disappears is a trap; without an exchange
-  dir it runs in memory and says so once;
-- **the model-callable tool is gated by env at load time** (`PI_NUDGE_TOOL=1`) — the
-  fleet configures by env, which sidesteps the flag-default problem the proposal hit;
-- **namespaced `customType`** (`prompt-trigger-nudge`);
-- **a nudge is not a mailbox message** — no envelope, no correlation, no reply.
+## [0.9.3] - 2026-12-24 — `/new` by mail actually works
 
-Idle-only with no opt-out: a tick mid-turn is counted as *missed*, never queued (a
-2-minute interval against a 10-minute turn would burst at settle time). Hard tick
-budget (default 20, cap 500) because every tick is a paid model call. `unref()` on the
-timer so `pi -p` still exits; `session_shutdown` clears the timer but **keeps** the
-file — only `nudge off` removes it.
+Field report: `Error: [prompt-trigger] /new failed: TypeError: ctx.newSession is not a
+function`. The directive was calling `newSession()` on the **event** context, and that method
+exists only on `ExtensionCommandContext` — a command handler. The 0.1.0 code predates that
+distinction, and the tests passed because the mock ctx was richer than reality: it had
+`newSession` on the tick's context.
 
-Operator surface: `/pi-trigger nudge [status|on <minutes> [text]|off|now]`, plus the
-footer widget line. Tool (when enabled): `nudge(action: now|start|stop|status, …)` with
-validation in `execute()` (TypeBox refinements are not applied to tool arguments).
+- **The directive now dispatches `/pi-trigger new [kickoff]`** — our own command, the only
+  place `newSession()` exists — exactly as `/reload` does for `ctx.reload()`. A command sent
+  by a handler is checked for extension commands, so `expandPromptTemplates: true` is what
+  makes it run rather than arrive as text.
+- **Deferred when the agent is busy** (a session switch mid-turn is how a turn is lost),
+  coalesced like `/reload`, and the kickoff goes through `newSession({ withSession })` so it
+  lands in the NEW session rather than the one that just ended.
+- **A `request` is answered by the extension** ("new session requested…"), because the
+  directive produces no turn of its own.
+- The mock `ctx` now returns `{ cancelled: false }` like the real API, and the six tests that
+  asserted the broken behaviour assert the dispatch instead.
 
-10 unit tests for the pure module (`src/nudge.ts`) and one integration test for the
-scheduler: idle fires, busy skips, the budget stops, and the persisted counters match.
+Operational consequence, now in the README: **a turn that never completes cannot be reset by
+mail.** No `/new`, no directive, no message lands; `delivery failed after max attempts` is
+what that looks like from the sender's side, and only a process restart clears it.
+
+## [0.9.2] - 2026-12-24 — the nudge prompt says what a model needs to act once
+
+Answering "is the format enough for you to remember what to do?": the instruction was,
+the context was not. Four additions, all visible in every tick:
+
+```text
+[prompt-trigger nudge n1 by=agent #3/5 · every 1m · since 12:00Z · 2 missed · 12:03:04Z] <text>
+[prompt-trigger nudge n1 by=agent #5/5 last · every 1m · since 12:00Z · 12:05:04Z] <text>
+```
+
+- **`missed=N`** — separates "act once" from "you were busy N times before this"; two
+  identical prompts that call for different behaviour if the count is hidden.
+- **`last`** — the final tick is marked, so no arithmetic under pressure and no waiting for
+  a tick that is not coming.
+- **`by=agent | by=operator`** — provenance, recorded on the schedule: an env cadence and
+  `/pi-trigger nudge on` are the operator's, a tool call is the agent's.
+- **The end is an event** — budget exhaustion now emits a notification, not only a session
+  entry: from inside, a schedule that finished was indistinguishable from one that broke.
+- **`since` carries a date when the schedule crossed midnight** — `since 12-24 23:50Z` before
+  a `00:20:00Z` fire, instead of a time of day that read backwards.
+
+**And the stop rule that provenance makes enforceable:** `nudge(stop)` **refuses to stop an
+`by=operator` schedule** — an agent tidying up its own schedules must not silently disable a
+check-in the operator relies on. The operator's `/pi-trigger nudge off` can stop anything.
+
+136 tests.
+
+## [0.9.1] - 2026-12-24 — the nudge tool's argument contract
+
+Found by a **live self-test**: an agent scheduled a nudge with its reason in a
+mistyped parameter (`text_placeholder`), and the tool silently ignored it, so the
+schedule ran with the built-in generic text. Both halves of that are fixed.
+
+- **Unknown parameters are refused**, and the error names the accepted set. A
+  silently ignored argument is how a schedule ends up with a reason nobody wrote.
+- **`start` requires `text`.** The text is the schedule's reason *and* its memory
+  (it rides in every tick), so the generic "check-in" fallback is not a default — it
+  is the bill with a heartbeat that `docs/nudge.md` warns about. `PI_NUDGE_TEXT` set
+  by the operator still counts as a stated reason.
+- The harness now deletes `PI_NUDGE_TEXT` too, and a test that starts a schedule
+  must mock timers and stop it — the first version hung the suite on a live interval.
+
+131 tests.
+
+## [0.9.0] - 2026-12-24 — `/reload` as a mail directive
+
+A fleet-wide refresh channel, which the API allows but does not make obvious.
+
+- **`/reload` directive** (mail body, or a trigger file): consumed, **never injected as a
+  prompt**, zero model calls. Reloads extensions, skills, prompts, themes and context files —
+  the way to pick up an edited skill's new `description` without reopening the tab.
+- **A `request` is answered by the extension itself**, immediately: waiting for a turn that
+  will never happen is how a request turns into a false timeout. `reply`/`error`-typed
+  envelopes fire the reload without a reply.
+- **Deferred while running** — Pi cannot reload mid-turn — and **coalesced**: a second
+  request while one is pending is dropped with a notice, not queued.
+- **`/pi-trigger reload`** command: the reload itself. Terminal by contract (`ctx.reload()`
+  tears the runtime down; code after the `await` would run from the pre-reload version).
+- Dispatch uses `pi.sendUserMessage("/pi-trigger reload", { expandPromptTemplates: true })`
+  because only *extension* commands are dispatched from an injected message — the built-in
+  `/reload` cannot be reached that way.
+- 129 tests, 4 of them new: the directive is not a prompt, the request is answered without a
+  model call, the reload waits for `agent_settled` and coalesces, and the command reloads
+  once and returns.
+
+## [0.8.1] - 2026-12-24
+
+- **Footer carries `nudge: N`** — the number of ACTIVE schedules, always shown, so a
+  glance answers "is anything scheduled?". The per-schedule counters (ticks/budget) are
+  one command away in `/pi-trigger nudge`; the footer is not a table.
+- **The test harnesses declare their environment.** They inherited the shell's, and every
+  fleet agent now carries `PI_NUDGE_TOOL=1`: that registered a tool the older mock did not
+  define, so 64 tests failed locally while CI stayed green. Env is now explicit, the mock
+  accepts tool/flag registration, and the gate is asserted in both directions.
 
 ## [0.7.1] - 2026-12-24 — dedupe notices no longer corrupt the TUI input line
 
@@ -195,105 +278,6 @@ plus two end-to-end cases in `tests/mailbox.test.ts`.
   receiver's session span — distributed traces across agents.
 
 # Changelog
-
-## [0.9.3] - 2026-12-24 — `/new` by mail actually works
-
-Field report: `Error: [prompt-trigger] /new failed: TypeError: ctx.newSession is not a
-function`. The directive was calling `newSession()` on the **event** context, and that method
-exists only on `ExtensionCommandContext` — a command handler. The 0.1.0 code predates that
-distinction, and the tests passed because the mock ctx was richer than reality: it had
-`newSession` on the tick's context.
-
-- **The directive now dispatches `/pi-trigger new [kickoff]`** — our own command, the only
-  place `newSession()` exists — exactly as `/reload` does for `ctx.reload()`. A command sent
-  by a handler is checked for extension commands, so `expandPromptTemplates: true` is what
-  makes it run rather than arrive as text.
-- **Deferred when the agent is busy** (a session switch mid-turn is how a turn is lost),
-  coalesced like `/reload`, and the kickoff goes through `newSession({ withSession })` so it
-  lands in the NEW session rather than the one that just ended.
-- **A `request` is answered by the extension** ("new session requested…"), because the
-  directive produces no turn of its own.
-- The mock `ctx` now returns `{ cancelled: false }` like the real API, and the six tests that
-  asserted the broken behaviour assert the dispatch instead.
-
-Operational consequence, now in the README: **a turn that never completes cannot be reset by
-mail.** No `/new`, no directive, no message lands; `delivery failed after max attempts` is
-what that looks like from the sender's side, and only a process restart clears it.
-
-## [0.9.2] - 2026-12-24 — the nudge prompt says what a model needs to act once
-
-Answering "is the format enough for you to remember what to do?": the instruction was,
-the context was not. Four additions, all visible in every tick:
-
-```text
-[prompt-trigger nudge n1 by=agent #3/5 · every 1m · since 12:00Z · 2 missed · 12:03:04Z] <text>
-[prompt-trigger nudge n1 by=agent #5/5 last · every 1m · since 12:00Z · 12:05:04Z] <text>
-```
-
-- **`missed=N`** — separates "act once" from "you were busy N times before this"; two
-  identical prompts that call for different behaviour if the count is hidden.
-- **`last`** — the final tick is marked, so no arithmetic under pressure and no waiting for
-  a tick that is not coming.
-- **`by=agent | by=operator`** — provenance, recorded on the schedule: an env cadence and
-  `/pi-trigger nudge on` are the operator's, a tool call is the agent's.
-- **The end is an event** — budget exhaustion now emits a notification, not only a session
-  entry: from inside, a schedule that finished was indistinguishable from one that broke.
-- **`since` carries a date when the schedule crossed midnight** — `since 12-24 23:50Z` before
-  a `00:20:00Z` fire, instead of a time of day that read backwards.
-
-**And the stop rule that provenance makes enforceable:** `nudge(stop)` **refuses to stop an
-`by=operator` schedule** — an agent tidying up its own schedules must not silently disable a
-check-in the operator relies on. The operator's `/pi-trigger nudge off` can stop anything.
-
-136 tests.
-
-## [0.9.1] - 2026-12-24 — the nudge tool's argument contract
-
-Found by a **live self-test**: an agent scheduled a nudge with its reason in a
-mistyped parameter (`text_placeholder`), and the tool silently ignored it, so the
-schedule ran with the built-in generic text. Both halves of that are fixed.
-
-- **Unknown parameters are refused**, and the error names the accepted set. A
-  silently ignored argument is how a schedule ends up with a reason nobody wrote.
-- **`start` requires `text`.** The text is the schedule's reason *and* its memory
-  (it rides in every tick), so the generic "check-in" fallback is not a default — it
-  is the bill with a heartbeat that `docs/nudge.md` warns about. `PI_NUDGE_TEXT` set
-  by the operator still counts as a stated reason.
-- The harness now deletes `PI_NUDGE_TEXT` too, and a test that starts a schedule
-  must mock timers and stop it — the first version hung the suite on a live interval.
-
-131 tests.
-
-## [0.9.0] - 2026-12-24 — `/reload` as a mail directive
-
-A fleet-wide refresh channel, which the API allows but does not make obvious.
-
-- **`/reload` directive** (mail body, or a trigger file): consumed, **never injected as a
-  prompt**, zero model calls. Reloads extensions, skills, prompts, themes and context files —
-  the way to pick up an edited skill's new `description` without reopening the tab.
-- **A `request` is answered by the extension itself**, immediately: waiting for a turn that
-  will never happen is how a request turns into a false timeout. `reply`/`error`-typed
-  envelopes fire the reload without a reply.
-- **Deferred while running** — Pi cannot reload mid-turn — and **coalesced**: a second
-  request while one is pending is dropped with a notice, not queued.
-- **`/pi-trigger reload`** command: the reload itself. Terminal by contract (`ctx.reload()`
-  tears the runtime down; code after the `await` would run from the pre-reload version).
-- Dispatch uses `pi.sendUserMessage("/pi-trigger reload", { expandPromptTemplates: true })`
-  because only *extension* commands are dispatched from an injected message — the built-in
-  `/reload` cannot be reached that way.
-- 129 tests, 4 of them new: the directive is not a prompt, the request is answered without a
-  model call, the reload waits for `agent_settled` and coalesces, and the command reloads
-  once and returns.
-
-## [0.8.1] - 2026-12-24
-
-- **Footer carries `nudge: N`** — the number of ACTIVE schedules, always shown, so a
-  glance answers "is anything scheduled?". The per-schedule counters (ticks/budget) are
-  one command away in `/pi-trigger nudge`; the footer is not a table.
-- **The test harnesses declare their environment.** They inherited the shell's, and every
-  fleet agent now carries `PI_NUDGE_TOOL=1`: that registered a tool the older mock did not
-  define, so 64 tests failed locally while CI stayed green. Env is now explicit, the mock
-  accepts tool/flag registration, and the gate is asserted in both directions.
 
 ## [0.2.0] - 2026-11-26
 

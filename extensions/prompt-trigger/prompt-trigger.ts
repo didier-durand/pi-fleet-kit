@@ -980,23 +980,39 @@ export default function (pi: ExtensionAPI) {
 				const action = args.action;
 				const toolResult = (text: string) => ({ content: [{ type: "text" as const, text }], details: {} });
 				// validation lives here: TypeBox refinements are not applied to tool args
+				// #35: a refusal must record what ARRIVED, not only what was missing —
+				// "the caller never sent `text`" and "the transport dropped it" are
+				// indistinguishable from the tool result alone, and one of them is a
+				// defect worth chasing.
+				const received = Object.keys(args ?? {}).sort();
+				const refuse = (why: string, extra: Record<string, unknown> = {}): ReturnType<typeof toolResult> => {
+					pi.appendEntry("prompt-trigger-nudge", {
+						refused: why,
+						received,
+						...extra,
+						at: Date.now(),
+					});
+					return toolResult(why);
+				};
+
 				const unknown = Object.keys(args ?? {}).filter(
 					(k) => !["action", "minutes", "text", "max_ticks", "id"].includes(k),
 				);
 				if (unknown.length) {
-					return toolResult(
+					return refuse(
 						`unknown parameter(s): ${unknown.join(", ")} — accepted: action, minutes, text, max_ticks, id. ` +
 							"Nothing was scheduled: a silently ignored argument is how a schedule ends up with a reason nobody wrote.",
+						{ unknown },
 					);
 				}
 				if (action === "start") {
 					const minutes = Number(args.minutes);
 					if (!Number.isFinite(minutes) || minutes < NUDGE_MIN_MINUTES) {
-						return toolResult(`minutes must be a number >= ${NUDGE_MIN_MINUTES}`);
+						return refuse(`minutes must be a number >= ${NUDGE_MIN_MINUTES}`, { minutes: args.minutes ?? null });
 					}
 					const maxTicks = args.max_ticks === undefined ? (nudgeConfig?.maxTicks ?? 20) : Number(args.max_ticks);
 					if (!Number.isFinite(maxTicks) || maxTicks < 1 || maxTicks > NUDGE_MAX_TICKS_CAP) {
-						return toolResult(`max_ticks must be 1..${NUDGE_MAX_TICKS_CAP}`);
+						return refuse(`max_ticks must be 1..${NUDGE_MAX_TICKS_CAP}`, { max_ticks: args.max_ticks ?? null });
 					}
 					// the text is the reason AND the memory: it rides in every tick, so it
 					// must say what to do and what ends the schedule. A generic fallback
@@ -1004,9 +1020,10 @@ export default function (pi: ExtensionAPI) {
 					const own = String(args.text ?? "").trim();
 					const configured = String(process.env.PI_NUDGE_TEXT ?? "").trim();
 					if (!own && !configured) {
-						return toolResult(
+						return refuse(
 							"start needs `text`: it is the schedule's reason and its memory after compaction. " +
 								"Say what to do and what ends it, e.g. 'poll until target-1 answers, then nudge stop'.",
+							{ has_text: Object.prototype.hasOwnProperty.call(args ?? {}, "text") },
 						);
 					}
 					return toolResult(startNudge(minutes, own || configured, maxTicks, "agent"));

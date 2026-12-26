@@ -51,6 +51,11 @@ step "CHANGELOG version heading"
 VERSION="$(node -e 'console.log(require("./package.json").version)')"
 grep -qE "^## \[${VERSION}\]" CHANGELOG.md \
   || { echo "  FAIL: CHANGELOG.md has no '## [${VERSION}]' heading" >&2; fail=1; }
+# Newest first, and the newest IS this version: a CHANGELOG whose latest section sits
+# below an older one is how 0.9.0-0.9.3 ended up appended under 0.8.0 (found 2026-12-26).
+FIRST="$(grep -m1 -oE '^## \[[0-9]+\.[0-9]+\.[0-9]+\]' CHANGELOG.md | tr -d '#[] ')"
+[[ "$FIRST" == "$VERSION" ]] \
+  || { echo "  FAIL: the FIRST '## [x.y.z]' heading is '${FIRST:-none}', expected $VERSION (newest first)" >&2; fail=1; }
 echo "  OK: CHANGELOG has ## [${VERSION}]"
 end_group
 
