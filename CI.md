@@ -162,6 +162,31 @@ flowchart LR
    with a pairing allowlist and a `SELF-TEST` mode that spends one throwaway
    prompt to prove model + key before touching Telegram.
 
+## A job that never started is not a failing job
+
+When a workflow fails in **seconds with zero steps executed**, the workflow is not the subject:
+nothing ran, so it cannot be evidence about the code, the YAML or the runner label. The reason is
+in a place that has no log to hold it — the **check-run annotations**:
+
+```bash
+gh run view <run-id> --json jobs --jq '.jobs[] | "\(.databaseId) \(.name) \(.conclusion)"'
+gh api repos/{owner}/{repo}/check-runs/<check-run-id>/annotations --jq '.[].message'
+```
+
+Two lessons, both paid for:
+
+1. **The annotation, not the log.** A job with zero steps has *no log*, so "the log says nothing
+   about billing" is guaranteed and means nothing. Reading the log first is the negative-search
+   fallacy with extra steps.
+2. **Public and private repositories fail differently.** Standard hosted runners are free for
+   public repositories; private ones draw on included minutes and, when a payment fails or the
+   spending limit is reached, are **refused before they start** with an annotation saying so. A
+   public repo in the same account keeps working — so "our CI is green" is not evidence that the
+   account is healthy, and "their CI is red" is not evidence that the workflow is wrong.
+
+And the corollary that matters for a fleet with 19 workflows: **one account-level refusal looks
+exactly like 19 broken workflows.** Check one job's annotations before investigating any of them.
+
 ## Shared machinery
 
 | Script | Used by |
