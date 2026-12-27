@@ -35,6 +35,31 @@ printf 'EXEC %s\n' "$*"
 STUBLS
 chmod +x "$STUB_DIR/docker-ls"
 
+# a stub whose listing contains an all-hex container NAME, which must still be
+# judged as a name (docker accepts name-or-ID in the same position)
+cat > "$STUB_DIR/docker-ls-hexname" <<'STUBHEX'
+#!/usr/bin/env bash
+if [[ "${1:-}" == "container" && "${2:-}" == "ls" ]]; then
+	printf 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\tpi-worker-a-run1\n'
+	printf 'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\tdeadbeefcafe\n'
+	exit 0
+fi
+printf 'EXEC %s\n' "$*"
+STUBHEX
+chmod +x "$STUB_DIR/docker-ls-hexname"
+
+# two containers sharing one 4-hex prefix: docker would call that ambiguous too
+cat > "$STUB_DIR/docker-ls-ambiguous" <<'STUBAMB'
+#!/usr/bin/env bash
+if [[ "${1:-}" == "container" && "${2:-}" == "ls" ]]; then
+	printf 'abcd11111111111111111111111111111111111111111111111111111111111111\tpi-worker-a-one\n'
+	printf 'abcd22222222222222222222222222222222222222222222222222222222222222\tpi-worker-a-two\n'
+	exit 0
+fi
+printf 'EXEC %s\n' "$*"
+STUBAMB
+chmod +x "$STUB_DIR/docker-ls-ambiguous"
+
 # a stub whose listing fails: the guard cannot resolve an ID, which is a
 # could-not-check and must never be reported as a refusal
 cat > "$STUB_DIR/docker-ls-dead" <<'STUBDEAD'
@@ -57,7 +82,10 @@ chmod +x "$STUB_DIR/docker-403"
 
 # a policy dir that authorises nothing, for the "not yours" cases
 EMPTY_POLICY="$(mktemp -d)"
-trap 'rm -rf "$EMPTY_POLICY"' EXIT
+# a policy that authorises the all-hex NAME, to prove names are matched as names
+HEX_POLICY="$(mktemp -d)"
+printf 'deadbeefcafe\n' > "$HEX_POLICY/pi-worker-a.allow"
+trap 'rm -rf "$EMPTY_POLICY" "$HEX_POLICY"' EXIT
 
 # the exec allowlist is a read-only policy FILE (an env var would be
 # agent-writable, which is the hole this replaced)
@@ -583,6 +611,24 @@ HP_STUB="$STUB_DIR/docker-ls" run_hp "id: mutation by own ID still allowed"     
 HP_STUB="$STUB_DIR/docker-ls" run_hp "id: mutation by allowlisted ID still refused" "only pi-worker-a-*" pi-worker-a rm 1f6cb9473a09
 HP_STUB="$STUB_DIR/docker-ls-dead" run_hp "id: no daemon answer is could-not-check" "could not be checked" pi-worker-a inspect aaaaaaaaaaaa
 HP_STUB="$STUB_DIR/docker-ls-dead" run_hp "id: no daemon answer still refuses"       refuse pi-worker-a inspect aaaaaaaaaaaa
+
+# an all-hex container NAME is a legal name: docker resolves name-or-ID, and the
+# resolver must not turn a name into a "could not be checked"
+HP_STUB="$STUB_DIR/docker-ls-hexname" HP_POLICY="$HEX_POLICY" run_hp "id: an all-hex NAME is judged as a name" exec pi-worker-a inspect deadbeefcafe
+HP_STUB="$STUB_DIR/docker-ls-hexname" HP_POLICY="$EMPTY_POLICY" run_hp "id: a foreign all-hex NAME is refused as a name" "not yours and not in this agent" pi-testing-1 inspect deadbeefcafe
+
+# the review found exec/cp bypassing the resolution entirely: they find their own
+# target and judged it as a literal string
+HP_STUB="$STUB_DIR/docker-ls" run_hp "id: exec by own ID allowed"            exec pi-worker-a exec aaaaaaaaaaaa sh -c true
+HP_STUB="$STUB_DIR/docker-ls" run_hp "id: exec by allowlisted lab ID allowed" exec pi-worker-a exec 1f6cb9473a09 id
+HP_STUB="$STUB_DIR/docker-ls" HP_POLICY="$EMPTY_POLICY" run_hp "id: exec by foreign ID judged as its NAME" "not yours and not in this agent" pi-testing-1 exec 1f6cb9473a09 id
+HP_STUB="$STUB_DIR/docker-ls" run_hp "id: cp by own ID allowed"             exec pi-worker-a cp aaaaaaaaaaaa:/tmp/x /workspace/x
+HP_STUB="$STUB_DIR/docker-ls" run_hp "id: cp by allowlisted ID allowed"     exec pi-worker-a cp /workspace/x 1f6cb9473a09:/tmp/x
+# docker resolves any unique prefix, not only >=12 hex
+HP_STUB="$STUB_DIR/docker-ls" run_hp "id: a 4-hex prefix of an own container" exec pi-worker-a inspect aaaa
+# two containers sharing a prefix is a could-not-check, never a policy refusal
+HP_STUB="$STUB_DIR/docker-ls-ambiguous" run_hp "id: an ambiguous prefix is could-not-check" "could not be checked" pi-worker-a inspect abcd
+HP_STUB="$STUB_DIR/docker-ls-ambiguous" run_hp "id: an ambiguous prefix is not called not-yours" "not a policy decision" pi-worker-a inspect abcd
 
 # --- the shared pool endpoint ------------------------------------------------
 TEAM=1 run_pool "team agent on the pool proxy refused"     "shared pool proxy" pi-testing-1 ps

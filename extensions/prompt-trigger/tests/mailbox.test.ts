@@ -1660,6 +1660,64 @@ test("a follow-up reply from the same sender is NOT a duplicate", { timeout: 100
 	}
 });
 
+test("same words, different PROOFS are not duplicates", { timeout: 10000 }, async (t) => {
+	t.mock.timers.enable({ apis: ["setInterval"] });
+	// the manifest is added at injection, not to the body: comparing bodies alone
+	// would suppress the second run's evidence, which is the house dialog pattern
+	const { root, dirA, dirB } = makeFleet();
+	process.env.PI_TRIGGER_DIR = dirA;
+	const h = activate();
+	try {
+		await h.handlers.session_start(null, h.ctx);
+		fs.mkdirSync(path.join(dirB, "inbox"), { recursive: true });
+		const correlation = "msg-1798363575542-2519802";
+		const one = { ...envelope("pi-a", "PROOFS: attached"), type: "reply", correlation_id: correlation,
+			attachments: [{ name: "run.json", bytes: 10, sha256: "a".repeat(64) }] };
+		const two = { ...envelope("pi-a", "PROOFS: attached"), type: "reply", correlation_id: correlation,
+			attachments: [{ name: "run-fixed.json", bytes: 11, sha256: "b".repeat(64) }] };
+		fs.writeFileSync(path.join(dirA, "inbox", `${String(one.id)}.json`), JSON.stringify(one));
+		fs.writeFileSync(path.join(dirA, "inbox", `${String(two.id)}.json`), JSON.stringify(two));
+
+		const before = h.sent.length;
+		await runTicks(t, 2);
+		assert.equal(h.sent.length - before, 2, "different attachment manifests: both reach the model");
+		assert.ok(h.sent.some((m) => m.text.includes("run-fixed.json")), "the second run's evidence arrived");
+	} finally {
+		await h.handlers.session_shutdown();
+		delete process.env.PI_TRIGGER_DIR;
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test("an undatable previous reply fails open instead of suppressing forever", { timeout: 10000 }, async (t) => {
+	t.mock.timers.enable({ apis: ["setInterval"] });
+	const { root, dirA, dirB } = makeFleet();
+	process.env.PI_TRIGGER_DIR = dirA;
+	const h = activate();
+	try {
+		await h.handlers.session_start(null, h.ctx);
+		// a processed reply with no usable `created`: we cannot prove it is inside the
+		// window, so the cheap failure (a duplicate turn) is chosen over the expensive
+		// one (a swallowed answer) — the reverse of the old fall-through
+		const correlation = "msg-1798363575542-2519803";
+		fs.writeFileSync(path.join(dirA, "processed", "msg-old.json"), JSON.stringify({
+			id: "msg-old", from: "pi-a", to: dirA, type: "reply",
+			correlation_id: correlation, created: "", body: "PROOFS: all twelve", attempts: 0,
+		}));
+		const fresh = { ...envelope("pi-a", "PROOFS: all twelve"), type: "reply", correlation_id: correlation };
+		fs.mkdirSync(path.join(dirB, "inbox"), { recursive: true });
+		fs.writeFileSync(path.join(dirA, "inbox", `${String(fresh.id)}.json`), JSON.stringify(fresh));
+
+		const before = h.sent.length;
+		await runTicks(t, 2);
+		assert.equal(h.sent.length - before, 1, "injected: an undatable reply proves nothing");
+	} finally {
+		await h.handlers.session_shutdown();
+		delete process.env.PI_TRIGGER_DIR;
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+});
+
 test("an identical body is still a duplicate — the body is the discriminator, not the id", { timeout: 10000 }, async (t) => {
 	t.mock.timers.enable({ apis: ["setInterval"] });
 	const { root, dirA, dirB } = makeFleet();

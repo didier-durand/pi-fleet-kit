@@ -397,9 +397,12 @@ turn, so every doubtful case sends. (Defect and rationale:
 
 - **Suppression rule (sender).** Before writing a `reply`, the extension looks for
   a previous reply for the same request — its own marker
-  (`<self>/.replied/<request-id>`) or the envelope itself in the sender's
-  `inbox/` or `processed/`. Suppress **iff** one exists **and** it is younger than
-  `PI_REPLY_DEDUPE_WINDOW` (default 120 s, `0` disables). A suppression logs
+  (`<self>/.replied/<request-id>`, which records the body digest) or the envelope
+  itself in the sender's `inbox/` or `processed/`. Suppress **iff** one exists
+  **and** it is younger than `PI_REPLY_DEDUPE_WINDOW` (default 120 s, `0`
+  disables) **and** it carried the **same body**. Time alone cannot tell a
+  transport duplicate from the second half of a dialog, so a different body
+  always leaves; a marker written before digests existed fails open (send). A suppression logs
   `duplicate reply suppressed (request <id>)` to the session and returns success —
   never a send failure, which would invite a retry loop.
 - **Marker ordering.** The marker is written **after** the envelope lands (atomic
@@ -413,14 +416,20 @@ turn, so every doubtful case sends. (Defect and rationale:
 - **Receiver side.** A duplicate `reply` is not injected into the turn a second
   time, but it is still moved to `processed/` and still recorded in the ledger
   (`duplicate reply skipped …`): bookkeeping that lies makes the sender retry.
-  A duplicate here means **same sender, same correlation, identical body, inside
-  the window** — the body is the discriminator. Matching on `(sender,
+  A duplicate here means **same sender, same correlation, identical body AND
+  identical attachment manifest, inside the window** — the content is the
+  discriminator. The manifest is compared separately because it is added at
+  injection rather than carried in the body, so two replies with the same words
+  and different PROOFS are a dialog, not a duplicate. Matching on `(sender,
   correlation)` alone cannot distinguish a transport duplicate from the second
   half of a dialog, and a dialog is the house protocol: one message to
   acknowledge, one to deliver proof. Found live 2026-12-27 — an interim report
   and then an ESCALATION from the same agent for the same request, 78 s and 300
   bytes apart, and the escalation was skipped. A different body is a follow-up
-  and is always injected.
+  and is always injected, and a previous reply whose `created` cannot be parsed
+  **fails open**: an envelope we cannot date is one we cannot prove is inside the
+  window, so the cheap failure (a duplicate turn) is chosen over the expensive one
+  (a swallowed answer).
 - **Pruning.** Markers are pruned above a retention floor, but never while
   younger than the window — pruning a young marker opens the gap between the
   check and the write that the window exists to close.

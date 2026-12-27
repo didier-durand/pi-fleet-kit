@@ -135,8 +135,18 @@ pi-worker-a, msg-1798363664588-20251). An ID-shaped argument is therefore
 resolved against the daemon's own listing (`container ls -a --no-trunc`, one call,
 cached) and the resulting **name** is judged by the same rule as any other name:
 an ID can never reach anything a name could not, and an ID for an allowlisted lab
-container works exactly like its name. When no single container matches, that is
+container works exactly like its name.
+
+"ID-shaped" covers any hex prefix docker would accept (4–64 characters, not only
+the 12-character convention), and the resolution runs on **every** path that judges
+a container — the shared target walk *and* the `exec` and `cp` branches, which find
+their own target and used to bypass it. A prefix naming several containers is a
+**could-not-check**, never a policy refusal. When no single container matches, that is
 a **could-not-check** — the refusal says so rather than pretending it is policy.
+
+Name-or-ID is one position, exactly as docker treats it, so a container legally
+**named** `deadbeefcafe` is matched as a name before the value is read as an ID;
+guarding only the ID reading would have made that container unreachable.
 
 Only the listing verbs (`ps`, `images`) are unfiltered, and that is a deliberate
 disclosure: `ps` reveals the fleet's container names and states. An operator who

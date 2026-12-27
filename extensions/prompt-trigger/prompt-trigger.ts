@@ -266,6 +266,15 @@ export default function (pi: ExtensionAPI) {
 		return `[mailbox attachments: ${paths.join(", ")}]`;
 	}
 
+	/** Canonical attachment identity: names, sizes and digests, order-independent. */
+	function attachmentKey(list?: { name?: string; bytes?: number; sha256?: string }[]): string {
+		if (!Array.isArray(list) || list.length === 0) return "";
+		return list
+			.map((a) => `${a.name ?? ""}:${a.bytes ?? ""}:${a.sha256 ?? ""}`)
+			.sort()
+			.join("|");
+	}
+
 	/**
 	 * Receiver-side duplicate detection, scoped to REPLIES only (R12b).
 	 *
@@ -299,14 +308,21 @@ export default function (pi: ExtensionAPI) {
 				if (!name.endsWith(".json")) continue;
 				try {
 					const prev = JSON.parse(fs.readFileSync(path.join(dir, name), "utf8")) as {
-						type?: string; from?: string; correlation_id?: string; body?: string; created?: string;
+						type?: string; from?: string; correlation_id?: string; body?: string;
+						created?: string; attachments?: { name?: string; bytes?: number; sha256?: string }[];
 					};
 					if (prev.type !== "reply") continue;
 					if (prev.from !== env.from) continue;
 					if (prev.correlation_id !== env.correlation_id) continue;
-					if (prev.body !== env.body) continue;      // a follow-up, not a duplicate
+					if (prev.body !== env.body) continue;        // a follow-up, not a duplicate
+					// the manifest is added at injection, not to the body, so two replies
+					// with the same words and different PROOFS are not duplicates either
+					if (attachmentKey(prev.attachments) !== attachmentKey(env.attachments)) continue;
 					const at = Date.parse(prev.created ?? "");
-					if (Number.isFinite(at) && nowMs - at > windowMs) continue;
+					// an envelope we cannot date is one we cannot prove is inside the
+					// window: fail open. (This used to fall through to `return true`,
+					// so an unparsable `created` suppressed forever.)
+					if (!Number.isFinite(at) || nowMs - at > windowMs) continue;
 					return true;
 				} catch { /* unreadable neighbour: ignore, fail open */ }
 			}
@@ -354,7 +370,7 @@ export default function (pi: ExtensionAPI) {
 	function writeReply(d: string, self: string, request: Envelope, body: string, type: EnvelopeType = "reply"): boolean {
 		const nowMs = Date.now();
 		const senderDir = path.join(d, "..", request.from);
-		if (type === "reply" && shouldSuppressReply(d, senderDir, request, type, nowMs, dedupeWindowMs())) {
+		if (type === "reply" && shouldSuppressReply(d, senderDir, request, type, nowMs, dedupeWindowMs(), body)) {
 			// suppress, but never surface as a send failure: a caller that sees
 			// false would retry, and the retry loop is the disease
 			logLine(`duplicate reply suppressed (request ${request.id})`);
@@ -368,7 +384,7 @@ export default function (pi: ExtensionAPI) {
 			fs.writeFileSync(tmp, serializeEnvelope(reply));
 			fs.renameSync(tmp, path.join(senderInbox, `${reply.id}.json`));
 			// the reply has landed: only now does it become evidence
-			if (type === "reply" && !markReplySent(d, request, reply.id, nowMs)) {
+			if (type === "reply" && !markReplySent(d, request, reply.id, nowMs, body)) {
 				logLine(`dedupe marker not written for ${request.id} — dedupe degraded, reply sent`);
 			}
 			return true;
