@@ -148,6 +148,48 @@ Name-or-ID is one position, exactly as docker treats it, so a container legally
 **named** `deadbeefcafe` is matched as a name before the value is read as an ID;
 guarding only the ID reading would have made that container unreachable.
 
+### The reach map — where a container target is judged
+
+Every defect this guard has had was **a rule that was right where it was tested and
+absent where it was reached**: `exec`/`cp` judged the raw argument while `inspect`
+resolved it, and `target_ok "$(resolve_arg …)"` refused twice because `refuse` ends
+the subshell rather than the caller. The review question is therefore *which paths
+can reach this rule*, and the answer is a table, not a re-read of the diff:
+
+| verb | target found by | resolves name-or-ID | judged by | test |
+|---|---|---|---|---|
+| `inspect` `logs` `stats` `top` `port` `rm` `stop` `start` `restart` | `validate_targets` walk | yes | own prefix / policy, prefix-only for mutations | the ID cases |
+| `exec` (host-proxy) | its own finder | yes (`resolve_arg`) | `target_ok` | exec-by-ID cases |
+| `cp` (host-proxy) | its own `src`/`dst` parse | yes (`resolve_arg`) | `target_ok` | cp-by-ID cases |
+
+**A diff that touches a cell must touch its test.** `tests/docker-guard.test.sh` holds
+three static checks so that the mechanical part cannot rot: no target judged through an
+inline command substitution, exactly three `resolve_arg` call sites (a fourth parser
+fails the build and forces a row here), and every fallback that bypasses a layer
+announces what it skipped.
+
+Five greps worth running on any change to this file, in order of yield:
+
+1. `refuse` **reachable through a command substitution** — `"$(…)"` in an argument
+   position of something that can exit: the caller then runs with `""`.
+2. a **second target parser** — count the places that derive a container from argv.
+3. **refusal counts, not vocabulary** — assert how many `refusing:` lines a path may
+   emit, and which sentences must be *absent*; presence-matching let a wrong voice sit
+   beside a right one.
+4. **check-versus-action divergence** — any resolve/rewrite that judges one value and
+   passes another to the CLI needs an assertion that the audit line and the `EXEC` line
+   carry the same resolved value.
+5. **cached negatives** — a memoised absence that could change: today `id_map_loaded` is
+   set before the listing, so a daemon failure is cached as "a map exists and it is
+   empty". That is fail-closed and deliberate; a memo whose second call would succeed is
+   not.
+
+Two classes the test suite structurally cannot see, so they are release-time checks, not
+diff-time ones: **what the stub asserts about the daemon** (every case replaces `docker`
+wholesale, so prefix resolution, `.Names` shape and exit codes are assumptions — one
+recorded real-daemon transcript per output shape turns the stub into a regression pin),
+and **the `||` fallbacks** (each bypasses a layer; each must print or refuse).
+
 Only the listing verbs (`ps`, `images`) are unfiltered, and that is a deliberate
 disclosure: `ps` reveals the fleet's container names and states. An operator who
 cannot accept that disclosure turns the proxy's `CONTAINERS` section off and

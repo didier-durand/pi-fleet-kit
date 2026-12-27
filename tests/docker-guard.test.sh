@@ -664,5 +664,37 @@ TEAM=1 run_case "dind: cp is not available"                "only available in th
 TEAM=1 run_case "dind: network is not available"           "only available in the host-proxy profile" pi-testing-1 tcp://pi-dind-1:2375 network ls
 TEAM=1 run_case "dind: tag is not available"               "only available in the host-proxy profile" pi-testing-1 tcp://pi-dind-1:2375 tag a b
 
+# --- the reach map, made mechanical ------------------------------------------
+# Every defect in this file's history was a rule that was right where it was
+# tested and absent where it was reached: exec/cp bypassing the resolution, and
+# `target_ok "$(resolve_arg …)"` refusing twice because `refuse` ends only the
+# subshell. Asking "which paths can reach this rule" is the review's job; these
+# three checks are the part a machine can hold.
+static_case() {  # static_case <name> <0-if-ok-command…>
+	local name="$1"; shift
+	if "$@"; then printf '  ok   %s\n' "$name"; pass=$((pass + 1))
+	else printf '  FAIL %s\n' "$name"; fail=$((fail + 1)); fi
+}
+
+# 1. no refusal reachable through a command substitution in an argument position:
+#    `refuse` exits the subshell, so the caller runs with "" and speaks a second,
+#    false refusal. This is the class fixed in #54.
+no_inline_judge() { ! grep -q 'target_ok "\$(' "$GUARD"; }
+static_case "reach: no target is judged through an inline command substitution" no_inline_judge
+
+# 2. a second target parser is a silent bypass. Three places derive a container
+#    from argv: the shared walk, exec's own finder, cp's src/dst parse. The count
+#    is asserted so that ADDING one fails here and forces a row in the reach table
+#    (docs/host-proxy.md) and a case in this file.
+parser_count() { [[ "$(grep -c 'resolve_arg "' "$GUARD")" -eq 3 ]]; }   # walk · exec · cp
+static_case "reach: exactly the three known target parsers resolve their target" parser_count
+
+# 3. a fallback that bypasses a layer must say so: the mkfifo branch drops the
+#    403 translation, so it must print before it execs.
+fifo_fallback_speaks() {
+	awk '/mkfifo "\$fifo" 2>\/dev\/null \|\| \{/,/^\}/' "$GUARD" | grep -q 'echo "\[guard\]'
+}
+static_case "reach: the FIFO fallback announces the layer it skips" fifo_fallback_speaks
+
 printf '\ndocker-guard: %d passed, %d failed\n' "$pass" "$fail"
 (( fail == 0 ))
