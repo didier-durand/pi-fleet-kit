@@ -652,6 +652,16 @@ one_refusal() {  # one_refusal <name> <agent> <args…>
 	fi
 }
 
+# every verb in the reach table needs an ID case, not just the one verb I tested first
+HP_STUB="$STUB_DIR/docker-ls" run_hp "id: logs by own ID"    exec pi-worker-a logs aaaaaaaaaaaa
+HP_STUB="$STUB_DIR/docker-ls" run_hp "id: stats by own ID"   exec pi-worker-a stats aaaaaaaaaaaa --no-stream
+HP_STUB="$STUB_DIR/docker-ls" run_hp "id: top by own ID"     exec pi-worker-a top aaaaaaaaaaaa
+HP_STUB="$STUB_DIR/docker-ls" run_hp "id: port by own ID"    exec pi-worker-a port aaaaaaaaaaaa
+HP_STUB="$STUB_DIR/docker-ls" run_hp "id: stop by own ID"    exec pi-worker-a stop aaaaaaaaaaaa
+HP_STUB="$STUB_DIR/docker-ls" run_hp "id: start by own ID"   exec pi-worker-a start aaaaaaaaaaaa
+HP_STUB="$STUB_DIR/docker-ls" run_hp "id: restart by own ID" exec pi-worker-a restart aaaaaaaaaaaa
+HP_STUB="$STUB_DIR/docker-ls" HP_POLICY="$EMPTY_POLICY" run_hp "id: logs by foreign ID is refused" "not yours and not in this agent" pi-testing-1 logs 1f6cb9473a09
+
 one_refusal "id: exec an unresolvable ID refuses exactly once" pi-worker-a exec aaaa sh -c true
 one_refusal "id: cp an unresolvable ID refuses exactly once"  pi-worker-a cp aaaa:/tmp/x /workspace/x
 
@@ -695,6 +705,24 @@ fifo_fallback_speaks() {
 	awk '/mkfifo "\$fifo" 2>\/dev\/null \|\| \{/,/^\}/' "$GUARD" | grep -q 'echo "\[guard\]'
 }
 static_case "reach: the FIFO fallback announces the layer it skips" fifo_fallback_speaks
+
+# 4. the reach table is the registry. A count cannot see an OMISSION — the exec/cp
+#    defect added no call sites at all — so every container-taking verb named in
+#    docs/host-proxy.md must have an ID case here. A new verb can now fail three
+#    ways: no row in the table, no case here, or no resolve_arg call.
+reach_table_covered() {
+	local doc="$REPO_DIR/docs/host-proxy.md" v missing=()
+	local verbs
+	verbs="$(awk '/### The reach map/,/^Five greps|^### The five/' "$doc" \
+		| sed -n 's/^| \([^|]*\) |.*/\1/p' | grep -o '`[a-z]*`' | tr -d '`' | sort -u)"
+	[[ -n "$verbs" ]] || { echo "          no verbs parsed from the reach table"; return 1; }
+	for v in $verbs; do
+		grep -qE "\"[^\"]*\" +exec +pi-[a-z0-9-]+ +$v +[0-9a-f]{4,}" "$BASH_SOURCE" || missing+=("$v")
+	done
+	if (( ${#missing[@]} )); then echo "          no ID case for: ${missing[*]}"; return 1; fi
+	return 0
+}
+static_case "reach: every verb in the reach table has an ID case" reach_table_covered
 
 printf '\ndocker-guard: %d passed, %d failed\n' "$pass" "$fail"
 (( fail == 0 ))
