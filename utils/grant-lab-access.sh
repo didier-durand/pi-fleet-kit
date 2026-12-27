@@ -34,7 +34,10 @@ done
 [[ -n "$AGENT" && -n "$PATTERN" ]] || usage
 
 # inside a container the file would be created in the wrong filesystem
-if [[ "${PI_GRANT_ALLOW_CONTAINER:-0}" != "1" ]] && { [[ -f /.dockerenv ]] || grep -qa 'docker\|containerd' /proc/1/cgroup 2>/dev/null; }; then
+# PI_GRANT_FORCE_CONTAINER=1 makes the detection deterministic for the tests: CI
+# runs this on a VM, where /.dockerenv does not exist, so a test asserting the
+# refusal would be asserting the environment rather than the code.
+if [[ "${PI_GRANT_ALLOW_CONTAINER:-0}" != "1" ]] && { [[ "${PI_GRANT_FORCE_CONTAINER:-0}" == "1" ]] || [[ -f /.dockerenv ]] || grep -qa 'docker\|containerd' /proc/1/cgroup 2>/dev/null; }; then
 	echo "grant-lab-access: this looks like a container — run it on the HOST." >&2
 	echo "                  The policy is mounted read-only into the agent; writing it here grants nothing." >&2
 	exit 1

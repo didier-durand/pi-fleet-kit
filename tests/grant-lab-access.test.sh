@@ -16,8 +16,12 @@ trap 'rm -rf "$TMP"' EXIT
 
 pass=0; fail=0
 run() {  # run <agent> <pattern> [flags…] → stdout+stderr, sets RC
+	# PI_GRANT_FORCE_CONTAINER: the script's "am I in a container?" probe is true
+	# on a dev box and FALSE on a CI VM, so a case that relies on it must say which
+	# world it is testing — otherwise it asserts the environment, not the code
 	OUT="$(PI_FLEET_KIT_HOME="$TMP/home" \
 		PI_GRANT_ALLOW_CONTAINER="${ALLOW_CONTAINER:-1}" \
+		PI_GRANT_FORCE_CONTAINER="${FORCE_CONTAINER:-0}" \
 		bash "$SCRIPT" "$@" 2>&1)"; RC=$?
 }
 expect_ok()   { local n="$1"; if (( RC == 0 )); then printf '  ok   %s\n' "$n"; pass=$((pass+1)); else printf '  FAIL %s\n       rc=%s out=%s\n' "$n" "$RC" "$OUT"; fail=$((fail+1)); fi; }
