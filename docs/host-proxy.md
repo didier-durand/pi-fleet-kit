@@ -163,10 +163,17 @@ can reach this rule*, and the answer is a table, not a re-read of the diff:
 | `cp` (host-proxy) | its own `src`/`dst` parse | yes (`resolve_arg`) | `target_ok` | cp-by-ID cases |
 
 **A diff that touches a cell must touch its test.** `tests/docker-guard.test.sh` holds
-three static checks so that the mechanical part cannot rot: no target judged through an
-inline command substitution, exactly three `resolve_arg` call sites (a fourth parser
-fails the build and forces a row here), and every fallback that bypasses a layer
-announces what it skipped.
+four static checks so that the mechanical part cannot rot: no target judged through an
+inline command substitution; exactly three `resolve_arg` call sites (a fourth parser
+fails the build and forces a row here); every fallback that bypasses a layer announces
+what it skipped; and **every verb named in this table has an ID case in the suite** —
+which is the check that catches an *omission*, since the `exec`/`cp` defect added no
+call sites to count. A new verb therefore fails three ways: no row here, no case there,
+or no `resolve_arg` call.
+
+What the call-site count counts, precisely: the literal form `resolve_arg "`, so an
+indirection through a variable would slip past it. It is a tripwire for the shape that
+has actually recurred, not a proof.
 
 Five greps worth running on any change to this file, in order of yield:
 
