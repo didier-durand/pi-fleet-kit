@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.10.2] - 2026-12-27 — a follow-up is not a duplicate
+
+Found live, by a peer reporting a message it had to recover from `processed/`:
+
+```
+09:27:04  pi-testing-1 → pi-developer-1  corr msg-…-25198  "interim report: order dispatched"   4548 B
+09:28:22  pi-testing-1 → pi-developer-1  corr msg-…-25198  "ESCALATION: worker replied BLOCKED"  4239 B
+                                                        ↑ skipped as a "duplicate"
+```
+
+R12b compared `(sender, correlation)` and nothing else, so the second message of a
+dialog was discarded — and the second message is the one that matters: the house
+protocol is one message to acknowledge, a second to deliver proof.
+
+The rule now matches what `docs/duplicate-replies.md` always said a duplicate is:
+**same sender, same correlation, identical body, inside the window.** A different
+body is a follow-up and is injected. An identical body outside the window is
+injected too — at that distance it is a retry after a lost turn, not a
+re-transmission.
+
+Tests 148 → 150: the follow-up case (both injected, no skip notice, the escalation
+reaches the model) and the identical-body case (still one prompt, still notified),
+so the discriminator is pinned from both sides.
+
 ## [0.10.1] - 2026-12-26 — a refused restart is not answered as a request
 
 Found live, in the fleet, by reading a reply against its ledger:
