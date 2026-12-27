@@ -76,7 +76,7 @@ echo "grant-lab-access: the two refusal floors around the tool itself"
 
 run not-an-agent 'pentest-lab-*'
 expect_refuse "unknown agent is refused" "is not a fleet agent"
-ALLOW_CONTAINER=0 run pi-worker-a 'pentest-lab-*'
+ALLOW_CONTAINER=0 FORCE_CONTAINER=1 run pi-worker-a 'pentest-lab-*'
 expect_refuse "running inside a container is refused without the override" "run it on the HOST"
 
 printf '\ngrant-lab-access: %d passed, %d failed\n' "$pass" "$fail"
