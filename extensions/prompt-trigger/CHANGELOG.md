@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.10.4] - 2026-12-27 — the coordinator may drive the fleet
+
+Operator decision: `pi-fleet-kit` may ask any agent to restart or reload, including itself (which it
+could already do as itself). No extension code changed — the refusal was a configuration default:
+
+```
+PI_RESTART_ALLOWED_FROM  (default empty)  →  every peer refused, including the coordinator
+```
+
+`.env` now carries `PI_FLEET_RESTART_ALLOWED_FROM=pi-fleet-kit` and compose passes it to all fifteen
+agents, so the answer lives in one line instead of sixteen.
+
+The direction stays one-way and is now pinned by a test: the coordinator's request is dispatched, and
+a **worker's** request is still refused — an allowance that is not transitive. `activate()` scrubs the
+fleet's env on purpose, so the case declares the world after activation rather than inheriting it,
+which is the ordering a fixture should always have.
+
+`utils/check-compose-consistency.sh` gained the matching invariant: an agent declaring
+`PI_RESTART_TOOL=1` must also declare exactly one `PI_RESTART_ALLOWED_FROM`. A capability whose
+answer lives in a default is a capability nobody reviewed.
+
 ## [0.10.3] - 2026-12-27 — the sender side gets the same discriminator
 
 0.10.2 fixed the receiver and left the other half of the same rule timed-only. Found by

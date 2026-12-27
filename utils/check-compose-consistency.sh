@@ -12,6 +12,8 @@
 #   5. mailbox bridge: - PI_MAILBOX=1 present, and - PI_TRIGGER_DIR=
 #      NEVER declared anywhere (the entrypoint derives the mail dir from
 #      the identity; a declared PI_TRIGGER_DIR contradicts that)
+#   6. restart: PI_RESTART_TOOL=1 requires exactly one PI_RESTART_ALLOWED_FROM —
+#      who may ask for a restart is a declared answer, not a default
 #   6. Telegram bridge (docs/telegram-bridge.md): the default is
 #      volume-native (no token in compose at all). IF a service maps
 #      TELEGRAM_BOT_TOKEN, it must come from TELEGRAM_BOT_TOKEN_PI_<ITS OWN
@@ -39,6 +41,7 @@ VIOLATIONS="$(awk -v COUNTS=/tmp/.consistency-counts '
     svc = $1; sub(/:$/, "", svc)
     home[svc] = 0; ws[svc] = 0; res[svc] = 0
     mailbox[svc] = 0; trigger[svc] = 0
+    restart_tool[svc] = 0; restart_from[svc] = 0
     tg_x[svc] = 0; tg_own[svc] = 0; tg_bare[svc] = 0; tg_foreign[svc] = 0
     skills_m[svc] = ""; skills_f[svc] = ""
     dind_net[svc] = 0; proxy_net[svc] = 0
@@ -56,6 +59,8 @@ VIOLATIONS="$(awk -v COUNTS=/tmp/.consistency-counts '
     if (line ~ ("PI_OBS_RESOURCE_SERVICE=pi-agent-" svc "$")) res[svc]++
     if (line ~ /- PI_MAILBOX=1/) mailbox[svc]++
     if (line ~ /- PI_TRIGGER_DIR=/) trigger[svc]++
+    if (line ~ /- PI_RESTART_TOOL=1/) restart_tool[svc]++
+    if (line ~ /- PI_RESTART_ALLOWED_FROM=/) restart_from[svc]++
     if (line ~ /^ *x-telegram: /) tg_x[svc]++
     norm = toupper(svc); gsub(/-/, "_", norm)
     if (line ~ ("TELEGRAM_BOT_TOKEN_" norm)) tg_own[svc]++
@@ -127,6 +132,9 @@ VIOLATIONS="$(awk -v COUNTS=/tmp/.consistency-counts '
       if (res[svc] != 1) { print svc ": PI_OBS_RESOURCE_SERVICE must be exactly pi-agent-" svc " (found " res[svc] ")"; v++ }
       if (mailbox[svc] > 1) { print svc ": PI_MAILBOX=1 declared more than once"; v++ }
       if (trigger[svc] > 0) { print svc ": PI_TRIGGER_DIR is derived by the entrypoint and must never be declared in compose"; v++ }
+      # A restart capability without a stated "who may ask" is a capability whose
+      # answer lives in a default. Declare it, once per agent, every time.
+      if (restart_tool[svc] > 0 && restart_from[svc] != 1) { print svc ": PI_RESTART_TOOL=1 requires exactly one PI_RESTART_ALLOWED_FROM (who may ask for a restart, docs/restart.md R16)"; v++ }
       if (sorted(skills_m[svc]) != sorted(skills_f[svc])) { print svc ": skill mounts (" skills_m[svc] ") != --skill flags (" skills_f[svc] ") (as sets)"; v++ }
       if (tg_bare[svc] > 0) { print svc ": bare \"- TELEGRAM_BOT_TOKEN\" passthrough is forbidden - map it from TELEGRAM_BOT_TOKEN_" norm " (docs/telegram-bridge.md)"; v++ }
       if (tg_own[svc] > 0 && tg_x[svc] == 0) { print svc ": maps a Telegram token but declares no x-telegram profile"; v++ }
