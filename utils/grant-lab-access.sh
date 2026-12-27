@@ -46,17 +46,35 @@ if ! "$REPO_DIR/utils/list-agents.sh" 2>/dev/null | grep -qx "$AGENT"; then
 	exit 1
 fi
 
-# the pattern must not reach the fleet or its plumbing
-case "$PATTERN" in
-	pi-*|pi-agents_*|pi-fleet-kit_*|dind-*|proxy-*|'*'|'')
-		echo "grant-lab-access: pattern '$PATTERN' would reach the fleet — refused." >&2
-		echo "                  Name the labs instead, e.g. pentest-lab-*" >&2
-		exit 1 ;;
-esac
-
 KIND="containers"; EXT="allow"
 (( NETWORKS )) && { KIND="networks"; EXT="networks"; }
 FILE="$GUARD_DIR/$AGENT.$EXT"
+
+# The pattern must not name the fleet or its plumbing. Two different questions,
+# because the guard's answer differs by kind:
+#
+#   NETWORKS — `*` is legitimate and the operator asked for it ("no per-network
+#   auth"). The guard applies its floor BEFORE pattern matching, so `*` still
+#   cannot attach anything to pi-agents_*, dind-* or the proxies, and cannot
+#   inspect where the NETWORKS grant is absent. A fleet-matching pattern is
+#   refused anyway: it would only look like it worked.
+#
+#   CONTAINERS — `*` stays refused, and for its own reason: it would grant exec
+#   and cp into every non-fleet container on the host, which is code execution
+#   the operator never asked to hand out by wildcard. Name the labs instead.
+case "$PATTERN" in
+	pi-*|pi-agents_*|pi-fleet-kit_*|dind-*|proxy-*|pi-dind-*|pi-docker-proxy-*|'')
+		echo "grant-lab-access: pattern '$PATTERN' would match the fleet's own $KIND — refused." >&2
+		echo "                  The guard refuses the fleet whatever this file says; name a lab, e.g. pentest-lab-*" >&2
+		exit 1 ;;
+esac
+if [[ "$PATTERN" == '*' && "$EXT" != "networks" ]]; then
+	echo "grant-lab-access: '*' is refused for CONTAINERS — it would grant exec and cp into every" >&2
+	echo "                  non-fleet container on the host. Name the labs, e.g. pentest-lab-*." >&2
+	echo "                  (For networks, '*' is allowed: use --networks.)" >&2
+	exit 1
+fi
+
 
 if (( DRY )); then
 	echo "would write: $FILE"
