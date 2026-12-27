@@ -789,26 +789,14 @@ case "$verb" in
 	network)
 		[[ "$profile" == "host-proxy" ]] || refuse "docker network is only available in the host-proxy profile"
 		case "${args[0]:-}" in
-			# `ls` is the network equivalent of `ps`: names and drivers, no topology.
-			ls) out=("${args[@]}") ;;
-			inspect)
-				# `inspect` reveals subnets, gateways and membership. Gated by the same
-				# operator file that governs ATTACHMENT: a network an agent may put a
-				# container on is a network it may look at, and nothing else. Without
-				# this, a NETWORKS grant leaked the whole host's topology to a worker
-				# whose order needed one lab subnet (pi-worker-a, 2026-12-27).
-				out=("inspect")
-				j=1
-				while (( j < ${#args[@]} )); do
-					nm="${args[$j]}"
-					case "$nm" in
-						-*) out+=("$nm") ;;
-						*)  is_fleet_network "$nm" && refuse "docker network inspect $nm is refused — $nm is fleet plumbing, never a target (docs/host-proxy.md)"
-						    network_allowed "$nm" || refuse "docker network inspect $nm is refused — not your own pi-${agent}-* network and not a pattern in ${PI_GUARD_POLICY_DIR:-/fleet-policy}/${agent}.networks (networks, like containers, are read only where the operator allows attachment, docs/host-proxy.md)"
-						    out+=("$nm") ;;
-					esac
-					j=$((j + 1))
-				done ;;
+			# `ls` and `inspect` are read-only and unfiltered, exactly like `ps`:
+			# DECISION (operator, 2026-12-27) — the reachable set of networks is NOT
+			# scoped per agent. A NETWORKS grant is a host-wide topology read, so it is
+			# granted in compose to the agents whose job is lab work and to nobody else.
+			# An earlier version gated `inspect` by <agent>.networks "read where
+			# attachment is allowed"; it was reverted as too much to manage, and because
+			# it silently narrowed a capability that team agents already held.
+			ls|inspect) out=("${args[@]}") ;;
 			create|rm)
 				# names are ours; `connect`/`disconnect` would attach a container
 				# to a fleet network — the one thing this profile must not allow
@@ -830,26 +818,14 @@ case "$verb" in
 	volume)
 		[[ "$profile" == "host-proxy" ]] || refuse "docker volume is only available in the host-proxy profile"
 		case "${args[0]:-}" in
-			# `ls` is the network equivalent of `ps`: names and drivers, no topology.
-			ls) out=("${args[@]}") ;;
-			inspect)
-				# `inspect` reveals subnets, gateways and membership. Gated by the same
-				# operator file that governs ATTACHMENT: a network an agent may put a
-				# container on is a network it may look at, and nothing else. Without
-				# this, a NETWORKS grant leaked the whole host's topology to a worker
-				# whose order needed one lab subnet (pi-worker-a, 2026-12-27).
-				out=("inspect")
-				j=1
-				while (( j < ${#args[@]} )); do
-					nm="${args[$j]}"
-					case "$nm" in
-						-*) out+=("$nm") ;;
-						*)  is_fleet_network "$nm" && refuse "docker network inspect $nm is refused — $nm is fleet plumbing, never a target (docs/host-proxy.md)"
-						    network_allowed "$nm" || refuse "docker network inspect $nm is refused — not your own pi-${agent}-* network and not a pattern in ${PI_GUARD_POLICY_DIR:-/fleet-policy}/${agent}.networks (networks, like containers, are read only where the operator allows attachment, docs/host-proxy.md)"
-						    out+=("$nm") ;;
-					esac
-					j=$((j + 1))
-				done ;;
+			# `ls` and `inspect` are read-only and unfiltered, exactly like `ps`:
+			# DECISION (operator, 2026-12-27) — the reachable set of networks is NOT
+			# scoped per agent. A NETWORKS grant is a host-wide topology read, so it is
+			# granted in compose to the agents whose job is lab work and to nobody else.
+			# An earlier version gated `inspect` by <agent>.networks "read where
+			# attachment is allowed"; it was reverted as too much to manage, and because
+			# it silently narrowed a capability that team agents already held.
+			ls|inspect) out=("${args[@]}") ;;
 			create|rm)
 				k=1
 				out=("${args[0]}")

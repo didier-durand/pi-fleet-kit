@@ -674,18 +674,16 @@ TEAM=1 run_case "dind: cp is not available"                "only available in th
 TEAM=1 run_case "dind: network is not available"           "only available in the host-proxy profile" pi-testing-1 tcp://pi-dind-1:2375 network ls
 TEAM=1 run_case "dind: tag is not available"               "only available in the host-proxy profile" pi-testing-1 tcp://pi-dind-1:2375 tag a b
 
-# --- network reads are scoped by the same file as attachment -----------------
-# A NETWORKS grant used to buy an unfiltered host-wide topology read: subnets of
-# every network, including the fleet's. A worker needing one lab subnet should not
-# receive the fleet's map, and the operator should not need a second policy file.
-HP_NETPOL="$(mktemp -d)"
-printf 'pentest-lab\n' > "$HP_NETPOL/pi-worker-a.networks"
-HP_POLICY="$HP_NETPOL" run_hp "net: ls is unfiltered (names, no topology)"      exec pi-worker-a network ls
-HP_POLICY="$HP_NETPOL" run_hp "net: inspect an attachable lab network allowed"  exec pi-worker-a network inspect pentest-lab
-HP_POLICY="$HP_NETPOL" run_hp "net: inspect the fleet's own network refused"    "is fleet plumbing, never a target" pi-worker-a network inspect pi-agents_1
-HP_POLICY="$HP_NETPOL" run_hp "net: inspect a network outside the policy refused" "not a pattern in" pi-worker-a network inspect some-other-lab
-HP_POLICY="$EMPTY_POLICY" run_hp "net: no .networks file means no foreign inspect" "not a pattern in" pi-worker-a network inspect pentest-lab
-HP_POLICY="$HP_NETPOL" run_hp "net: connect stays refused whatever the policy"   "attaching a container to a network" pi-worker-a network connect pentest-lab c1
+# --- networks: the reachable set is NOT scoped per agent (operator decision) ---
+# A NETWORKS grant is a host-wide read by design. Pinning it here so the next reader
+# does not "fix" it into a per-agent policy: that version existed for one afternoon
+# and was reverted as too much to manage and as a silent narrowing for team agents.
+HP_POLICY="$POLICY_DIR" run_hp "net: ls is unfiltered"                        exec pi-worker-a network ls
+HP_POLICY="$POLICY_DIR" run_hp "net: inspect any network (grant is the gate)"  exec pi-worker-a network inspect pentest-lab
+HP_POLICY="$EMPTY_POLICY" run_hp "net: inspect does NOT consult .networks"     exec pi-worker-a network inspect some-other-lab
+HP_GRANT="CONTAINERS,EXEC,IMAGES,POST" run_hp "net: without the NETWORKS grant, inspect is refused" "needs NETWORKS" pi-worker-a network inspect pentest-lab
+HP_POLICY="$POLICY_DIR" run_hp "net: connect stays refused"                   "attaching a container to a network" pi-worker-a network connect pentest-lab c1
+HP_POLICY="$POLICY_DIR" run_hp "net: disconnect stays refused"                "attaching a container to a network" pi-worker-a network disconnect pentest-lab c1
 
 # --- the reach map, made mechanical ------------------------------------------
 # Every defect in this file's history was a rule that was right where it was
