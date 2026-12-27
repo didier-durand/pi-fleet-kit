@@ -630,6 +630,31 @@ HP_STUB="$STUB_DIR/docker-ls" run_hp "id: a 4-hex prefix of an own container" ex
 HP_STUB="$STUB_DIR/docker-ls-ambiguous" run_hp "id: an ambiguous prefix is could-not-check" "could not be checked" pi-worker-a inspect abcd
 HP_STUB="$STUB_DIR/docker-ls-ambiguous" run_hp "id: an ambiguous prefix is not called not-yours" "not a policy decision" pi-worker-a inspect abcd
 
+# an inline `target_ok "$(resolve_arg …)"` refused TWICE: `refuse` exits, but only the
+# subshell, so the outer command ran with an empty name and emitted the ownership
+# sentence the first refusal exists to keep out of an agent's mouth
+one_refusal() {  # one_refusal <name> <agent> <args…>
+	local name="$1" agent="$2"; shift 2
+	local out rc refuses
+	out="$(HP_STUB="$STUB_DIR/docker-ls-dead" PI_AGENT_ID="$agent" \
+		DOCKER_HOST="tcp://pi-docker-proxy-${TEAM:-1}:2375" PI_REAL_DOCKER="$STUB_DIR/docker-ls-dead" \
+		PI_DIND_TEAM="${TEAM:-}" PI_HOST_AGENTS_ROOT="${HP_ROOT-/host/pi-agents}" \
+		PI_GUARD_POLICY_DIR="$POLICY_DIR" PI_GUARD_READONLY=0 \
+		PI_PROXY_GRANT="CONTAINERS,EXEC,IMAGES,POST" bash "$GUARD" "$@" 2>&1)"
+	rc=$?
+	refuses="$(printf '%s\n' "$out" | grep -c '^refusing:' || true)"
+	if [[ $rc -ne 0 && $refuses -eq 1 ]] && ! printf '%s' "$out" | grep -q "not yours"; then
+		printf '  ok   %s\n' "$name"; pass=$((pass + 1))
+	else
+		printf '  FAIL %s\n       expected ONE refusal and no ownership sentence, got rc=%s refusals=%s out=%s\n' \
+			"$name" "$rc" "$refuses" "${out//$'\n'/ | }"
+		fail=$((fail + 1))
+	fi
+}
+
+one_refusal "id: exec an unresolvable ID refuses exactly once" pi-worker-a exec aaaa sh -c true
+one_refusal "id: cp an unresolvable ID refuses exactly once"  pi-worker-a cp aaaa:/tmp/x /workspace/x
+
 # --- the shared pool endpoint ------------------------------------------------
 TEAM=1 run_pool "team agent on the pool proxy refused"     "shared pool proxy" pi-testing-1 ps
 TEAM= run_pool "teamless worker on the pool proxy allowed" exec pi-worker-a ps

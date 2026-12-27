@@ -755,7 +755,10 @@ case "$verb" in
 			local_side="$(rewrite_own_workspace "$local_side")"
 			in_ws "$local_side" || refuse "cp: local path '$local_side' resolves outside your workspace ($ws)"
 		fi
-		[[ -n "$tgt" ]] && target_ok "$(resolve_arg "$tgt")"
+		if [[ -n "$tgt" ]]; then
+			resolved_tgt="$(resolve_arg "$tgt")" || exit 1
+			target_ok "$resolved_tgt"
+		fi
 		# the direction is the audit's whole point: data OUT of a container is a
 		# different event from data INTO it
 		if [[ "$src" == *:* ]]; then
@@ -854,7 +857,8 @@ case "$verb" in
 				tgt="$a"; cmd=("${args[@]:$((i + 1))}"); break
 			done
 			[[ -n "$tgt" ]] || refuse "exec: a target is required"
-			target_ok "$(resolve_arg "$tgt")"
+			resolved_tgt="$(resolve_arg "$tgt")" || exit 1
+			target_ok "$resolved_tgt"
 			echo "[guard] exec $agent → $tgt: ${cmd[*]:-}" >&2
 			out=("${args[@]}")
 		else
