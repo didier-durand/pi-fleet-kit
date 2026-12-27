@@ -267,25 +267,47 @@ export default function (pi: ExtensionAPI) {
 	}
 
 	/**
-	 * Receiver-side duplicate detection, scoped to REPLIES only (R12b):
-	 * a reply is a duplicate when `processed/` already holds a reply from the
-	 * same sender for the same correlation. Requests are never deduped here — a
-	 * re-sent order is a legitimate act by a sender whose reply was lost, and
-	 * swallowing it would stop work.
+	 * Receiver-side duplicate detection, scoped to REPLIES only (R12b).
+	 *
+	 * A reply is a duplicate when `processed/` holds one that is
+	 *   same sender, same correlation, **same body**, inside the dedupe window.
+	 *
+	 * The body is the discriminator, and leaving it out was a defect with a
+	 * named victim: pi-developer-1 received an INTERIM report and then an
+	 * ESCALATION from the same agent for the same request, 78 s apart and 300
+	 * bytes different, and the escalation was skipped as a "duplicate"
+	 * (2026-12-27). Matching on (sender, correlation) alone cannot tell a
+	 * transport duplicate from the second half of a dialog — and a dialog is
+	 * the house protocol: one message to acknowledge, one to deliver proof.
+	 *
+	 * The window stays for the same reason it exists on the sender side
+	 * (docs/duplicate-replies.md): the observed duplicate is 2 s apart, and an
+	 * identical body hours later is more likely a retry after a lost turn than
+	 * a re-transmission. Outside the window we inject — a duplicate costs a
+	 * turn, a swallowed answer costs the dialog.
+	 *
+	 * Requests are never deduped here: a re-sent order is a legitimate act by a
+	 * sender whose reply was lost, and swallowing it would stop work.
 	 */
-	function isDuplicateReply(d: string, env: Envelope): boolean {
+	function isDuplicateReply(d: string, env: Envelope, nowMs: number): boolean {
 		if (env.type !== "reply" || !env.correlation_id) return false;
+		const windowMs = dedupeWindowMs();
+		if (windowMs <= 0) return false;
 		try {
 			const dir = path.join(d, "processed");
 			for (const name of fs.readdirSync(dir)) {
 				if (!name.endsWith(".json")) continue;
 				try {
 					const prev = JSON.parse(fs.readFileSync(path.join(dir, name), "utf8")) as {
-						type?: string; from?: string; correlation_id?: string;
+						type?: string; from?: string; correlation_id?: string; body?: string; created?: string;
 					};
-					if (prev.type === "reply" && prev.from === env.from && prev.correlation_id === env.correlation_id) {
-						return true;
-					}
+					if (prev.type !== "reply") continue;
+					if (prev.from !== env.from) continue;
+					if (prev.correlation_id !== env.correlation_id) continue;
+					if (prev.body !== env.body) continue;      // a follow-up, not a duplicate
+					const at = Date.parse(prev.created ?? "");
+					if (Number.isFinite(at) && nowMs - at > windowMs) continue;
+					return true;
 				} catch { /* unreadable neighbour: ignore, fail open */ }
 			}
 		} catch { /* no processed dir: not a duplicate */ }
@@ -425,7 +447,7 @@ export default function (pi: ExtensionAPI) {
 			// R12b: a duplicate reply is not injected a second time — that is the
 			// wasted work this fixes. It is still moved to processed/ and still
 			// ledgered, because bookkeeping that lies makes the sender retry.
-			if (isDuplicateReply(d, env)) {
+			if (isDuplicateReply(d, env, Date.now())) {
 				logLine(`duplicate reply skipped (${env.id} from ${env.from} · correlation ${env.correlation_id})`);
 				ledgerAppend(d, env.id, "duplicate reply skipped: an earlier reply for this correlation was already delivered");
 				moveTo(claimed, path.join(d, "processed", path.basename(claimed)));

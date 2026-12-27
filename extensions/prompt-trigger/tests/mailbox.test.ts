@@ -1624,6 +1624,67 @@ test("a text marker on the first line marks priority and is stripped from the pr
 
 // --- duplicate replies (docs/duplicate-replies.md) -------------------------
 
+test("a follow-up reply from the same sender is NOT a duplicate", { timeout: 10000 }, async (t) => {
+	t.mock.timers.enable({ apis: ["setInterval"] });
+	// found live on 2026-12-27: an interim report and then an ESCALATION from the
+	// same agent for the same request, 78 s apart and 300 bytes different — the
+	// escalation was skipped because R12b compared (sender, correlation) only.
+	// One message to acknowledge, one to deliver proof, is the house protocol;
+	// a gate that cannot tell a duplicate from a second half of a dialog forbids it.
+	const { root, dirA, dirB } = makeFleet();
+	process.env.PI_TRIGGER_DIR = dirA;
+	const h = activate();
+	try {
+		await h.handlers.session_start(null, h.ctx);
+		fs.mkdirSync(path.join(dirB, "inbox"), { recursive: true });
+		const correlation = "msg-1798363575542-2519800";
+		const interim = { ...envelope("pi-a", "interim: order dispatched"), type: "reply", correlation_id: correlation };
+		const escalation = { ...envelope("pi-a", "ESCALATION: BLOCKED, verbatim blocker follows"), type: "reply", correlation_id: correlation };
+		fs.writeFileSync(path.join(dirA, "inbox", `${String(interim.id)}.json`), JSON.stringify(interim));
+		fs.writeFileSync(path.join(dirA, "inbox", `${String(escalation.id)}.json`), JSON.stringify(escalation));
+
+		const before = h.sent.length;
+		await runTicks(t, 2);
+
+		assert.equal(h.sent.length - before, 2, "both replies are injected: different bodies, same request");
+		assert.ok(
+			!h.notified.some((m) => m.includes("duplicate reply skipped")),
+			"nothing was called a duplicate",
+		);
+		const joined = h.sent.map((m) => m.text).join("\n");
+		assert.match(joined, /ESCALATION: BLOCKED/, "the escalation actually reached the model");
+	} finally {
+		await h.handlers.session_shutdown();
+		delete process.env.PI_TRIGGER_DIR;
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test("an identical body is still a duplicate — the body is the discriminator, not the id", { timeout: 10000 }, async (t) => {
+	t.mock.timers.enable({ apis: ["setInterval"] });
+	const { root, dirA, dirB } = makeFleet();
+	process.env.PI_TRIGGER_DIR = dirA;
+	const h = activate();
+	try {
+		await h.handlers.session_start(null, h.ctx);
+		fs.mkdirSync(path.join(dirB, "inbox"), { recursive: true });
+		const correlation = "msg-1798363575542-2519801";
+		const a = { ...envelope("pi-a", "PROOFS: all twelve"), type: "reply", correlation_id: correlation };
+		const b = { ...envelope("pi-a", "PROOFS: all twelve"), type: "reply", correlation_id: correlation };
+		fs.writeFileSync(path.join(dirA, "inbox", `${String(a.id)}.json`), JSON.stringify(a));
+		fs.writeFileSync(path.join(dirA, "inbox", `${String(b.id)}.json`), JSON.stringify(b));
+
+		const before = h.sent.length;
+		await runTicks(t, 2);
+		assert.equal(h.sent.length - before, 1, "byte-identical, same sender, same correlation: one prompt");
+		assert.ok(h.notified.some((m) => m.includes("duplicate reply skipped")), "and it says so");
+	} finally {
+		await h.handlers.session_shutdown();
+		delete process.env.PI_TRIGGER_DIR;
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+});
+
 test("a duplicate reply is delivered once: skipped, not injected twice", { timeout: 10000 }, async (t) => {
 	t.mock.timers.enable({ apis: ["setInterval"] });
 	// any raw stderr write would land on the TUI message entry line

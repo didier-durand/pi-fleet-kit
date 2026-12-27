@@ -413,6 +413,14 @@ turn, so every doubtful case sends. (Defect and rationale:
 - **Receiver side.** A duplicate `reply` is not injected into the turn a second
   time, but it is still moved to `processed/` and still recorded in the ledger
   (`duplicate reply skipped …`): bookkeeping that lies makes the sender retry.
+  A duplicate here means **same sender, same correlation, identical body, inside
+  the window** — the body is the discriminator. Matching on `(sender,
+  correlation)` alone cannot distinguish a transport duplicate from the second
+  half of a dialog, and a dialog is the house protocol: one message to
+  acknowledge, one to deliver proof. Found live 2026-12-27 — an interim report
+  and then an ESCALATION from the same agent for the same request, 78 s and 300
+  bytes apart, and the escalation was skipped. A different body is a follow-up
+  and is always injected.
 - **Pruning.** Markers are pruned above a retention floor, but never while
   younger than the window — pruning a young marker opens the gap between the
   check and the write that the window exists to close.
