@@ -197,16 +197,23 @@ wholesale, so prefix resolution, `.Names` shape and exit codes are assumptions �
 recorded real-daemon transcript per output shape turns the stub into a regression pin),
 and **the `||` fallbacks** (each bypasses a layer; each must print or refuse).
 
-**Networks behave like containers: read where attachment is allowed.** `docker network ls`
-is unfiltered for the same reason `ps` is — names and drivers, no topology. `docker
-network inspect` reveals subnets, gateways and membership, so it is gated by the same
-operator file that governs **attachment** (`<agent>.networks`): a network an agent may put
-a container on is a network it may look at, and nothing else. The fleet's own networks are
-refused whatever any file says.
+**Networks are NOT scoped per agent — a recorded decision.** `docker network ls` and
+`docker network inspect` are unfiltered once the `NETWORKS` section is granted: names,
+subnets, gateways, membership. That is a host-wide topology read, so the grant is given in
+`compose.yml` only to the agents whose job is lab work (`pi-testing-1/2` today) — and the
+grant is the whole gate.
 
-Without this, a `NETWORKS` grant bought the whole host's topology for an order that needed
-one lab subnet — reported by pi-worker-a, whose live subnet verification was legitimate and
-whose grant would have been far wider than the question.
+A narrower version existed for one afternoon: `inspect` was gated by `<agent>.networks`,
+the file that governs *attachment*, on the theory that a network you may attach to is a
+network you may read. It was **reverted by the operator** — too much per-agent policy to
+manage at this stage, and it silently narrowed a capability that team agents already held.
+The reasoning is worth keeping even though the rule is gone: a `NETWORKS` grant is much
+wider than the question that usually asks for it, so grant it deliberately, to few agents.
+
+`network create`/`rm` stay prefixed to the agent's own networks, and
+`network connect`/`disconnect` are refused whatever the grant says: a per-agent read policy
+was judged too complex, attaching a container to a fleet network is not a complexity
+trade-off but the boundary itself.
 
 Only the listing verbs (`ps`, `images`) are unfiltered, and that is a deliberate
 disclosure: `ps` reveals the fleet's container names and states. An operator who
