@@ -156,8 +156,17 @@ Autonomy requires it: a model cannot type a slash command.
 **R16 — No new privilege, and a peer cannot restart you.** The extension gains no docker or Warp
 access; the loop runs in the tab, under the operator's account. A marker's filename must match its
 JSON `agent`, and a `/restart` whose mail sender is not the agent itself is refused unless listed
-in `PI_RESTART_ALLOWED_FROM` (default empty). Mail is a channel between agents; without this rule
-any peer could halt another's turn.
+in `PI_RESTART_ALLOWED_FROM`. Mail is a channel between agents; without this rule any peer could
+halt another's turn.
+
+**The coordinator is the one exception, by operator decision.** `.env` sets
+`PI_FLEET_RESTART_ALLOWED_FROM=pi-fleet-kit` and compose passes it to every agent, so the
+coordinator may ask any agent to restart or reload. The direction is deliberate: the coordinator may
+drive the fleet; no worker, reviewer or developer may halt another agent's turn. The set is a
+comma-separated env value, so admitting a second coordinator is a one-line `.env` change rather than
+a code change — and `utils/check-compose-consistency.sh` now fails an agent that declares
+`PI_RESTART_TOOL=1` without declaring this var at all, because a capability whose answer lives in a
+default is a capability nobody reviewed.
 
 **R17 — Timers survive, deliberately.** Nudge schedules are persisted and resume on
 `session_start`, including after `/restart fresh` (`docs/nudge.md` §Persistence). An agent that

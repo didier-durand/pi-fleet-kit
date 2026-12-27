@@ -1091,6 +1091,45 @@ test("an ambiguous or reasonless restart is REFUSED, never guessed", { timeout: 
 	}
 });
 
+test("PI_RESTART_ALLOWED_FROM admits the coordinator, and nobody else", { timeout: 10000 }, async (t) => {
+	t.mock.timers.enable({ apis: ["setInterval"] });
+	// operator decision 2026-12-27: pi-fleet-kit drives the fleet. The rule stays
+	// one-directional — admitting the coordinator must not admit its peers.
+	const { root, dirB } = makeFleet();
+	process.env.PI_TRIGGER_DIR = dirB;
+	const h = activate({ restartTool: true });
+	// activate() scrubs the fleet's env on purpose (a fixture must not inherit the
+	// world it is testing); the test then declares the world it wants
+	process.env.PI_RESTART_ALLOWED_FROM = "pi-fleet-kit";
+	try {
+		await h.handlers.session_start(null, h.ctx);
+		const coord = restartAsk("/restart\nrollout: reload extensions", { from: "pi-fleet-kit" });
+		fs.writeFileSync(path.join(dirB, "inbox", `${coord.id}.json`), JSON.stringify(coord));
+		await runTicks(t, 1);
+		assert.equal(
+			h.sent.filter((x) => x.text.startsWith("/pi-trigger restart")).length, 1,
+			`the coordinator's request is dispatched (notified: ${JSON.stringify(h.notified)})`,
+		);
+		assert.ok(
+			!h.notified.some((m) => /may not restart this agent/.test(m)),
+			`no refusal notice for the coordinator: ${h.notified}`,
+		);
+
+		const worker = restartAsk("/restart\nlet me drive", { from: "pi-worker-a" });
+		fs.writeFileSync(path.join(dirB, "inbox", `${worker.id}.json`), JSON.stringify(worker));
+		await runTicks(t, 1);
+		assert.equal(
+			h.sent.filter((x) => x.text.startsWith("/pi-trigger restart")).length, 1,
+			"a worker is still refused: allowance is not transitive",
+		);
+	} finally {
+		delete process.env.PI_RESTART_ALLOWED_FROM;
+		await h.handlers.session_shutdown();
+		delete process.env.PI_TRIGGER_DIR;
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+});
+
 test("a peer cannot restart an agent; the agent itself can", { timeout: 10000 }, async (t) => {
 	t.mock.timers.enable({ apis: ["setInterval"] });
 	const { root, dirB } = makeFleet();
