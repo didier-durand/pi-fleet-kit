@@ -191,12 +191,18 @@ network_patterns() {
 	awk '!/^[[:space:]]*#/ && NF {print}' "$f"
 }
 
+# is_fleet_network <name> — the floor: the fleet's plumbing is never a target,
+# policy or not. Named once so every refusal can say WHICH rule it hit.
+is_fleet_network() {
+	case "$1" in
+		pi-agents_*|pi-fleet-kit_*|dind-*|proxy-*|pi-dind-*|pi-docker-proxy-*) return 0 ;;
+	esac
+	return 1
+}
+
 network_allowed() {  # network_allowed <name> → 0 if attachable
 	local n="$1" pat
-	# floor: the fleet's plumbing is never a target, policy or not
-	case "$n" in
-		pi-agents_*|pi-fleet-kit_*|dind-*|proxy-*|pi-dind-*|pi-docker-proxy-*) return 1 ;;
-	esac
+	is_fleet_network "$n" && return 1
 	case "$n" in
 		bridge|none|"${prefix}"*) return 0 ;;
 	esac
@@ -783,7 +789,26 @@ case "$verb" in
 	network)
 		[[ "$profile" == "host-proxy" ]] || refuse "docker network is only available in the host-proxy profile"
 		case "${args[0]:-}" in
-			ls|inspect) out=("${args[@]}") ;;
+			# `ls` is the network equivalent of `ps`: names and drivers, no topology.
+			ls) out=("${args[@]}") ;;
+			inspect)
+				# `inspect` reveals subnets, gateways and membership. Gated by the same
+				# operator file that governs ATTACHMENT: a network an agent may put a
+				# container on is a network it may look at, and nothing else. Without
+				# this, a NETWORKS grant leaked the whole host's topology to a worker
+				# whose order needed one lab subnet (pi-worker-a, 2026-12-27).
+				out=("inspect")
+				j=1
+				while (( j < ${#args[@]} )); do
+					nm="${args[$j]}"
+					case "$nm" in
+						-*) out+=("$nm") ;;
+						*)  is_fleet_network "$nm" && refuse "docker network inspect $nm is refused — $nm is fleet plumbing, never a target (docs/host-proxy.md)"
+						    network_allowed "$nm" || refuse "docker network inspect $nm is refused — not your own pi-${agent}-* network and not a pattern in ${PI_GUARD_POLICY_DIR:-/fleet-policy}/${agent}.networks (networks, like containers, are read only where the operator allows attachment, docs/host-proxy.md)"
+						    out+=("$nm") ;;
+					esac
+					j=$((j + 1))
+				done ;;
 			create|rm)
 				# names are ours; `connect`/`disconnect` would attach a container
 				# to a fleet network — the one thing this profile must not allow
@@ -805,7 +830,26 @@ case "$verb" in
 	volume)
 		[[ "$profile" == "host-proxy" ]] || refuse "docker volume is only available in the host-proxy profile"
 		case "${args[0]:-}" in
-			ls|inspect) out=("${args[@]}") ;;
+			# `ls` is the network equivalent of `ps`: names and drivers, no topology.
+			ls) out=("${args[@]}") ;;
+			inspect)
+				# `inspect` reveals subnets, gateways and membership. Gated by the same
+				# operator file that governs ATTACHMENT: a network an agent may put a
+				# container on is a network it may look at, and nothing else. Without
+				# this, a NETWORKS grant leaked the whole host's topology to a worker
+				# whose order needed one lab subnet (pi-worker-a, 2026-12-27).
+				out=("inspect")
+				j=1
+				while (( j < ${#args[@]} )); do
+					nm="${args[$j]}"
+					case "$nm" in
+						-*) out+=("$nm") ;;
+						*)  is_fleet_network "$nm" && refuse "docker network inspect $nm is refused — $nm is fleet plumbing, never a target (docs/host-proxy.md)"
+						    network_allowed "$nm" || refuse "docker network inspect $nm is refused — not your own pi-${agent}-* network and not a pattern in ${PI_GUARD_POLICY_DIR:-/fleet-policy}/${agent}.networks (networks, like containers, are read only where the operator allows attachment, docs/host-proxy.md)"
+						    out+=("$nm") ;;
+					esac
+					j=$((j + 1))
+				done ;;
 			create|rm)
 				k=1
 				out=("${args[0]}")
