@@ -1,5 +1,40 @@
 # Changelog
 
+## [0.10.3] - 2026-12-27 — the sender side gets the same discriminator
+
+0.10.2 fixed the receiver and left the other half of the same rule timed-only. Found by
+reading my own change against its neighbour (the review pass, not a live incident):
+
+```
+shouldSuppressReply(…)  →  suppress iff a marker for this request is younger than
+                           the window — WHATEVER THE BODY
+```
+
+So an agent replying through the extension could not send a second message in a dialog
+either: the ack, then the proofs, was suppressed as a "duplicate" by the sender before
+the receiver ever mattered. The doc has said "identical body" since 0.7.0.
+
+Now the marker records the body digest and the envelope check compares the body:
+same request + same body inside the window is a duplicate; a different body is a
+follow-up and always leaves. A marker written by an older version carries no digest,
+and an unknown body fails **open** (send) — the same direction every other doubtful
+case in this file takes.
+
+Tests 150 → 156: different body not suppressed · same body suppressed · digest-less
+marker sends · a different body already in the sender's inbox is not evidence ·
+same words with **different attachments** are not duplicates · an **undatable**
+previous reply fails open.
+
+Two of those came from pi-review-1's pass over 0.10.2, which found that the
+discriminator I had just added was still incomplete:
+
+- the attachment manifest is added at injection, not carried in the body, so two
+  replies saying "PROOFS: attached" with different evidence sets compared equal —
+  and the second run's evidence never reached the model;
+- `if (Number.isFinite(at) && nowMs - at > windowMs) continue;` fell THROUGH to
+  `return true` when `created` was unparsable, so an undatable reply suppressed
+  forever — the exact opposite of "outside the window we inject".
+
 ## [0.10.2] - 2026-12-27 — a follow-up is not a duplicate
 
 Found live, by a peer reporting a message it had to recover from `processed/`:

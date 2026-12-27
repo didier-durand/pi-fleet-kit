@@ -271,7 +271,7 @@ validate_exec_allow
 # The ID is never a credential. It is resolved against the daemon's own listing and
 # the NAME is judged by the same rule as any other name, so an ID cannot reach
 # anything a name could not.
-looks_like_id() { [[ "${1:-}" =~ ^[0-9a-f]{12,64}$ ]]; }
+looks_like_id() { [[ "${1:-}" =~ ^[0-9a-f]{4,64}$ ]]; }
 
 id_map=""; id_map_loaded=""
 load_id_map() {
@@ -281,33 +281,66 @@ load_id_map() {
 	return 0
 }
 
-# resolve_target <arg> — the container NAME an ID names; empty when it names none.
+# resolve_target <arg> — the container NAME this value names; empty when it names
+# none. An ID prefix is matched first; an EXACT NAME that happens to look like an
+# ID (`deadbeefcafe`) is matched too, because docker accepts name-or-ID in the
+# same position and a container may legally be named that way.
 resolve_target() {
-	local id="$1" line cid cname hits=0 hit=""
+	local want="$1" line cid cname hits=0 hit="" namehits=0 namehit=""
 	load_id_map || return 0
 	while IFS= read -r line; do
 		cid="${line%%	*}"; cname="${line#*	}"
-		[[ "$cid" == "$id"* ]] || continue
 		cname="${cname%%,*}"      # .Names can be a comma list; first is canonical
 		cname="${cname#/}"
-		hits=$((hits + 1)); hit="$cname"
+		if [[ "$cid" == "$want"* ]]; then
+			hits=$((hits + 1)); hit="$cname"
+		elif [[ "$cname" == "$want" ]]; then
+			namehits=$((namehits + 1)); namehit="$cname"
+		fi
 	done <<<"$id_map"
-	if (( hits == 1 )); then printf '%s' "$hit"; fi
+	if (( hits == 1 )); then printf '%s' "$hit"
+	elif (( hits == 0 && namehits == 1 )); then printf '%s' "$namehit"
+	fi
 	return 0
 }
 
-# target_ok <name> — own prefix, or the operator's allowlist, never protected
-target_ok() {
+# resolve_arg <arg> — the value to judge: the resolved NAME when the argument names
+# a container by ID (or is an all-hex NAME), else the argument itself. Refuses only
+# when an ID-shaped value resolves to nothing: that is a could-not-check, and never
+# a policy refusal. EVERY path that judges a container target must go through here.
+resolve_arg() {
+	local a="$1" resolved=""
+	looks_like_id "$a" || { printf '%s' "$a"; return 0; }
+	resolved="$(resolve_target "$a")" || resolved=""
+	if [[ -n "$resolved" ]]; then printf '%s' "$resolved"; return 0; fi
+	refuse "$verb $a: could not be checked — no single container on this agent's daemon resolves to that value (the daemon did not answer, or it names none/several). This is not a policy decision; 'docker ps -a --format {{.Names}}' lists the names you may address"
+}
+
+# target_allowed <name> — 0 own prefix/allowlist, 1 not allowed, 2 policy unreadable.
+# A predicate so a caller can ASK instead of being refused (the ID fallback below).
+target_allowed() {
 	local n="$1" pat
-	is_protected "$n" && refuse "$n is fleet infrastructure — not a target"
+	is_protected "$n" && return 1
 	case "$n" in "$prefix"*) return 0 ;; esac
-	local rc=0
 	while IFS= read -r pat; do
 		[[ -n "$pat" ]] || continue
 		# shellcheck disable=SC2254
 		case "$n" in $pat) return 0 ;; esac
 	done < <(policy_patterns || true)
-	policy_patterns >/dev/null || rc=$?   # '|| rc=$?' so set -e cannot swallow it
+	# '|| r=$?' so set -e cannot swallow it, and rc 1 (no file: a decision) must not
+	# become rc 2 (unreadable: a fault) — the two refusals say different things
+	local r=0
+	policy_patterns >/dev/null || r=$?
+	(( r == 2 )) && return 2
+	return 1
+}
+
+# target_ok <name> — own prefix, or the operator's allowlist, never protected
+target_ok() {
+	local n="$1" rc=0
+	is_protected "$n" && refuse "$n is fleet infrastructure — not a target"
+	target_allowed "$n" || rc=$?
+	(( rc == 0 )) && return 0
 	if (( rc == 2 )); then
 		refuse "$n could not be checked: the policy file ${PI_GUARD_POLICY_DIR:-/fleet-policy}/${agent}.allow exists but could not be read (transient mount error?). This is an infrastructure fault, not a policy decision — retry the command."
 	fi
@@ -543,16 +576,7 @@ validate_targets() {
 			if [[ " $value_flags " == *" $a "* ]]; then i=$((i + 2)); else i=$((i + 1)); fi
 			continue
 		fi
-		if looks_like_id "$a"; then
-			resolved="$(resolve_target "$a")" || resolved=""
-			if [[ -z "$resolved" ]]; then
-				# three outcomes, and this is the third: we could not look it up.
-				# Reporting it as a policy refusal would be a lie in the direction
-				# that matters (an agent would stop asking).
-				refuse "$verb $a: could not be checked — no single container on this agent's daemon has that ID (the daemon did not answer, or the ID names none/several). This is not a policy decision; use the container NAME ('docker ps -a --format {{.Names}}' lists the names you may address)"
-			fi
-			a="$resolved"
-		fi
+		a="$(resolve_arg "$a")"
 		if [[ "$profile" == "host-proxy" && "${targets_may_be_foreign:-0}" == "1" ]]; then
 			target_ok "$a"
 		else
@@ -731,7 +755,7 @@ case "$verb" in
 			local_side="$(rewrite_own_workspace "$local_side")"
 			in_ws "$local_side" || refuse "cp: local path '$local_side' resolves outside your workspace ($ws)"
 		fi
-		[[ -n "$tgt" ]] && target_ok "$tgt"
+		[[ -n "$tgt" ]] && target_ok "$(resolve_arg "$tgt")"
 		# the direction is the audit's whole point: data OUT of a container is a
 		# different event from data INTO it
 		if [[ "$src" == *:* ]]; then
@@ -830,7 +854,7 @@ case "$verb" in
 				tgt="$a"; cmd=("${args[@]:$((i + 1))}"); break
 			done
 			[[ -n "$tgt" ]] || refuse "exec: a target is required"
-			target_ok "$tgt"
+			target_ok "$(resolve_arg "$tgt")"
 			echo "[guard] exec $agent → $tgt: ${cmd[*]:-}" >&2
 			out=("${args[@]}")
 		else

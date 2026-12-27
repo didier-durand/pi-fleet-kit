@@ -33,7 +33,7 @@ function fixture() {
 	return { root, self, sender };
 }
 
-function writeReplyEnvelope(sender: string, sub: string, id: string, correlation: string, createdMs: number) {
+function writeReplyEnvelope(sender: string, sub: string, id: string, correlation: string, createdMs: number, body = "SKILLS: x") {
 	fs.writeFileSync(
 		path.join(sender, sub, `${id}.json`),
 		JSON.stringify({
@@ -43,7 +43,7 @@ function writeReplyEnvelope(sender: string, sub: string, id: string, correlation
 			type: "reply",
 			correlation_id: correlation,
 			created: new Date(createdMs).toISOString(),
-			body: "SKILLS: x",
+			body,
 			attempts: 0,
 		}),
 	);
@@ -58,14 +58,38 @@ test("first reply is never suppressed", () => {
 
 test("a marker inside the window suppresses the second reply", () => {
 	const { self, sender } = fixture();
-	markReplySent(self, REQ, "msg-reply-1", T0);
-	assert.equal(shouldSuppressReply(self, sender, REQ, "reply", T0 + 2_000, WINDOW), true);
+	markReplySent(self, REQ, "msg-reply-1", T0, "same body");
+	assert.equal(shouldSuppressReply(self, sender, REQ, "reply", T0 + 2_000, WINDOW, "same body"), true);
+});
+
+test("a marker for a DIFFERENT body does not suppress the follow-up", () => {
+	// the same defect as R12b 0.10.2, on the sender side: time alone cannot tell a
+	// transport duplicate from the second half of a dialog
+	const { self, sender } = fixture();
+	markReplySent(self, REQ, "msg-reply-1", T0, "interim: dispatched");
+	assert.equal(
+		shouldSuppressReply(self, sender, REQ, "reply", T0 + 2_000, WINDOW, "ESCALATION: BLOCKED"),
+		false,
+	);
+});
+
+test("a marker for the SAME body still suppresses", () => {
+	const { self, sender } = fixture();
+	markReplySent(self, REQ, "msg-reply-1", T0, "PROOFS: all twelve");
+	assert.equal(shouldSuppressReply(self, sender, REQ, "reply", T0 + 2_000, WINDOW, "PROOFS: all twelve"), true);
+});
+
+test("a marker without a digest (written by an older version) fails OPEN", () => {
+	const { self, sender } = fixture();
+	fs.mkdirSync(path.join(self, ".replied"), { recursive: true });
+	fs.writeFileSync(path.join(self, ".replied", REQ.id), `${T0}\nmsg-reply-1\n`);
+	assert.equal(shouldSuppressReply(self, sender, REQ, "reply", T0 + 2_000, WINDOW, "anything"), false);
 });
 
 test("LIVENESS: a marker older than the window does not suppress", () => {
 	const { self, sender } = fixture();
-	markReplySent(self, REQ, "msg-reply-1", T0);
-	assert.equal(shouldSuppressReply(self, sender, REQ, "reply", T0 + WINDOW + 1, WINDOW), false);
+	markReplySent(self, REQ, "msg-reply-1", T0, "same body");
+	assert.equal(shouldSuppressReply(self, sender, REQ, "reply", T0 + WINDOW + 1, WINDOW, "same body"), false);
 });
 
 test("LIVENESS: a failed send leaves no marker, so the retry sends", () => {
@@ -95,19 +119,28 @@ test("a zero window disables dedupe (documented escape hatch)", () => {
 test("the reply still queued in the sender's inbox counts as evidence", () => {
 	const { self, sender } = fixture();
 	writeReplyEnvelope(sender, "inbox", "msg-reply-1", REQ.id, T0);
-	assert.equal(shouldSuppressReply(self, sender, REQ, "reply", T0 + 2_000, WINDOW), true);
+	assert.equal(shouldSuppressReply(self, sender, REQ, "reply", T0 + 2_000, WINDOW, "SKILLS: x"), true);
 });
 
 test("the reply already handled by the sender counts as evidence", () => {
 	const { self, sender } = fixture();
 	writeReplyEnvelope(sender, "processed", "msg-reply-1", REQ.id, T0);
-	assert.equal(shouldSuppressReply(self, sender, REQ, "reply", T0 + 2_000, WINDOW), true);
+	assert.equal(shouldSuppressReply(self, sender, REQ, "reply", T0 + 2_000, WINDOW, "SKILLS: x"), true);
+});
+
+test("a DIFFERENT body already in the sender's inbox is not evidence", () => {
+	const { self, sender } = fixture();
+	writeReplyEnvelope(sender, "inbox", "msg-reply-1", REQ.id, T0, "interim: dispatched");
+	assert.equal(
+		shouldSuppressReply(self, sender, REQ, "reply", T0 + 2_000, WINDOW, "ESCALATION: BLOCKED"),
+		false,
+	);
 });
 
 test("LIVENESS: evidence older than the window does not suppress", () => {
 	const { self, sender } = fixture();
 	writeReplyEnvelope(sender, "processed", "msg-reply-1", REQ.id, T0);
-	assert.equal(shouldSuppressReply(self, sender, REQ, "reply", T0 + WINDOW + 1, WINDOW), false);
+	assert.equal(shouldSuppressReply(self, sender, REQ, "reply", T0 + WINDOW + 1, WINDOW, "SKILLS: x"), false);
 });
 
 test("LIVENESS: a reply for a DIFFERENT request never suppresses (correlation is the request id)", () => {

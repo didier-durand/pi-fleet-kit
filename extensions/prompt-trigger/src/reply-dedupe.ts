@@ -12,7 +12,15 @@
  *
  *   Suppress a reply iff a previous reply for the same request is PROVABLY
  *   present (our marker, or the envelope itself in the sender's inbox or
- *   processed dir) AND it was created inside REPLY_DEDUPE_WINDOW.
+ *   processed dir) AND it was created inside REPLY_DEDUPE_WINDOW AND it carried
+ *   the SAME BODY.
+ *
+ * The body is the discriminator on both sides of the wire (0.10.2 fixed the
+ * receiver, 0.10.3 fixes this one). Time alone cannot tell a transport duplicate
+ * from the second half of a dialog — and "acknowledge, then deliver proof" is
+ * the house protocol, so a second message with a different body must always
+ * leave. A marker written by an older version carries no digest, and an unknown
+ * body fails OPEN: send.
  *
  * Consequences, all deliberate:
  *   - the marker is written AFTER a successful atomic write, never before, so a
@@ -25,8 +33,14 @@
  * Nothing here talks to Pi; it is pure filesystem logic so it can be tested
  * without a runtime. `now` is injectable for the same reason.
  */
+import * as crypto from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
+
+/** The body digest that makes "duplicate" mean *the same message*, not *another message*. */
+export function bodyDigest(body: string): string {
+	return crypto.createHash("sha256").update(body, "utf8").digest("hex").slice(0, 16);
+}
 
 export const DEFAULT_DEDUPE_WINDOW_MS = 120_000;
 
@@ -52,6 +66,7 @@ export function shouldSuppressReply(
 	type: string,
 	nowMs: number,
 	windowMs: number,
+	body = "",
 ): boolean {
 	try {
 		// errors are information, never duplicates of a reply
@@ -63,9 +78,13 @@ export function shouldSuppressReply(
 
 		// 1. our own marker: written only after a reply actually landed
 		try {
-			const raw = fs.readFileSync(markerPath(ownDir, request.id), "utf8");
-			const at = Number.parseInt(raw.split("\n")[0] ?? "", 10);
-			if (Number.isFinite(at) && at > 0 && nowMs - at <= windowMs) return true;
+			const lines = fs.readFileSync(markerPath(ownDir, request.id), "utf8").split("\n");
+			const at = Number.parseInt(lines[0] ?? "", 10);
+			const digest = (lines[2] ?? "").trim();
+			if (Number.isFinite(at) && at > 0 && nowMs - at <= windowMs) {
+				// same body (or a pre-digest marker: fail open and send)
+				if (digest !== "" && bodyDigest(body) === digest) return true;
+			}
 		} catch {
 			/* no marker: fall through to the evidence check */
 		}
@@ -81,7 +100,7 @@ export function shouldSuppressReply(
 			}
 			for (const name of names) {
 				if (!name.endsWith(".json")) continue;
-				let env: { type?: string; correlation_id?: string; created?: string };
+				let env: { type?: string; correlation_id?: string; created?: string; body?: string };
 				try {
 					env = JSON.parse(fs.readFileSync(path.join(dir, name), "utf8"));
 				} catch {
@@ -89,6 +108,7 @@ export function shouldSuppressReply(
 				}
 				if (env.type !== "reply") continue;
 				if (env.correlation_id !== request.id) continue;
+				if (env.body !== body) continue;      // a follow-up, not a duplicate
 				const at = Date.parse(env.created ?? "");
 				if (Number.isFinite(at) && nowMs - at <= windowMs) return true;
 			}
@@ -109,12 +129,13 @@ export function markReplySent(
 	request: { id: string },
 	replyId: string,
 	nowMs: number,
+	body = "",
 ): boolean {
 	try {
 		if (!request.id) return false;
 		fs.mkdirSync(markerDir(ownDir), { recursive: true });
 		const tmp = `${markerPath(ownDir, request.id)}.tmp-${process.pid}`;
-		fs.writeFileSync(tmp, `${nowMs}\n${replyId}\n`);
+		fs.writeFileSync(tmp, `${nowMs}\n${replyId}\n${bodyDigest(body)}\n`);
 		fs.renameSync(tmp, markerPath(ownDir, request.id));
 		return true;
 	} catch {
