@@ -259,6 +259,43 @@ validate_exec_allow() {
 }
 validate_exec_allow
 
+# --- container IDs are resolved, never trusted -------------------------------
+# An agent holds IDs, not names: `docker inspect $(docker ps -aq --filter label=X)`
+# is the canonical way to reach a set of containers, and `docker ps` hands out IDs
+# in its default output. This guard matched the NAME prefix and the allowlist globs
+# against the literal argument, so every ID-shaped target was refused — including an
+# agent's OWN containers, which is a read the design explicitly allows. Found by
+# pi-worker-a (msg-1798363664588-20251) whose order had pushed it into exactly that
+# form: the refusal was correct about ownership and useless as a refusal.
+#
+# The ID is never a credential. It is resolved against the daemon's own listing and
+# the NAME is judged by the same rule as any other name, so an ID cannot reach
+# anything a name could not.
+looks_like_id() { [[ "${1:-}" =~ ^[0-9a-f]{12,64}$ ]]; }
+
+id_map=""; id_map_loaded=""
+load_id_map() {
+	[[ -n "$id_map_loaded" ]] && return 0
+	id_map_loaded=1
+	id_map="$("$REAL_DOCKER" container ls -a --no-trunc --format '{{.ID}}	{{.Names}}' 2>/dev/null)" || return 1
+	return 0
+}
+
+# resolve_target <arg> — the container NAME an ID names; empty when it names none.
+resolve_target() {
+	local id="$1" line cid cname hits=0 hit=""
+	load_id_map || return 0
+	while IFS= read -r line; do
+		cid="${line%%	*}"; cname="${line#*	}"
+		[[ "$cid" == "$id"* ]] || continue
+		cname="${cname%%,*}"      # .Names can be a comma list; first is canonical
+		cname="${cname#/}"
+		hits=$((hits + 1)); hit="$cname"
+	done <<<"$id_map"
+	if (( hits == 1 )); then printf '%s' "$hit"; fi
+	return 0
+}
+
 # target_ok <name> — own prefix, or the operator's allowlist, never protected
 target_ok() {
 	local n="$1" pat
@@ -506,6 +543,16 @@ validate_targets() {
 			if [[ " $value_flags " == *" $a "* ]]; then i=$((i + 2)); else i=$((i + 1)); fi
 			continue
 		fi
+		if looks_like_id "$a"; then
+			resolved="$(resolve_target "$a")" || resolved=""
+			if [[ -z "$resolved" ]]; then
+				# three outcomes, and this is the third: we could not look it up.
+				# Reporting it as a policy refusal would be a lie in the direction
+				# that matters (an agent would stop asking).
+				refuse "$verb $a: could not be checked — no single container on this agent's daemon has that ID (the daemon did not answer, or the ID names none/several). This is not a policy decision; use the container NAME ('docker ps -a --format {{.Names}}' lists the names you may address)"
+			fi
+			a="$resolved"
+		fi
 		if [[ "$profile" == "host-proxy" && "${targets_may_be_foreign:-0}" == "1" ]]; then
 			target_ok "$a"
 		else
@@ -545,7 +592,7 @@ require_grant() {  # require_grant <SECTION> <verb>
 	case ",$g," in
 		*",$sec,"*) return 0 ;;
 	esac
-	refuse "[proxy $p] docker $v needs ${sec}=1; $p grants only: $g. Ask the operator to add ${sec}=1 to $p in compose.yml and to PI_PROXY_GRANT on $agent (docs/host-proxy.md)"
+	refuse "[proxy $p] docker $v needs ${sec}=1; $p grants only: $g. Ask the operator to add ${sec} (the bare section name, no =1) to $p in compose.yml and to PI_PROXY_GRANT on $agent (docs/host-proxy.md)"
 }
 
 # the section a verb needs — used to explain a proxy 403 that the guard did not
