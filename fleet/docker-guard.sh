@@ -881,7 +881,14 @@ esac
 errf="$(mktemp "${TMPDIR:-/tmp}/guard-err.XXXXXX")"
 fifo="$(mktemp -u "${TMPDIR:-/tmp}/guard-fifo.XXXXXX")"
 trap 'rm -f "$errf" "$fifo"' EXIT
-mkfifo "$fifo" 2>/dev/null || { rm -f "$errf"; exec "$REAL_DOCKER" "$verb" "${out[@]}"; }
+mkfifo "$fifo" 2>/dev/null || {
+	# The 403 translation is a legibility layer, not a control: validation already
+	# ran, so refusing here would fail a permitted command. But a silent bypass
+	# leaves an agent reading raw HTML from a proxy and concluding the wrong thing.
+	echo "[guard] no FIFO in ${TMPDIR:-/tmp}: proxy 403s will NOT be translated this run — the daemon's own words are the answer" >&2
+	rm -f "$errf"
+	exec "$REAL_DOCKER" "$verb" "${out[@]}"
+}
 tee "$errf" <"$fifo" >&2 &
 teepid=$!
 # the CLI is allowed to fail: its exit code is the answer, not an error of ours
