@@ -278,9 +278,18 @@ utils/grant-lab-access.sh pi-worker-a 'pentest-lab-*' --networks   # networks
 ```
 
 The helper validates the agent against `utils/list-agents.sh`, refuses any pattern
-that would reach the fleet (`pi-*`, `pi-agents_*`, `dind-*`, `proxy-*`, bare `*`),
-refuses to run inside a container, is idempotent, and prints the restart command
-(the mount is per-container). By hand it is two files:
+that would match the fleet's own plumbing (`pi-*`, `pi-agents_*`, `dind-*`,
+`proxy-*`), refuses to run inside a container, is idempotent, and prints the restart
+command (the mount is per-container).
+
+**`*` means different things by kind, on purpose:**
+
+| file | `*` | why |
+|---|---|---|
+| `<agent>.networks` | **accepted** | *"no per-network auth"* is a legitimate operator position: a tester or a worker may attach to **any** network. The guard's floor is applied **before** pattern matching, so `*` still cannot attach anything to `pi-agents_*`, `dind-*` or the proxy networks. |
+| `<agent>.allow` | **refused** | `*` there means `exec` and `cp` into **every** non-fleet container on the host — code execution handed out by wildcard. Name the labs. |
+
+By hand it is two files:
 
 ```bash
 printf '# labs\npentest-lab-*\n' > ~/.guard/pi-worker-a.allow

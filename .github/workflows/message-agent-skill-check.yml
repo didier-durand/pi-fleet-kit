@@ -115,6 +115,13 @@ jobs:
       - name: Docker guard rules
         run: bash tests/docker-guard.test.sh
 
+      # grant-lab-access.sh is the only tool that writes the operator's policy
+      # files, and the wildcard is allowed for networks but refused for
+      # containers — a distinction that only exists because someone will
+      # "simplify" it. Cases, not comments.
+      - name: Policy-file writer tests
+        run: bash tests/grant-lab-access.test.sh
+
       - name: Validate the message-agent skill
         run: utils/check-message-agent-skill.sh
 
