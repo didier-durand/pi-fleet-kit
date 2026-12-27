@@ -126,6 +126,18 @@ accept only the agent's own `pi-<agent>-*` containers: a worker may inspect and
 `exec` into the lab it is testing, but it may not delete or stop the operator's
 lab. The refusal says so.
 
+**A container ID is resolved, never trusted.** An agent holds IDs, not names —
+`docker ps` prints IDs, and `docker inspect $(docker ps -aq --filter label=x)` is
+the canonical way to reach a set of containers. The guard matches the *name*
+prefix and the allowlist globs, so a raw ID matched neither and every ID-shaped
+target was refused, **including the agent's own containers** (found by
+pi-worker-a, msg-1798363664588-20251). An ID-shaped argument is therefore
+resolved against the daemon's own listing (`container ls -a --no-trunc`, one call,
+cached) and the resulting **name** is judged by the same rule as any other name:
+an ID can never reach anything a name could not, and an ID for an allowlisted lab
+container works exactly like its name. When no single container matches, that is
+a **could-not-check** — the refusal says so rather than pretending it is policy.
+
 Only the listing verbs (`ps`, `images`) are unfiltered, and that is a deliberate
 disclosure: `ps` reveals the fleet's container names and states. An operator who
 cannot accept that disclosure turns the proxy's `CONTAINERS` section off and

@@ -19,6 +19,34 @@ printf 'EXEC %s\n' "$*"
 STUB
 chmod +x "$STUB_DIR/docker"
 
+# a stub "real" docker that also knows a container listing, so the guard can
+# resolve an ID to a name the way it resolves everything else: by asking the daemon
+cat > "$STUB_DIR/docker-ls" <<'STUBLS'
+#!/usr/bin/env bash
+if [[ "${1:-}" == "container" && "${2:-}" == "ls" ]]; then
+	printf '%s\t%s\n' \
+		aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa "pi-worker-a-run1" \
+		bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb "pi-worker-a-run2" \
+		1f6cb9473a0900000000000000000000000000000000000000000000000000abcd "pentest-lab-dvga" \
+		7f00d00dcafe0000000000000000000000000000000000000000000000000000aa "pi-testing-1-box"
+	exit 0
+fi
+printf 'EXEC %s\n' "$*"
+STUBLS
+chmod +x "$STUB_DIR/docker-ls"
+
+# a stub whose listing fails: the guard cannot resolve an ID, which is a
+# could-not-check and must never be reported as a refusal
+cat > "$STUB_DIR/docker-ls-dead" <<'STUBDEAD'
+#!/usr/bin/env bash
+if [[ "${1:-}" == "container" ]]; then
+	echo "error during connect: daemon unreachable" >&2
+	exit 1
+fi
+printf 'EXEC %s\n' "$*"
+STUBDEAD
+chmod +x "$STUB_DIR/docker-ls-dead"
+
 # a stub "real" docker that answers like the socket proxy on a refused section
 cat > "$STUB_DIR/docker-403" <<'STUB403'
 #!/usr/bin/env bash
@@ -26,6 +54,10 @@ echo "<html><body><h1>403 Forbidden</h1>Request forbidden by administrative rule
 exit 1
 STUB403
 chmod +x "$STUB_DIR/docker-403"
+
+# a policy dir that authorises nothing, for the "not yours" cases
+EMPTY_POLICY="$(mktemp -d)"
+trap 'rm -rf "$EMPTY_POLICY"' EXIT
 
 # the exec allowlist is a read-only policy FILE (an env var would be
 # agent-writable, which is the hole this replaced)
@@ -75,7 +107,7 @@ run_hp() {
 	shift 3
 	local out rc ok
 	out="$(PI_AGENT_ID="$agent" DOCKER_HOST="tcp://pi-docker-proxy-${TEAM:-1}:2375" \
-		PI_REAL_DOCKER="$STUB_DIR/docker" PI_DIND_TEAM="${TEAM:-}" \
+		PI_REAL_DOCKER="${HP_STUB:-$STUB_DIR/docker}" PI_DIND_TEAM="${TEAM:-}" \
 		PI_HOST_AGENTS_ROOT="${HP_ROOT-/host/pi-agents}" \
 		PI_GUARD_POLICY_DIR="${HP_POLICY:-$POLICY_DIR}" PI_GUARD_READONLY="${HP_RO:-0}" \
 		PI_PROXY_GRANT="${HP_GRANT-CONTAINERS,EXEC,IMAGES,NETWORKS,POST,ALLOW_START,ALLOW_STOP,ALLOW_RESTARTS}" \
@@ -512,7 +544,7 @@ HP_POLICY="$EMPTY_POLICY" TEAM=1 run_hp "inspect a lab without a policy file ref
 # --- the refusal must be actionable: proxy name, flag, remedy ---------------
 TEAM=1 run_hp "refusal names the proxy"                  "[proxy pi-docker-proxy-1]" pi-testing-1 build -t x .
 TEAM=1 run_hp "refusal names the flag to raise"          "needs BUILD=1" pi-testing-1 build -t x .
-TEAM=1 run_hp "refusal names the remedy"                 "Ask the operator to add BUILD=1" pi-testing-1 build -t x .
+TEAM=1 run_hp "refusal names the remedy"                 "Ask the operator to add BUILD (the bare section name" pi-testing-1 build -t x .
 
 # --- a proxy 403 the guard did not predict is translated --------------------
 hp403() {  # hp403 <name> <expect-substring> <args…>
@@ -535,6 +567,22 @@ hp403 "proxy 403 is translated, not raw HTML"   "was rejected by the proxy (HTTP
 hp403 "translation names the proxy"             "[proxy pi-docker-proxy-1]" ps
 hp403 "translation names the section"           "ps needs CONTAINERS=1" ps
 hp403 "translation keeps the proxy's own words" "403 Forbidden" ps
+
+# --- container IDs are resolved to names, then judged as names ---------------
+# The canonical form an agent reaches for is an ID, because `docker ps` hands out
+# IDs. Matching IDs against a name prefix refused an agent's OWN containers too.
+HP_STUB="$STUB_DIR/docker-ls" run_hp "id: own container by 12-hex ID allowed"      exec pi-worker-a inspect aaaaaaaaaaaa
+HP_STUB="$STUB_DIR/docker-ls" run_hp "id: own container by full 64-hex ID allowed" exec pi-worker-a inspect aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+HP_STUB="$STUB_DIR/docker-ls" HP_POLICY="$EMPTY_POLICY" run_hp "id: foreign by ID judged as its NAME" "not yours and not in this agent" pi-testing-1 inspect 1f6cb9473a09
+HP_STUB="$STUB_DIR/docker-ls" HP_POLICY="$EMPTY_POLICY" run_hp "id: the refusal names the resolved NAME, not the ID" "pentest-lab-dvga is not yours" pi-testing-1 inspect 1f6cb9473a09
+HP_STUB="$STUB_DIR/docker-ls" run_hp "id: allowlisted via its resolved name" exec pi-worker-a inspect 1f6cb9473a09
+HP_STUB="$STUB_DIR/docker-ls" run_hp "id: unknown ID is could-not-check"          "could not be checked" pi-worker-a inspect 0123456789ab
+HP_STUB="$STUB_DIR/docker-ls" run_hp "id: not the message of a policy refusal"    "not a policy decision" pi-worker-a inspect 0123456789ab
+HP_STUB="$STUB_DIR/docker-ls" run_hp "id: a NAME is never resolved (no hex)"      "not yours and not in this agent" pi-worker-a inspect zzzzzzzzzzzz
+HP_STUB="$STUB_DIR/docker-ls" run_hp "id: mutation by own ID still allowed"        exec pi-worker-a rm aaaaaaaaaaaa
+HP_STUB="$STUB_DIR/docker-ls" run_hp "id: mutation by allowlisted ID still refused" "only pi-worker-a-*" pi-worker-a rm 1f6cb9473a09
+HP_STUB="$STUB_DIR/docker-ls-dead" run_hp "id: no daemon answer is could-not-check" "could not be checked" pi-worker-a inspect aaaaaaaaaaaa
+HP_STUB="$STUB_DIR/docker-ls-dead" run_hp "id: no daemon answer still refuses"       refuse pi-worker-a inspect aaaaaaaaaaaa
 
 # --- the shared pool endpoint ------------------------------------------------
 TEAM=1 run_pool "team agent on the pool proxy refused"     "shared pool proxy" pi-testing-1 ps
