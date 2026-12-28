@@ -85,21 +85,49 @@ function activate(opts: { nudgeTool?: boolean; restartTool?: boolean } = {}): Ha
 		sendMessage: (msg: { content?: unknown }, opts?: unknown) => {
 			sent.push({ text: String(msg?.content ?? ""), opts });
 		},
-		appendEntry: (type: string, data?: unknown) => { appended.push({ type, data }); },
+		appendEntry: (type: string, data?: unknown) => { guard("pi.appendEntry"); appended.push({ type, data }); },
 		registerCommand: (name: string, def: { description: string; handler: (args: string, ctx: unknown) => Promise<void> }) => { commands[name] = def; },
 	};
 	const widgets: Array<{ key: string; lines: string[] }> = [];
 	let reloads = 0;
 	let shutdowns = 0;
+	// Pi invalidates the captured ctx/pi after a session replacement. Model it: any
+	// use of the OLD handles afterwards throws, exactly as the runtime does — the
+	// crash we are preventing was "This extension ctx is stale after session
+	// replacement", so a mock that tolerates stale use cannot see the bug.
+	let stale = false;
+	let staleUses = 0;
+	const guard = (what: string): void => {
+		if (!stale) return;
+		staleUses++;
+		throw new Error(`stale use of ${what} after session replacement`);
+	};
+	// the context Pi hands to `withSession` AFTER a replacement: same shape, live handles.
+	// Using the OLD ctx after newSession is what crashed an agent live on 2026-12-28.
+	const replaced = {
+		hasUI: true,
+		ui: { notify: (m: string) => { notified.push(m); }, setStatus: () => {} },
+		shutdown: () => { guard("ctx.shutdown"); shutdowns++; },
+		sendUserMessage: (text: string) => { sent.push({ text }); },
+	};
 	const tools: Array<{ name: string }> = [];
 	const flags: Record<string, unknown> = {};
 	const ctx = {
 		hasUI: true,
 		notified,
 		ui: { notify: (msg: string, _level?: string) => notified.push(msg), setWidget: (key: string, lines: string[]) => { widgets.push({ key, lines }); } },
-		newSession: (o: Record<string, unknown>) => { newSessions.push(o); return Promise.resolve({ cancelled: false }); },
+		// Pi runs withSession AFTER the replacement, with the NEW context — a mock
+		// that skips it cannot catch a post-replacement use of a stale ctx, which is
+		// how a fresh restart crashed an agent live (2026-12-28).
+		newSession: async (o: Record<string, unknown>) => {
+			newSessions.push(o);
+			const withSession = o?.withSession as ((c: unknown) => Promise<void>) | undefined;
+			if (typeof withSession === "function") await withSession(replaced);
+			stale = true;   // from here on, the captured ctx/pi are dead handles
+			return { cancelled: false };
+		},
 		reload: () => { reloads++; return Promise.resolve(); },
-		shutdown: () => { shutdowns++; },
+		shutdown: () => { guard("ctx.shutdown"); shutdowns++; },
 		// the branch: one user entry + one assistant entry — the reply body
 		sessionManager: { getBranch: () => [
 			{ type: "message", message: { role: "user", content: [{ type: "text", text: "the question" }] } },
@@ -112,6 +140,7 @@ function activate(opts: { nudgeTool?: boolean; restartTool?: boolean } = {}): Ha
 		ctx: ctx as never, widgets, tools,
 		reloads: () => reloads,
 		shutdowns: () => shutdowns,
+		staleUses: () => staleUses,
 	};
 }
 
@@ -1192,6 +1221,29 @@ test("the command writes the marker then shuts down, in that order", { timeout: 
 		assert.equal(body.fresh, false, "continue by default");
 		assert.equal(body.reason, "tidy the tree");
 		assert.equal(h.shutdowns(), 1, "and only then the process ends");
+	} finally {
+		await h.handlers.session_shutdown();
+		delete process.env.PI_TRIGGER_DIR;
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test("a fresh restart never touches the context it replaced", { timeout: 10000 }, async (t) => {
+	// Found live 2026-12-28: the restart command called ctx.newSession(), then went on
+	// to appendEntry and shutdown through the OLD context. Pi refuses that, and the
+	// agent crashed instead of restarting. The marker and the exit must run inside
+	// withSession, on the ctx Pi hands over.
+	const { root, dirB } = makeFleet();
+	process.env.PI_TRIGGER_DIR = dirB;
+	const h = activate({ restartTool: true });
+	try {
+		await h.handlers.session_start(null, h.ctx);
+		await h.commands["pi-trigger"].handler("restart fresh after the rollout", h.ctx);
+		assert.equal(h.newSessions.length, 1, "one session replacement");
+		assert.equal(h.staleUses(), 0, "no handle was used after the replacement");
+		assert.equal(h.shutdowns(), 1, "the exit happened, through the NEW context");
+		const body = JSON.parse(fs.readFileSync(path.join(dirB, ".restart-request.pi-b"), "utf8"));
+		assert.equal(body.fresh, true, "the marker was written after the replacement, not before");
 	} finally {
 		await h.handlers.session_shutdown();
 		delete process.env.PI_TRIGGER_DIR;
