@@ -34,9 +34,19 @@ let repos: string[] = [];
 // Test support: module-level state (tracked repos + display-name cache) is
 // global; the unit tests reset it between cases. Not part of the extension's
 // public contract — the default export is.
+let suspended = false;
+let staleSkips = 0;
+let pollTimer: NodeJS.Timeout | undefined;
+const stopPoll = (): void => {
+	if (pollTimer) clearInterval(pollTimer);
+	pollTimer = undefined;
+};
+
 export function _resetState(): void {
 	repos = [];
 	nameCache.clear();
+	suspended = false;
+	staleSkips = 0;
 }
 
 export async function resolveRepos(pi: ExtensionAPI): Promise<string[]> {
@@ -85,7 +95,33 @@ export async function repoDisplayName(pi: ExtensionAPI, root: string): Promise<s
 	return name;
 }
 
+/**
+ * A captured ctx dies at session replacement (`/new`, `fork`, `switchSession`) and at
+ * reload, and Pi makes the old one THROW on any access. The footer is cosmetic: taking
+ * the agent down over a stale widget is not a trade anyone would choose — which is what
+ * happened on 2026-12-28 (`/new` → uncaughtException → pi exited).
+ *
+ * So: refresh never throws. A stale context suspends the poller until the next
+ * session_start re-binds a live one, and the skip is counted so it can be reported
+ * instead of silently swallowed (a silent catch hides real bugs just as well).
+ */
+
 export async function refresh(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void> {
+	try {
+		await refreshInner(pi, ctx);
+	} catch (err) {
+		const msg = err instanceof Error ? err.message : String(err);
+		if (/stale/i.test(msg)) {
+			suspended = true;
+			staleSkips++;
+			stopPoll();
+			return;
+		}
+		throw err;          // a genuine defect must stay visible
+	}
+}
+
+async function refreshInner(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void> {
 	if (!ctx.hasUI) return; // print/JSON mode: no UI to update
 
 	// Verify known repos; any disappearance triggers a full rediscovery so
@@ -442,6 +478,12 @@ function emit(ctx: ExtensionContext, text: string): void {
 
 /** The /git-status command body: per-repo file reports for every tracked repo. */
 export async function showFileReport(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void> {
+	if (staleSkips > 0) {
+		emit(
+			ctx,
+			`git-status: footer suspended ${staleSkips}× after a session replacement (a captured ctx went stale); it resumes at the next session start`,
+		);
+	}
 	const list = repos.length > 0 ? repos : await resolveRepos(pi);
 	if (list.length === 0) {
 		emit(ctx, "git-status: no git repository found in /workspace");
@@ -462,7 +504,6 @@ export default function (pi: ExtensionAPI) {
 	let last = 0;
 	let pending = false;
 	let streaming = false; // skip periodic ticks while a turn is running
-	let pollTimer: NodeJS.Timeout | undefined;
 
 	const throttled = async (pi: ExtensionAPI, ctx: ExtensionContext) => {
 		const now = Date.now();
@@ -486,15 +527,15 @@ export default function (pi: ExtensionAPI) {
 		// another terminal, sibling agents, the watchdog, a git pull elsewhere)
 		// that no tool event will announce. Zero tokens — filesystem work only.
 		const pollMs = Number(process.env.PI_GIT_POLL_MS) || 3000;
-		if (pollTimer) clearInterval(pollTimer);
+		stopPoll();
+		suspended = false;      // a live context arrived: polling may resume
 		pollTimer = setInterval(() => {
 			if (streaming) return; // tool-triggered refreshes cover this period
 			void throttled(pi, ctx);
 		}, pollMs);
 	});
 	pi.on("session_shutdown", async () => {
-		if (pollTimer) clearInterval(pollTimer);
-		pollTimer = undefined;
+		stopPoll();
 	});
 	pi.on("tool_result", async (_event, ctx) => void throttled(pi, ctx));
 	pi.on("agent_end", async (_event, ctx) => void throttled(pi, ctx));
