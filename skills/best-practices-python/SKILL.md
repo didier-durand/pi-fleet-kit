@@ -3,7 +3,7 @@ name: best-practices-python
 description: >
   House standards for writing, linting and running Python in the fleet:
   uv as the sole dependency manager, a .venv created imperatively before
-  any code runs, pylint (or ruff) and mypy clean before delivery,
+  any code runs, pylint and mypy clean before delivery,
   pytest-as-runner with tests shipped alongside behavior, pinned
   interpreters, no system-Python reliance. Use when writing, reviewing,
   refactoring, or executing Python code — own or a peer's — and when
@@ -12,7 +12,7 @@ description: >
 
 # Best practices — Python
 
-Skill version: 1.2.0 (semver — matches tag skill-best-practices-python-1.2.0)
+Skill version: 2.0.0 (semver — matches tag skill-best-practices-python-2.0.0)
 Author: Didier Durand
 Date: 2026-12-04
 
@@ -71,10 +71,15 @@ both are clean.
 - **Hints without a checker are decoration**: mypy is what proves the
   annotations in §Code standards are true. A project that declares
   `disallow_untyped_defs` is expected to keep it on.
-- An equivalent linter (ruff) may replace pylint per project if the
-  project declares it in `pyproject.toml` — one linter per project, named
-  in its README or pyproject. The type-checker mandate stands regardless
-  of which linter is chosen (ruff does not type-check).
+- **`pylint` is the only authorised linter.** No substitute, no
+  equivalent, no per-project alternative: one linter fleet-wide means a
+  finding means the same thing in every repository, and a waiver code
+  (`# pylint: disable=…`) is portable rather than translating between
+  tools. A project that wants a stricter profile tightens `.pylintrc`;
+  it does not change the tool. **Migrating a ruff project**: add
+  `pylint` to the dev group, generate a `.pylintrc`, and either fix what
+  it reports or waive each finding with a reason — a conversion is not
+  done while the old linter is what the project's CI runs.
 - Both run in CI where the project has it; locally first regardless.
 
 ## Testing: pytest is the runner, green before delivery
@@ -112,8 +117,8 @@ both are clean.
 - **Type hints on all function signatures**, verified by the mypy gate
   (§Linting and type checking) — hints are the contract, mypy proves it;
   the venv's interpreter version is the target.
-- **Formatting**: one formatter per project (`ruff format` or `black`),
-  checked in config; never argue style in review — run the formatter.
+- **Formatting**: one formatter per project (`black`), checked in
+  config; never argue style in review — run the formatter.
 - **No bare `except:`**; catch specific exceptions and handle or re-raise.
 - **No mutable default arguments**, no wildcard imports, `pathlib` over
   string paths, f-strings over `%`/`.format`.
@@ -123,8 +128,8 @@ both are clean.
 - Declared in `pyproject.toml`, locked by uv (`.venv` + lockfile are
   derivable state — the lockfile is the source of truth, commit it).
 - No undeclared imports: if the code imports it, the project declares it.
-- Dev-only tools go to the dev group (`uv add --dev <pkg>`): `pylint`
-  (or `ruff`), `mypy`, `pytest`, `pytest-cov`, and one formatter.
+- Dev-only tools go to the dev group (`uv add --dev <pkg>`): `pylint`,
+  `mypy`, `pytest`, `pytest-cov`, and one formatter.
 
 ## Running Python
 
