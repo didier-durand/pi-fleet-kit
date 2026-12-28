@@ -176,13 +176,32 @@ test("resolveRepos: empty workspace yields empty list", async () => {
 const OK_STATUS = "## main...origin/main [ahead 2, behind 1]\n M a.txt\n?? b.txt\n";
 const CLEAN_STATUS = "## main...origin/main\n";
 
+// FETCH_HEAD mtime drives the "unfetched" qualifier: the tests create a real file
+// and age it, so the age is measured rather than mocked.
+import * as fsx from "node:fs";
+import * as osx from "node:os";
+import * as pathx from "node:path";
+function agedFetchHead(ageMs: number): string {
+	const dir = fsx.mkdtempSync(pathx.join(osx.tmpdir(), "gitstatus-"));
+	const f = pathx.join(dir, "FETCH_HEAD");
+	fsx.writeFileSync(f, "");
+	const when = new Date(Date.now() - ageMs);
+	fsx.utimesSync(f, when, when);
+	return dir;
+}
+
 function singleRoutes(opts: {
 	status?: string; statusCode?: number;
 	wt?: string; ix?: string; ahead?: string;
 	origin?: string;
+	fetchHeadDir?: string;
 } = {}) {
 	return {
 		[ORIGIN]: () => ok(opts.origin ?? "https://github.com/u/widget.git\n"),
+		// the fetch age probe: point at a real, aged FETCH_HEAD (or none)
+		["rev-parse --git-path FETCH_HEAD"]: () => (
+			opts.fetchHeadDir ? ok(`${opts.fetchHeadDir}/FETCH_HEAD\n`) : fail
+		),
 		[STATUS]: () => (opts.statusCode ? fail : ok(opts.status ?? OK_STATUS)),
 		// DIFF_AHEAD must precede DIFF_WT: "diff --shortstat @{u}..HEAD"
 		// contains "diff --shortstat" and the router matches first-hit.
@@ -218,6 +237,34 @@ test("refreshSingle hides the ↑ segment for behind-only divergence", async () 
 	const ctx = fakeCtx();
 	await refreshSingle(pi as never, ctx as never, "/ws/widget");
 	assert.equal(ctx.statuses[0], "\x1b[38;5;102mgit-status: \x1b[39mwidget: ⎇ main ↓ c:5 ✓clean");
+});
+
+test("refreshSingle: a behind count from an old fetch is qualified, because it is a floor", async () => {
+	_resetState();
+	// pi-developer-2's case: the footer said 46, the true distance was 136, and the
+	// clone had not fetched for two days. "clean" made a stale number look settled.
+	const dir = agedFetchHead(2 * 24 * 3_600_000);
+	const pi = fakePi(singleRoutes({ status: "## main...origin/main [behind 46]\n", fetchHeadDir: dir }));
+	const ctx = fakeCtx();
+	await refreshSingle(pi as never, ctx as never, "/ws/widget");
+	assert.match(ctx.statuses[0] ?? "", /↓ c:46 · unfetched 2d/, "the age is named next to the count");
+});
+
+test("refreshSingle: a fresh fetch adds no qualifier", async () => {
+	_resetState();
+	const dir = agedFetchHead(10 * 60_000);   // 10 minutes: normal
+	const pi = fakePi(singleRoutes({ status: "## main...origin/main [behind 5]\n", fetchHeadDir: dir }));
+	const ctx = fakeCtx();
+	await refreshSingle(pi as never, ctx as never, "/ws/widget");
+	assert.equal(ctx.statuses[0]?.includes("unfetched"), false, "a current count needs no caveat");
+});
+
+test("refreshSingle: no FETCH_HEAD (never fetched) says nothing rather than guessing", async () => {
+	_resetState();
+	const pi = fakePi(singleRoutes({ status: "## main...origin/main [behind 5]\n" }));
+	const ctx = fakeCtx();
+	await refreshSingle(pi as never, ctx as never, "/ws/widget");
+	assert.equal(ctx.statuses[0]?.includes("unfetched"), false, "absence of evidence is not a label");
 });
 
 test("refreshSingle: detached head and no-commits-yet render sanely", async () => {
