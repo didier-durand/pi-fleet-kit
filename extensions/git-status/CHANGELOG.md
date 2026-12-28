@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.4.0] - 2026-12-28 — a behind count says how old its measurement is
+
+Reported by the operator as a contradiction — "pentest-lab: ⎇ main ↓ c:46 ✓clean" — which it was not:
+`c:` counts **commits**, not changes, so "46 behind and clean" is a checkout nobody updated. But the
+number itself was misleading in a way we could fix, and pi-developer-2's measurement proved it:
+
+```
+git status -sb | head -1     ## main...origin/main [behind 46]
+git fetch --all --prune
+git status -sb | head -1     ## main...origin/main [behind 136]
+```
+
+**46 shown, 136 real.** The footer derived its count from an upstream ref nobody had refreshed since
+two days earlier, and `✓clean` made the stale number look settled. A count from an old ref is a
+FLOOR, not a measurement — so the footer now says so:
+
+```
+pentest-lab: ⎇ main ↓ c:46 · unfetched 2d ✓clean
+```
+
+The age comes from `.git/FETCH_HEAD`'s mtime (one `stat`, no extra git call beyond
+`rev-parse --git-path`), it appears only past 6 hours and only when behind > 0, and it is **silent**
+when no fetch has ever run — absence of a FETCH_HEAD is not evidence of staleness.
+
+Tests 54 → 57: an aged ref is labelled, a ten-minute-old ref is not, and a repo with no FETCH_HEAD says
+nothing. The aged cases create a real file with `utimesSync`, so the age is measured rather than mocked.
+
 ## [0.3.0] - 2026-11-29
 
 - New `/git-status` command: the files behind the footer totals. The footer

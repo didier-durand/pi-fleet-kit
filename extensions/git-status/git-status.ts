@@ -12,6 +12,7 @@
  * Linux/macOS/Windows(Git Bash) compatible: plain `git` plumbing only.
  */
 
+import * as fs from "node:fs";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
 const ID = "git-status";
@@ -20,6 +21,9 @@ const ID = "git-status";
 const PREFIX = "\x1b[38;5;102m" + ID + ": " + "\x1b[39m"; // label dim, content untouched
 const MIN_INTERVAL_MS = 500; // throttle: git runs at most ~2x/second
 const DIFF_FILE_LIMIT = 500; // per-repo dirty-file cap before diffing is skipped
+// A behind-count derived from an upstream ref nobody refreshed is a floor, not a
+// measurement. Past this age the footer says so, using FETCH_HEAD's mtime.
+const FETCH_STALE_MS = 6 * 3_600_000;
 const LINE_LIMIT = 500;      // changed-lines guard for the +/- display
 const MAX_REPOS = 5;         // compact segments shown when several repos exist
 
@@ -105,6 +109,32 @@ export async function refresh(pi: ExtensionAPI, ctx: ExtensionContext): Promise<
 	else await refreshMulti(pi, ctx, repos);
 }
 
+/** Human age: "7h" under two days, "3d" beyond. */
+export function fetchAgeLabel(ageMs: number): string {
+	if (!Number.isFinite(ageMs) || ageMs < 0) return "";
+	const hours = Math.floor(ageMs / 3_600_000);
+	if (hours < 48) return `${hours}h`;
+	return `${Math.floor(hours / 24)}d`;
+}
+
+/** Age of the last fetch, from FETCH_HEAD's mtime. null = unknown/never fetched. */
+export async function fetchAge(
+	g: (...args: string[]) => Promise<{ code: number; stdout: string }>,
+	repoRoot: string,
+	nowMs: number,
+): Promise<number | null> {
+	try {
+		const r = await g("rev-parse", "--git-path", "FETCH_HEAD");
+		if (r.code !== 0) return null;
+		const rel = r.stdout.trim();
+		if (!rel) return null;
+		const abs = rel.startsWith("/") ? rel : `${repoRoot}/${rel}`;
+		return nowMs - fs.statSync(abs).mtimeMs;
+	} catch {
+		return null;   // never fetched, or no FETCH_HEAD: say nothing rather than guess
+	}
+}
+
 // One repo: the full, rich footer (ahead/behind + line stats).
 export async function refreshSingle(pi: ExtensionAPI, ctx: ExtensionContext, repoRoot: string): Promise<void> {
 	const g = (...args: string[]) => pi.exec("git", ["-C", repoRoot, ...args]);
@@ -175,7 +205,13 @@ export async function refreshSingle(pi: ExtensionAPI, ctx: ExtensionContext, rep
 	const parts: string[] = [];
 	parts.push(theme.fg("accent", `${repoName}: ⎇ ${branch || "detached"}`));
 	if (ahead) parts.push(theme.fg("success", aheadAddDel ? `↑ c:${ahead} f:${aheadFiles} l:${aheadAddDel}` : `↑ c:${ahead}`));
-	if (behind) parts.push(theme.fg("warning", `↓ c:${behind}`));
+	if (behind) {
+		// `c:` is only as fresh as the last fetch: a ref two days old can understate
+		// the true distance by dozens of commits, and "clean" makes it look settled.
+		const age = await fetchAge(g, repoRoot, Date.now());
+		const label = age !== null && age > FETCH_STALE_MS ? fetchAgeLabel(age) : "";
+		parts.push(theme.fg("warning", label ? `↓ c:${behind} · unfetched ${label}` : `↓ c:${behind}`));
+	}
 	// Guard display: exact file counts are always known (from porcelain); lines
 	// beyond the limit are shown as l:>500 — aligned with the line metric.
 	// `u:` rides the same warning segment, only when present; a repo whose changes
