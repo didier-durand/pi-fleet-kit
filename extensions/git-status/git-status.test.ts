@@ -47,14 +47,17 @@ function fakePi(routes: Record<string, Route>, calls: string[] = []) {
 
 function fakeCtx() {
 	const statuses: Array<string | undefined> = []; // one entry per widget line (the setWidget value array joined for convenience)
+	const notices: string[] = [];
 	return {
 		hasUI: true,
 		ui: {
+			notify: (m: string) => notices.push(m),   // the real ctx has this; emit() prefers it
 			setWidget: (_id: string, lines: string[] | undefined) => statuses.push(lines === undefined ? undefined : lines.join("\n")),
 			setStatus: (_id: string, value: string | undefined) => statuses.push(value),
 			theme: { fg: (_color: string, text: string) => text }, // passthrough
 		},
 		statuses,
+		notices,
 	};
 }
 
@@ -265,6 +268,53 @@ test("refreshSingle: no FETCH_HEAD (never fetched) says nothing rather than gues
 	const ctx = fakeCtx();
 	await refreshSingle(pi as never, ctx as never, "/ws/widget");
 	assert.equal(ctx.statuses[0]?.includes("unfetched"), false, "absence of evidence is not a label");
+});
+
+// --- a captured ctx dies at session replacement (the /new crash) ---------------
+
+function staleCtx(): unknown {
+	// Pi makes every access throw after newSession/fork/switchSession/reload
+	return {
+		hasUI: true,
+		get ui(): never {
+			throw new Error(
+				"This extension ctx is stale after session replacement or reload. Do not use a captured pi or command ctx after ctx.newSession()",
+			);
+		},
+	};
+}
+
+test("refresh survives a stale ctx instead of crashing the agent", async () => {
+	_resetState();
+	const pi = fakePi(singleRoutes());
+	// reported live: /new replaced the session, the poller then refreshed through the
+	// dead ctx, and the uncaughtException exited pi
+	await assert.doesNotReject(refresh(pi as never, staleCtx() as never), "a cosmetic footer must never take the agent down");
+});
+
+test("a stale ctx suspends the footer and says so, rather than failing silently", async () => {
+	_resetState();
+	const pi = fakePi(singleRoutes());
+	await refresh(pi as never, staleCtx() as never);
+	const ctx = fakeCtx();
+	await showFileReport(pi as never, ctx as never);
+	assert.match(
+		ctx.notices.join("\n"),
+		/footer suspended 1× after a session replacement/,
+		"the skip is reported, not swallowed",
+	);
+});
+
+test("a NON-stale error still surfaces: only staleness is swallowed", async () => {
+	_resetState();
+	const pi = fakePi(singleRoutes());
+	const ctx = {
+		hasUI: true,
+		get ui(): never {
+			throw new Error("something genuinely broken");
+		},
+	};
+	await assert.rejects(refresh(pi as never, ctx as never), /something genuinely broken/);
 });
 
 test("refreshSingle: detached head and no-commits-yet render sanely", async () => {

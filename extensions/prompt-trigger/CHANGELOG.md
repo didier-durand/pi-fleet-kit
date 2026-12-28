@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.10.6] - 2026-12-28 — the same stale-context crash, one extension over
+
+The operator reported pi exiting on `/new` with `ctx is stale after session replacement` from
+git-status. Auditing our own timers for the same shape found it: the mailbox poller and the nudge ticker
+capture a context at `session_start`, and after `/new` (or `fork`, `switchSession`, `reload`) that context
+throws on **every** access — including `ctx.ui.notify` and the footer render.
+
+Both timers now run through one guard: if a tick throws a staleness error, the timers **stop** (rather
+than retrying into the same wall), the event is counted, and the next `session_start` resumes them and
+says how many ticks were lost. Any other error is re-thrown, because a real defect must stay visible.
+
+This is the third time today the same contract bit us — first the restart command using its own replaced
+ctx, now the timers — so the rule is stated where the guard lives: a captured ctx/pi dies at replacement,
+and long-lived callbacks must never hold one.
+
+Tests 158 → 159.
+
 ## [0.10.5] - 2026-12-28 — a fresh restart crashed on the context it replaced
 
 Reported by the operator as a crash banner:
@@ -439,6 +456,23 @@ plus two end-to-end cases in `tests/mailbox.test.ts`.
   receiver's session span — distributed traces across agents.
 
 # Changelog
+
+## [0.10.6] - 2026-12-28 — the same stale-context crash, one extension over
+
+The operator reported pi exiting on `/new` with `ctx is stale after session replacement` from
+git-status. Auditing our own timers for the same shape found it: the mailbox poller and the nudge ticker
+capture a context at `session_start`, and after `/new` (or `fork`, `switchSession`, `reload`) that context
+throws on **every** access — including `ctx.ui.notify` and the footer render.
+
+Both timers now run through one guard: if a tick throws a staleness error, the timers **stop** (rather
+than retrying into the same wall), the event is counted, and the next `session_start` resumes them and
+says how many ticks were lost. Any other error is re-thrown, because a real defect must stay visible.
+
+This is the third time today the same contract bit us — first the restart command using its own replaced
+ctx, now the timers — so the rule is stated where the guard lives: a captured ctx/pi dies at replacement,
+and long-lived callbacks must never hold one.
+
+Tests 158 → 159.
 
 ## [0.2.0] - 2026-11-26
 

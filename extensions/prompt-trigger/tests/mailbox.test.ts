@@ -1228,6 +1228,32 @@ test("the command writes the marker then shuts down, in that order", { timeout: 
 	}
 });
 
+test("a timer that sees a stale ctx stops instead of killing pi", { timeout: 10000 }, async (t) => {
+	t.mock.timers.enable({ apis: ["setInterval"] });
+	// reported live 2026-12-28: `/new` replaced the session, the mailbox poller then
+	// called tick() through the dead ctx, and the uncaughtException exited pi. The
+	// footer/poller is cosmetic; the agent is not.
+	const { root, dirB } = makeFleet();
+	process.env.PI_TRIGGER_DIR = dirB;
+	const h = activate();
+	try {
+		await h.handlers.session_start(null, h.ctx);
+		// replace the context the timers captured: every access now throws, as Pi's does
+		(h.ctx as unknown as Record<string, unknown>).ui = {
+			get notify(): never {
+				throw new Error("This extension ctx is stale after session replacement or reload.");
+			},
+		};
+		// three poll intervals: without the guard this throws out of the timer
+		for (let i = 0; i < 3; i++) t.mock.timers.tick(1500);
+		assert.ok(true, "no uncaught exception escaped the timers");
+	} finally {
+		await h.handlers.session_shutdown();
+		delete process.env.PI_TRIGGER_DIR;
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+});
+
 test("a fresh restart never touches the context it replaced", { timeout: 10000 }, async (t) => {
 	// Found live 2026-12-28: the restart command called ctx.newSession(), then went on
 	// to appendEntry and shutdown through the OLD context. Pi refuses that, and the

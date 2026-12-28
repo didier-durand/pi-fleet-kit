@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.4.2] - 2026-12-28 — a stale context suspends the footer, it does not kill pi
+
+Reported by the operator as an agent exit:
+
+```
+pi exiting due to uncaughtException:
+Error: This extension ctx is stale after session replacement or reload.
+  at refreshSingle (git-status.ts:171:21)  ← ctx.ui
+  at async refresh (git-status.ts:104:27)
+  at async throttled (git-status.ts:436:5)
+```
+
+`/new` replaced the session; the 3-second poller still held the **old** ctx and refreshed the footer
+through it, and Pi makes a replaced context THROW. A cosmetic widget took the agent down.
+
+Now `refresh` never throws on staleness: it marks the footer suspended, **stops the poller**, counts the
+skip, and resumes at the next `session_start` (which carries a live ctx). The count is reported by
+`/git-status` rather than swallowed — a silent catch hides real bugs just as well as it hides this one —
+and a NON-stale error still propagates, so genuine defects stay visible.
+
+Tests 59 → 62: refresh survives a stale ctx · the skip is reported · a real error still rejects.
+
 ## [0.4.1] - 2026-12-28 — the qualifier reaches the multi-repo footer too
 
 0.4.0 printed the fetch age only in the **rich** footer, which renders when exactly one repo is tracked.

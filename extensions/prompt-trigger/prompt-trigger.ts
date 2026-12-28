@@ -1010,6 +1010,24 @@ export default function (pi: ExtensionAPI) {
 		renderMailStatus();
 	}
 
+	let staleStops = 0;
+	/** Run a timer body; a stale-ctx throw stops the timers instead of killing pi. */
+	function guarded(what: string, body: () => void): void {
+		try {
+			body();
+		} catch (err) {
+			const msg = err instanceof Error ? err.message : String(err);
+			if (!/stale/i.test(msg)) throw err;      // real defects stay visible
+			staleStops++;
+			if (timer) clearInterval(timer);
+			timer = undefined;
+			if (nudgeTimer !== undefined) clearInterval(nudgeTimer);
+			nudgeTimer = undefined;
+			// `pi` may be dead too, so nothing is logged here; session_start reports it
+			void what;
+		}
+	}
+
 	function tickNudge(): void {
 		const now = Date.now();
 		for (const s of dueSchedules(nudgeStates, now)) fireNudge(s, "interval");
@@ -1017,7 +1035,7 @@ export default function (pi: ExtensionAPI) {
 
 	function ensureTicker(): void {
 		if (nudgeTimer !== undefined || nudgeStates.length === 0) return;
-		nudgeTimer = setInterval(tickNudge, 1000);
+		nudgeTimer = setInterval(() => guarded("nudge tick", tickNudge), 1000);
 		(nudgeTimer as unknown as { unref?: () => void }).unref?.();
 	}
 
@@ -1088,8 +1106,15 @@ export default function (pi: ExtensionAPI) {
 		recoverWorking(pi, ctx, dir);
 		uiCtx = ctx; // the footer widget renders from this context
 		renderMailStatus();
+		if (staleStops > 0 && ctx.hasUI) {
+			ctx.ui.notify(
+				`[prompt-trigger] timers had stopped ${staleStops}× after a session replacement — resumed on this session`,
+				"warning",
+			);
+			staleStops = 0;
+		}
 		if (timer) clearInterval(timer);
-		timer = setInterval(() => tick(pi, ctx), POLL_MS);
+		timer = setInterval(() => guarded("mailbox poll", () => tick(pi, ctx)), POLL_MS);
 		if (ctx.hasUI) {
 			ctx.ui.notify(`[prompt-trigger] watching ${dir} (poll ${POLL_MS}ms, mailbox active, self=${selfId})`, "info");
 		}
