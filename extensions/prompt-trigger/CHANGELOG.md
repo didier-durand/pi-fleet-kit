@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.10.5] - 2026-12-28 — a fresh restart crashed on the context it replaced
+
+Reported by the operator as a crash banner:
+
+```
+pi crashed — This extension ctx is stale after session replacement or reload.
+Do not use a captured pi or command ctx after ctx.newSession() …
+```
+
+That is Pi stating a contract we were breaking. The restart command did exactly this:
+
+```js
+await ctx.newSession({});        // the session (and every captured ctx/pi) is now dead
+…
+pi.appendEntry(…);               // stale
+ctx.shutdown();                  // stale → crash
+```
+
+So a **fresh** restart replaced the session and then died on the way out — the agent stopped without a
+restart, which is the one outcome the marker order exists to prevent (R3/R6: decide the session, write
+the marker, then exit).
+
+Now the post-replacement work runs inside `withSession`, on the ctx Pi hands over, and the audit line is
+written **before** the replacement (a dead handle cannot record why it died). The `cancelled` branch is
+the only place that still uses the original ctx — correct, because nothing was replaced in that case.
+
+Tests 157 → 158, and the harness now **models the contract**: after `newSession` the old handles throw,
+as the runtime's do. Negative-tested by reinstating the old shape, which fails with the same message the
+operator saw (`stale use of ctx.shutdown after session replacement`). A mock that tolerates stale use
+cannot see this bug — which is why the earlier suite was green while the fleet crashed.
+
 ## [0.10.4] - 2026-12-27 — the coordinator may drive the fleet
 
 Operator decision: `pi-fleet-kit` may ask any agent to restart or reload, including itself (which it

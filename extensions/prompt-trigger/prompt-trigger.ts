@@ -1320,30 +1320,45 @@ export default function (pi: ExtensionAPI) {
 					ctx.ui.notify("[prompt-trigger] restart needs a reason after the form", "error");
 					return;
 				}
+				// The marker + exit must run AFTER the session decision, and after a
+				// replacement EVERY captured ctx/pi is stale — Pi says so explicitly
+				// ("do not use a captured pi or command ctx after ctx.newSession()").
+				// Found live: a fresh restart crashed the agent at shutdown because this
+				// block appended an entry and called shutdown on the OLD context. So the
+				// post-replacement work lives in withSession and uses the ctx it is handed.
+				const finish = (c: { shutdown?: () => void; ui: { notify: (m: string, l?: string) => void } }): void => {
+					if (!writeRestartMarker(fresh, rest)) {
+						c.ui.notify(
+							"[prompt-trigger] restart refused: the marker could not be written (no exchange dir?) — nothing was stopped",
+							"error",
+						);
+						return;
+					}
+					if (typeof c.shutdown === "function") {
+						c.shutdown();
+						return;
+					}
+					c.ui.notify("[prompt-trigger] restart unavailable in this runtime", "error");
+				};
 				if (fresh) {
 					if (typeof ctx.newSession !== "function") {
 						ctx.ui.notify("[prompt-trigger] a fresh restart is unavailable in this runtime", "error");
 						return;
 					}
-					const res = (await ctx.newSession({})) as { cancelled?: boolean } | undefined;
+					// the audit line goes to the session being LEFT, so it is written
+					// before the replacement rather than through dead handles after it
+					pi.appendEntry("prompt-trigger", { event: "restart", fresh, reason: rest, at: Date.now() });
+					const res = (await ctx.newSession({ withSession: async (c) => { finish(c as never); } })) as
+						| { cancelled?: boolean }
+						| undefined;
 					if (res?.cancelled) {
+						// nothing was replaced, so this ctx is still live
 						ctx.ui.notify("[prompt-trigger] restart cancelled: the new session was not created", "warning");
-						return;
 					}
-				}
-				if (!writeRestartMarker(fresh, rest)) {
-					ctx.ui.notify(
-						"[prompt-trigger] restart refused: the marker could not be written (no exchange dir?) — nothing was stopped",
-						"error",
-					);
 					return;
 				}
 				pi.appendEntry("prompt-trigger", { event: "restart", fresh, reason: rest, at: Date.now() });
-				if (typeof ctx.shutdown === "function") {
-					ctx.shutdown();
-					return;
-				}
-				ctx.ui.notify("[prompt-trigger] restart unavailable in this runtime", "error");
+				finish(ctx as never);
 				return;
 			}
 			if (sub === "new") {
