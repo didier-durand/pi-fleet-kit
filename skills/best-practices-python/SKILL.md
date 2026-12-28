@@ -12,7 +12,7 @@ description: >
 
 # Best practices — Python
 
-Skill version: 2.0.0 (semver — matches tag skill-best-practices-python-2.0.0)
+Skill version: 3.0.0 (semver — matches tag skill-best-practices-python-3.0.0)
 Author: Didier Durand
 Date: 2026-12-04
 
@@ -63,11 +63,29 @@ both are clean.
   `pyproject.toml`; start from `python_version` = the venv's minor, and
   `ignore_missing_imports` only where a dependency ships no stubs —
   record why in a comment).
-- **Zero errors from both before claiming done.** Findings are fixed or
-  explicitly waived: pylint via inline `# pylint: disable=<code>`, mypy
-  via an inline `# type: ignore[<code>]` — **both require a reason
-  comment on the same line or the line above**. Bare disables/ignores are
-  not a fix.
+- **Zero errors from both before claiming done.** A change is not done
+  while either gate reports anything.
+- **Fix the code; a waiver is the exception, and it is the last resort.**
+  Work down this list and stop at the first rung that is genuinely true:
+  1. **Fix the finding.** Most are right. This is the default and the
+     only answer a reviewer should have to ask for.
+  2. **If the rule is wrong for the whole project**, change `.pylintrc`
+     once, with the reason in a comment there — one reviewed decision
+     instead of fifty scattered disables.
+  3. **Only a local, unavoidable exception earns a disable**: name the
+     **specific** codes (`# pylint: disable=too-many-arguments`), put the
+     reason on the same line or the line above, and keep it as narrow as
+     the language allows — line over block, block over function, function
+     over file.
+- **Never**: a disable with no code list (that means "all"), a blanket
+  file-level disable, or a waiver for a message the code does not
+  currently emit — a stale suppression hides the day the finding comes
+  back. Run `pylint --enable=useless-suppression` so stale waivers fail
+  the gate instead of accumulating.
+- **A waiver is part of the change, not a leftover.** Review asks *why is
+  this waived*; if the answer is a shrug, it is a fix request. mypy
+  follows the same ladder, with `# type: ignore[<code>]` and a reason
+  (prefer `cast` or a typed boundary when the fix is available).
 - **Hints without a checker are decoration**: mypy is what proves the
   annotations in §Code standards are true. A project that declares
   `disallow_untyped_defs` is expected to keep it on.
