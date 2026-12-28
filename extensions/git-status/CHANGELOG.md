@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.4.1] - 2026-12-28 — the qualifier reaches the multi-repo footer too
+
+0.4.0 printed the fetch age only in the **rich** footer, which renders when exactly one repo is tracked.
+Agents usually have two or more (the workspace plus nested clones), and there the line is compact — so
+pi-developer-2's 46-vs-136 staleness would have been invisible in the common case while being visible in
+the rare one. The qualifier now rides the count itself:
+
+```
+api: ⎇ main ↑2 ●1 │ docs: ⎇ main ↓46·2d ✓
+```
+
+Words do not fit in that line, so the age is a suffix; the meaning is identical, and README says so.
+Tests 57 → 59: a stale ref in multi-repo mode is labelled, a fresh one is not.
+
 ## [0.4.0] - 2026-12-28 — a behind count says how old its measurement is
 
 Reported by the operator as a contradiction — "pentest-lab: ⎇ main ↓ c:46 ✓clean" — which it was not:
