@@ -239,6 +239,7 @@ export async function refreshMulti(pi: ExtensionAPI, ctx: ExtensionContext, list
 	const segs: string[] = [];
 	let stale = false;
 	for (const repoRoot of shown) {
+		const gm = (...args: string[]) => pi.exec("git", ["-C", repoRoot, ...args]);
 		const s = await pi.exec("git", ["-C", repoRoot, "status", "--porcelain=v1", "-b"]);
 		if (s.code !== 0) {
 			stale = true; // vanished mid-tick: full rediscovery next refresh
@@ -255,7 +256,14 @@ export async function refreshMulti(pi: ExtensionAPI, ctx: ExtensionContext, list
 		const name = await repoDisplayName(pi, repoRoot);
 		let seg = `${name}: ⎇ ${branch || "detached"}`;
 		if (ahead) seg += ` ↑${ahead}`;
-		if (behind) seg += ` ↓${behind}`;
+		if (behind) {
+			// the rich footer says "· unfetched Nd"; here it rides the count itself,
+			// because a multi-repo line has no room for words — but the omission is
+			// the same one, and a stale ref understates drift silently
+			const age = await fetchAge(gm, repoRoot, Date.now());
+			const label = age !== null && age > FETCH_STALE_MS ? fetchAgeLabel(age) : "";
+			seg += label ? ` ↓${behind}·${label}` : ` ↓${behind}`;
+		}
 		if (dirty > DIFF_FILE_LIMIT) seg += ` ●f:${dirty}`;
 		else if (dirty > 0) seg += ` ●${dirty}`;
 		else seg += ` ✓`;

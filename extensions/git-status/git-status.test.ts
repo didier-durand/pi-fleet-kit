@@ -388,6 +388,35 @@ test("refreshMulti renders one compact segment per repo", async () => {
 	assert.equal(ctx.statuses[0], "\x1b[38;5;102mgit-status: \x1b[39mapi: ⎇ main ↑2 ●1 │ web: ⎇ feat/ui ✓ │ docs: ⎇ main ↓1 ●3");
 });
 
+test("refreshMulti: a stale upstream ref rides the count, because words do not fit", async () => {
+	_resetState();
+	// Three repos, one of them measured against a two-day-old ref. In the rich
+	// footer this reads "· unfetched 2d"; here it is "·2d" on the count itself.
+	const dir = agedFetchHead(2 * 24 * 3_600_000);
+	const pi = fakePi({
+		[STATUS]: (args: string[]) =>
+			(args[1] === "/ws/stale" ? ok("## main...o [behind 46]\n") : ok(CLEAN_STATUS)),
+		["rev-parse --git-path FETCH_HEAD"]: (args: string[]) =>
+			(args[1] === "/ws/stale" ? ok(`${dir}/FETCH_HEAD\n`) : fail),
+	});
+	const ctx = fakeCtx();
+	await refreshMulti(pi as never, ctx as never, ["/ws/fresh", "/ws/stale"]);
+	assert.match(ctx.statuses[0] ?? "", /stale: ⎇ main ↓46·2d/, "the age is visible in multi-repo mode");
+	assert.equal((ctx.statuses[0] ?? "").includes("fresh: ⎇ main ↓"), false, "the current repo stays clean");
+});
+
+test("refreshMulti: a fresh ref shows a bare count", async () => {
+	_resetState();
+	const dir = agedFetchHead(10 * 60_000);
+	const pi = fakePi({
+		[STATUS]: () => ok("## main...o [behind 3]\n"),
+		["rev-parse --git-path FETCH_HEAD"]: () => ok(`${dir}/FETCH_HEAD\n`),
+	});
+	const ctx = fakeCtx();
+	await refreshMulti(pi as never, ctx as never, ["/ws/a", "/ws/b"]);
+	assert.equal((ctx.statuses[0] ?? "").includes("·"), false, "no qualifier on a fresh count");
+});
+
 test("refreshMulti caps segments at 5 and reports '+N more'", async () => {
 	_resetState();
 	const pi = fakePi({ [STATUS]: () => multiRoute(CLEAN_STATUS)() });

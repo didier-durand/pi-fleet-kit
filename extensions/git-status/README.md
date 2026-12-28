@@ -38,7 +38,7 @@ six parts, left to right:
 | `⎇ <branch>` | accent | Current branch name (`⎇ detached` if detached HEAD) | Always, inside a git repo |
 | `↑ c:<n> f:<m> l:+a/−d` | success | **n commits ahead** of upstream (`c:`), touching **m files** (`f:`), `+a/−d` changed lines (`l:`) | only when ahead > 0 |
 | `↓ c:<n>` | warning | **n commits behind** the upstream remote (`c:`) | only when behind > 0 |
-| `↓ c:<n> · unfetched <7h\|3d>` | warning | the behind count came from an upstream ref **older than 6 h** — the real distance may be larger | only when behind > 0 and the ref is stale |
+| `↓ c:<n> · unfetched <7h\|3d>` (multi-repo: `↓<n>·<3d>`) | warning | the behind count came from an upstream ref **older than 6 h** — the real distance may be larger | only when behind > 0 and the ref is stale |
 | `● f:<n> l:+a/−d` | warning | **n TRACKED files** (`f:`) uncommitted, `+a/−d` changed lines (`l:`) across worktree and index — `f:` and `l:` measure the same surface | only when 0 < n ≤ 500 and lines ≤ 500 |
 | `· u:<n>` | warning | **n untracked files** — appended to the dirty segment, only when present. Untracked files are counted separately because `git diff` cannot see them: they carry no `l:` and never trigger diffing. All-untracked dirty state renders as `● u:<n>` alone | only when n > 0 |
 | `● f:<n> l:>500L` | warning | Guard aligned with **lines**: more than 500 changed lines — file count still shown (`f:`), line counts withheld | when computed lines > 500 |
