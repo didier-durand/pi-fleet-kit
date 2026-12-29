@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.11.0] - 2026-12-28 — backpressure: new work waits, closing work does not
+
+A flooded recipient cannot process faster than senders add work, and the mailbox had no way to say so —
+an agent could be handed 40 messages while still working on the first. `send.sh` now measures the
+recipient's queue before it writes:
+
+```
+send.sh: REFUSED — pi-worker-a has 12 queued message(s) (limit 10): inbox=10 working=2 pending=0 total=12
+          Slow down rather than adding work: the recipient drains its queue as it processes.
+          Replies and errors are never throttled; only new requests are. Retry later, or check with: send.sh --queue=pi-worker-a
+```
+
+Exit code **3**, distinct from usage (2) and failure (1), so a caller can tell "slow down" from "you typed
+it wrong". `PI_MAIL_QUEUE_LIMIT` defaults to 10; `0` disables; a malformed value is a configuration error
+rather than a silent default.
+
+Three deliberate asymmetries:
+- **replies and errors always pass** — they CLOSE work, so throttling them turns congestion into deadlock
+  (the same reason duplicate-suppression is fail-open);
+- **`processed/` is not counted** — it is history, and counting it would make any long-lived peer look
+  saturated forever;
+- **a count is a snapshot** — messages move between inbox and working as they are claimed, so the report
+  says so instead of implying a stable queue length.
+
+`--queue[=<agent>]` answers the question without sending: depth per directory, plus the age of the oldest
+waiting message — because a queue of 12 that drains in seconds is a burst, while a queue of 3 with a
+20-minute-old head is a stalled recipient, and no threshold can tell those apart.
+
+The success line carries `queue=<n>` for requests, so a sender sees the pressure it is adding to and can
+slow down before the gate refuses it.
+
+Tests 159 → 164.
+
 ## [0.10.6] - 2026-12-28 — the same stale-context crash, one extension over
 
 The operator reported pi exiting on `/new` with `ctx is stale after session replacement` from
@@ -456,6 +489,39 @@ plus two end-to-end cases in `tests/mailbox.test.ts`.
   receiver's session span — distributed traces across agents.
 
 # Changelog
+
+## [0.11.0] - 2026-12-28 — backpressure: new work waits, closing work does not
+
+A flooded recipient cannot process faster than senders add work, and the mailbox had no way to say so —
+an agent could be handed 40 messages while still working on the first. `send.sh` now measures the
+recipient's queue before it writes:
+
+```
+send.sh: REFUSED — pi-worker-a has 12 queued message(s) (limit 10): inbox=10 working=2 pending=0 total=12
+          Slow down rather than adding work: the recipient drains its queue as it processes.
+          Replies and errors are never throttled; only new requests are. Retry later, or check with: send.sh --queue=pi-worker-a
+```
+
+Exit code **3**, distinct from usage (2) and failure (1), so a caller can tell "slow down" from "you typed
+it wrong". `PI_MAIL_QUEUE_LIMIT` defaults to 10; `0` disables; a malformed value is a configuration error
+rather than a silent default.
+
+Three deliberate asymmetries:
+- **replies and errors always pass** — they CLOSE work, so throttling them turns congestion into deadlock
+  (the same reason duplicate-suppression is fail-open);
+- **`processed/` is not counted** — it is history, and counting it would make any long-lived peer look
+  saturated forever;
+- **a count is a snapshot** — messages move between inbox and working as they are claimed, so the report
+  says so instead of implying a stable queue length.
+
+`--queue[=<agent>]` answers the question without sending: depth per directory, plus the age of the oldest
+waiting message — because a queue of 12 that drains in seconds is a burst, while a queue of 3 with a
+20-minute-old head is a stalled recipient, and no threshold can tell those apart.
+
+The success line carries `queue=<n>` for requests, so a sender sees the pressure it is adding to and can
+slow down before the gate refuses it.
+
+Tests 159 → 164.
 
 ## [0.10.6] - 2026-12-28 — the same stale-context crash, one extension over
 

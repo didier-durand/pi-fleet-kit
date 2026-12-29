@@ -11,7 +11,7 @@ description: >
 
 # Mailbox: message a peer agent
 
-Skill version: 1.10.1 (semver — matches tag skill-message-agent-1.10.1)
+Skill version: 1.11.0 (semver — matches tag skill-message-agent-1.11.0)
 Author: Didier Durand
 Date: 2026-11-30
 
@@ -258,6 +258,23 @@ When the answer cannot fit in one turn (e.g. a review loop with a peer):
 files are missing). The header stores one `{name, bytes, sha256}` entry per
 file. On success send.sh also prints
 `attachments: N file(s), M byte(s) staged`.
+
+**Backpressure** — a peer can be too congested to take new work. `send.sh` exits
+**3** when the recipient's queue (`inbox + working + pending`) is at or above
+`PI_MAIL_QUEUE_LIMIT` (default 10):
+
+```
+send.sh: REFUSED — pi-worker-a has 12 queued message(s) (limit 10): inbox=10 working=2 …
+```
+
+That is not a failure to retry in a tight loop and not a reason to route around it.
+**Slow down**: finish your own work, then retry later; or check the depth first with
+`send.sh --queue=<agent>`, which also prints the age of the oldest waiting message —
+a queue of 12 that drains in seconds is a burst, a queue of 3 with a 20-minute-old
+head is a stalled recipient, and only the age tells them apart. **Replies and errors
+are never throttled**: they close outstanding work, so answer what you owe before
+sending anything new. Every successful request reports `queue=<n>`, which is your
+signal to back off *before* the gate refuses you.
 
 **Receiving** (when your delivered prompt ends with a manifest line):
 

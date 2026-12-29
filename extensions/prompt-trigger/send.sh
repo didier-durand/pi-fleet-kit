@@ -25,7 +25,13 @@
 #
 # The envelope lands as inbox/msg-<epoch-ms>-<pid>.json.
 #
-# Exit codes: 0 sent · 1 failure (recipient missing) · 2 usage.
+# Backpressure (traffic regulation): a REQUEST is refused while the recipient's
+# queue is saturated — inbox + working at or above PI_MAIL_QUEUE_LIMIT (default 10,
+# 0 disables). Replies and errors are ALWAYS delivered: they close outstanding work
+# and therefore reduce pressure, and a suppressed reply breaks a dialog.
+# `--queue[=<agent>]` prints the queue without sending anything.
+#
+# Exit codes: 0 sent · 1 failure (recipient missing) · 2 usage · 3 backpressure.
 
 set -eu
 
@@ -41,6 +47,7 @@ CORRELATION=""
 FROM="${PI_AGENT_ID:-}"
 ATTACH_SOURCES=()
 PRIORITY=0
+QUEUE_AGENT="__none__"      # '__none__' = not requested; '' = own queue
 
 [ $# -ge 1 ] || usage
 while [ $# -gt 0 ]; do
@@ -51,6 +58,8 @@ while [ $# -gt 0 ]; do
 		--attach=*) ATTACH_SOURCES+=("${1#--attach=}") ;;
 		--priority) PRIORITY=1 ;;
 		--priority=*) PRIORITY="${1#--priority=}" ;;
+		--queue=*) QUEUE_AGENT="${1#--queue=}" ;;
+		--queue) QUEUE_AGENT="" ;;                     # '' = this agent's own queue
 		-h|--help) usage 0 ;;
 		-)                          # body from stdin (must precede the option pattern)
 			if [ -z "$BODY_FILE" ]; then BODY_FILE="-"; else echo "send.sh: unexpected argument $1" >&2; exit 2; fi ;;
@@ -59,6 +68,47 @@ while [ $# -gt 0 ]; do
 	esac
 	shift
 done
+
+# --- queue depth: one definition, used by --queue and by the send-time gate -----
+# A depth is inbox + working (+ pending): what still has to be processed. `processed`
+# is history, and counting it would make a busy peer look permanently saturated.
+json_count() {  # json_count <dir> → number of *.json entries, 0 when absent
+	local n
+	n="$(ls "$1" 2>/dev/null | grep -c '\.json$' || true)"
+	printf '%s' "${n:-0}"
+}
+
+mtime_of() {  # mtime_of <file> → epoch seconds (GNU then BSD stat)
+	stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null || printf '0'
+}
+
+queue_report() {  # queue_report <exchange-dir> → "inbox=N working=N pending=N total=N"
+	local base="$1" i w p
+	i="$(json_count "$base/inbox")"; w="$(json_count "$base/working")"; p="$(json_count "$base/pending")"
+	printf 'inbox=%s working=%s pending=%s total=%s' "$i" "$w" "$p" "$((i + w + p))"
+}
+
+queue_total() {  # queue_total <exchange-dir> → a number
+	local r
+	r="$(queue_report "$1")"
+	printf '%s' "${r##*total=}"
+}
+
+if [ "$QUEUE_AGENT" != "__none__" ]; then
+	QDIR="$(dirname "$PI_TRIGGER_DIR")/${QUEUE_AGENT:-$(basename "$PI_TRIGGER_DIR")}"
+	[ -d "$QDIR" ] || { echo "send.sh: no such agent exchange dir: $QDIR" >&2; exit 1; }
+	echo "$(basename "$QDIR"): $(queue_report "$QDIR")"
+	# oldest waiting message: age in seconds, or '-' when the queue is empty
+	oldest="$(ls -t "$QDIR/inbox" 2>/dev/null | grep '\.json$' | tail -1 || true)"
+	if [ -n "$oldest" ]; then
+		mt="$(mtime_of "$QDIR/inbox/$oldest")"
+		if [ "${mt:-0}" -gt 0 ]; then
+			echo "oldest_inbox: $(( $(date +%s) - mt ))s (${oldest})"
+		fi
+	fi
+	echo "snapshot: counts move as the recipient claims and finishes messages"
+	exit 0
+fi
 
 [ -n "$TO" ] || usage
 [ -n "$BODY_FILE" ] || usage
@@ -90,6 +140,22 @@ case "$TYPE" in
 	reply|error) [ -n "$CORRELATION" ] || { echo "send.sh: --correlation-id is required for --type=$TYPE" >&2; exit 2; } ;;
 	request)     [ -z "$CORRELATION" ] || { echo "send.sh: a request carries no --correlation-id (replies echo it)" >&2; exit 2; } ;;
 esac
+
+# --- backpressure gate (requests only, before the commit point) ---------------
+QUEUE_LIMIT="${PI_MAIL_QUEUE_LIMIT:-10}"
+case "$QUEUE_LIMIT" in ''|*[!0-9]*) echo "send.sh: PI_MAIL_QUEUE_LIMIT must be a non-negative integer (got '$QUEUE_LIMIT')" >&2; exit 2 ;; esac
+TO_EXCHANGE="$(dirname "$PI_TRIGGER_DIR")/$TO"
+if [ "$TYPE" = "request" ] && [ "$QUEUE_LIMIT" -gt 0 ]; then
+	depth="$(queue_total "$TO_EXCHANGE")"
+	if [ "$depth" -ge "$QUEUE_LIMIT" ]; then
+		echo "send.sh: REFUSED — $TO has $depth queued message(s) (limit $QUEUE_LIMIT): $(queue_report "$TO_EXCHANGE")" >&2
+		echo "          Slow down rather than adding work: the recipient drains its queue as it processes." >&2
+		echo "          Replies and errors are never throttled; only new requests are. Retry later, or check with: send.sh --queue=$TO" >&2
+		exit 3
+	fi
+else
+	depth=0
+fi
 
 ID="msg-$(date +%s%3N)-$$"
 CREATED="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -178,4 +244,7 @@ process.stdout.write(JSON.stringify(env) + "\n");
 ' > "$TMP"
 
 mv "$TMP" "$DST" || { rm -rf "$STAGE_DIR"; exit 1; } # the envelope is the commit: a failed commit leaves nothing sent
-echo "sent: $DST (from=$FROM to=$TO type=$TYPE id=$ID${PRIORITY:+ priority=$PRIORITY})"
+# depth is reported so a sender can see the pressure it is adding to, and slow
+# down BEFORE the gate refuses it
+printf 'sent: %s (from=%s to=%s type=%s id=%s%s%s)\n' "$DST" "$FROM" "$TO" "$TYPE" "$ID" \
+	"${PRIORITY:+ priority=$PRIORITY}" "$([ "$TYPE" = "request" ] && printf ' queue=%s' "$((depth + 1))")"
