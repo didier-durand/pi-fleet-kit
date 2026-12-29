@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.12.0] - 2026-12-29 — one directive vocabulary: the directive is the command
+
+The operator spotted the collision: `/reload` is Pi's own command AND our mail directive, and `/new`
+collides the same way. So the identical word meant different things depending on whether it was typed
+into the TUI or mailed, and worse — a message whose FIRST LINE merely *documented* the directive fired
+it. (The author nearly reloaded an agent by explaining how to reload agents.)
+
+Now the directive is the command it dispatches:
+
+  /pi-trigger reload
+  /pi-trigger new [kickoff]
+  /pi-trigger restart [fresh]     ← reason on the following lines
+
+No shadowing (Pi has no `/pi-trigger`), no translation table between the text and the command, and one
+word for agents to learn. The bare `/reload`, `/new`, `/restart` still work as **deprecated aliases**
+for one release: the reply leads with the OUTCOME and appends "the canonical directive is …", the ledger
+records `legacy directive form`, and the trigger-file path notifies the operator too. An unknown
+`/pi-trigger <sub>` is refused with the accepted list rather than guessed.
+
+The parser is now one function for both channels (mail and trigger file), which is why the four
+directives stopped being four copies of the same dispatch: a difference in one copy was invisible in the
+others.
+
+Tests 164 → 167: the canonical trio dispatches · a legacy form still runs AND reports the canonical one ·
+an unknown sub is refused.
+
 ## [0.11.0] - 2026-12-28 — backpressure: new work waits, closing work does not
 
 A flooded recipient cannot process faster than senders add work, and the mailbox had no way to say so —
@@ -489,6 +515,32 @@ plus two end-to-end cases in `tests/mailbox.test.ts`.
   receiver's session span — distributed traces across agents.
 
 # Changelog
+
+## [0.12.0] - 2026-12-29 — one directive vocabulary: the directive is the command
+
+The operator spotted the collision: `/reload` is Pi's own command AND our mail directive, and `/new`
+collides the same way. So the identical word meant different things depending on whether it was typed
+into the TUI or mailed, and worse — a message whose FIRST LINE merely *documented* the directive fired
+it. (The author nearly reloaded an agent by explaining how to reload agents.)
+
+Now the directive is the command it dispatches:
+
+  /pi-trigger reload
+  /pi-trigger new [kickoff]
+  /pi-trigger restart [fresh]     ← reason on the following lines
+
+No shadowing (Pi has no `/pi-trigger`), no translation table between the text and the command, and one
+word for agents to learn. The bare `/reload`, `/new`, `/restart` still work as **deprecated aliases**
+for one release: the reply leads with the OUTCOME and appends "the canonical directive is …", the ledger
+records `legacy directive form`, and the trigger-file path notifies the operator too. An unknown
+`/pi-trigger <sub>` is refused with the accepted list rather than guessed.
+
+The parser is now one function for both channels (mail and trigger file), which is why the four
+directives stopped being four copies of the same dispatch: a difference in one copy was invisible in the
+others.
+
+Tests 164 → 167: the canonical trio dispatches · a legacy form still runs AND reports the canonical one ·
+an unknown sub is refused.
 
 ## [0.11.0] - 2026-12-28 — backpressure: new work waits, closing work does not
 

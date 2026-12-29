@@ -513,64 +513,50 @@ export default function (pi: ExtensionAPI) {
 				requeueOrFail(d, claimed, { ...env, attempts: env.attempts + 1 });
 			}
 		};
-		// docs/restart.md: a restart is a directive, and the marker is the only signal the
-		// tab's loop reads. Refusal is explicit; nothing is guessed.
+		// One directive vocabulary for mail as well: `/pi-trigger <sub>` (canonical) or the
+		// deprecated bare tokens. A directive never reaches the model and costs no model call.
 		{
-			const rd = parseRestartDirective(env.body);
-			if (rd !== null) {
+			const directive = parseDirective(env.body);
+			if (directive !== null) {
 				moveTo(claimed, path.join(d, "processed", path.basename(claimed)));
-				if (rd.kind === "refuse") {
-					ledgerAppend(d, env.id, "refused: unrecognised restart form");
-					if (ctx.hasUI) ctx.ui.notify(`[prompt-trigger] ${rd.why}`, "warning");
-					if (env.type === "request") writeReply(d, selfId, env, rd.why);
+				const note = directive.legacy ? noteLegacy(d, env.id, directive.kind) : "";
+				const reply = (body: string): void => {
+					if (env.type !== "request") return;
+					// the OUTCOME leads; a deprecation notice is a footnote, not a headline
+					const sent = writeReply(d, selfId, env, note === "" ? body : `${body}\n\n${note}`);
+					ledgerAppend(d, env.id, sent ? `replied: ${directive.kind}` : "failed: sender unreachable");
+				};
+				if (directive.kind === "refuse") {
+					ledgerAppend(d, env.id, "refused: unrecognised directive form");
+					if (ctx.hasUI) ctx.ui.notify(`[prompt-trigger] ${directive.why}`, "warning");
+					reply(directive.why);
 					return;
 				}
-				const said = requestRestart(pi, ctx, rd.kind === "fresh", rd.reason, env.from ?? "");
-				ledgerAppend(d, env.id, `restart ${rd.kind}: ${said}`);
-				if (env.type === "request") {
-					// The reply carries the OUTCOME. It used to carry a hard-coded
-					// "requested —", so a refusal (wrong sender, capability off, already
-					// pending, no reason) was answered with a sentence describing a restart
-					// that had not been requested at all.
-					writeReply(
-						d,
-						selfId,
-						env,
+				if (directive.kind === "restart") {
+					const said = requestRestart(pi, ctx, directive.fresh, directive.reason, env.from ?? "");
+					ledgerAppend(d, env.id, `restart ${directive.fresh ? "fresh" : "continue"}: ${said}`);
+					// the reply carries the OUTCOME: a refusal must never be answered with a
+					// sentence describing a restart that was not requested
+					reply(
 						said.startsWith("refused")
 							? said
-							: `restart ${rd.kind} requested — the tab relaunches this agent ${rd.kind === "fresh" ? "with a fresh session" : "continuing this session"} once it exits`,
+							: `restart ${directive.fresh ? "fresh" : "continue"} requested — the tab relaunches this agent ${directive.fresh ? "with a fresh session" : "continuing this session"} once it exits`,
 					);
+					return;
 				}
+				if (directive.kind === "reload") {
+					ledgerAppend(d, env.id, "handled: reload requested");
+					reply("reload requested; the runtime reloads when this agent is idle");
+					requestReload(pi, ctx, `mailbox ${env.id} from ${env.from}`);
+					return;
+				}
+				ledgerAppend(d, env.id, "handled: new session requested");
+				reply("new session requested; the tab starts a fresh session when this agent is idle");
+				requestNewSession(pi, ctx, directive.kickoff, `mailbox ${env.id} from ${env.from}`);
 				return;
 			}
 		}
 
-		// R18: /reload is a DIRECTIVE — it never reaches the model as a prompt, and it
-		// costs no model call. A REQUEST is answered by the extension itself: waiting
-		// for a turn that will never happen is how a request times out into a failure.
-		if (env.body.trim() === "/reload") {
-			moveTo(claimed, path.join(d, "processed", path.basename(claimed)));
-			ledgerAppend(d, env.id, "handled: reload requested");
-			if (env.type === "request") {
-				const sent = writeReply(d, selfId, env, "reload requested; the runtime reloads when this agent is idle");
-				ledgerAppend(d, env.id, sent ? "replied: reload requested" : "failed: sender unreachable");
-			}
-			requestReload(pi, ctx, `mailbox ${env.id} from ${env.from}`);
-			return;
-		}
-
-		// directives apply to the body, same as legacy (R5)
-		if (env.body === "/new" || env.body.startsWith("/new ")) {
-			const kickoff = env.body === "/new" ? "" : env.body.slice("/new ".length).trim();
-			moveTo(claimed, path.join(d, "processed", path.basename(claimed)));
-			ledgerAppend(d, env.id, "handled: new session requested");
-			if (env.type === "request") {
-				const sent = writeReply(d, selfId, env, "new session requested; the tab starts a fresh session when this agent is idle");
-				ledgerAppend(d, env.id, sent ? "replied: new session requested" : "failed: sender unreachable");
-			}
-			requestNewSession(pi, ctx, kickoff, `mailbox ${env.id} from ${env.from}`);
-			return;
-		}
 		deliver(env.body);
 	}
 
@@ -634,34 +620,31 @@ export default function (pi: ExtensionAPI) {
 			return;
 		}
 
-		// Directive: /restart [fresh] — same contract, from a file the operator dropped.
+		// Same vocabulary from a file the operator dropped: the directive is the command.
 		{
-			const rd = parseRestartDirective(content);
-			if (rd !== null) {
+			const directive = parseDirective(content);
+			if (directive !== null) {
 				tryDelete(file);
-				if (rd.kind === "refuse") {
-					pi.appendEntry("prompt-trigger", { event: "restart-refused", why: rd.why });
-					if (ctx.hasUI) ctx.ui.notify(`[prompt-trigger] ${rd.why}`, "warning");
+				if (directive.legacy) {
+					pi.appendEntry("prompt-trigger", { event: "legacy-directive", kind: directive.kind, canonical: `/pi-trigger ${directive.kind}` });
+					if (uiCtx?.hasUI) uiCtx.ui.notify(`[prompt-trigger] legacy directive in a trigger file — canonical form is /pi-trigger ${directive.kind}`, "warning");
+				}
+				if (directive.kind === "refuse") {
+					pi.appendEntry("prompt-trigger", { event: "directive-refused", why: directive.why });
+					if (ctx.hasUI) ctx.ui.notify(`[prompt-trigger] ${directive.why}`, "warning");
 					return;
 				}
-				requestRestart(pi, ctx, rd.kind === "fresh", rd.reason, "operator");
+				if (directive.kind === "restart") {
+					requestRestart(pi, ctx, directive.fresh, directive.reason, "operator");
+					return;
+				}
+				if (directive.kind === "reload") {
+					requestReload(pi, ctx, `trigger file ${path.basename(file)}`);
+					return;
+				}
+				requestNewSession(pi, ctx, directive.kickoff, `trigger file ${path.basename(file)}`);
 				return;
 			}
-		}
-
-		// Directive: /reload — reload extensions, skills, prompts and context files.
-		if (content === "/reload") {
-			tryDelete(file);
-			requestReload(pi, ctx, `trigger file ${path.basename(file)}`);
-			return;
-		}
-
-		// Directive: /new [kickoff] — fresh session, token-free, no model call.
-		if (content === "/new" || content.startsWith("/new ")) {
-			const kickoff = content === "/new" ? "" : content.slice("/new ".length).trim();
-			tryDelete(file);
-			requestNewSession(pi, ctx, kickoff, `trigger file ${path.basename(file)}`);
-			return;
 		}
 
 		// Regular prompt: visible in the TUI as if typed by the user.
@@ -831,22 +814,84 @@ export default function (pi: ExtensionAPI) {
 		| { kind: "refuse"; why: string }
 		| null;
 
-	/** `/restart` and `/restart fresh` — the exact forms. Anything else beginning with
-	 *  `/restart` is refused rather than guessed: a mis-read "continue" destroys work, and
-	 *  a mis-read "fresh" loses the conversation the request came from. */
-	function parseRestartDirective(text: string): RestartDirective {
+	/**
+	 * ONE vocabulary: the directive IS the command it dispatches.
+	 *
+	 *   /pi-trigger reload                  (was: /reload)
+	 *   /pi-trigger new [kickoff]           (was: /new)
+	 *   /pi-trigger restart [fresh]         (was: /restart)
+	 *
+	 * The bare tokens collided with Pi's own `/reload` and `/new`: the SAME word meant
+	 * different things depending on whether it was typed or mailed, and a mail whose
+	 * first line merely DOCUMENTED the directive fired it. The namespaced forms cannot
+	 * collide, and the parser stops translating one name into another.
+	 *
+	 * The legacy tokens still work and are reported as deprecated (LEGACY_* below), so a
+	 * message already in flight during a rollout does not stop working.
+	 */
+	type Directive =
+		| { kind: "reload"; legacy: boolean }
+		| { kind: "new"; kickoff: string; legacy: boolean }
+		| { kind: "restart"; fresh: boolean; reason: string; legacy: boolean }
+		| { kind: "refuse"; why: string; legacy: boolean };
+
+	const ACCEPTED = "`/pi-trigger reload`, `/pi-trigger new [kickoff]`, `/pi-trigger restart [fresh]`";
+
+	function parseDirective(text: string): Directive | null {
 		const lines = text.split("\n");
 		const first = (lines[0] ?? "").trim();
-		if (!/^\/restart\b/i.test(first)) return null;
 		const reason = lines.slice(1).join("\n");
-		if (/^\/restart$/i.test(first)) return { kind: "continue", reason };
-		if (/^\/restart\s+fresh$/i.test(first)) return { kind: "fresh", reason };
-		return {
-			kind: "refuse",
-			why:
-				`unrecognised restart form: "${first.slice(0, 40)}" — accepted are exactly ` +
-				"`/restart` (continue) and `/restart fresh` (new session). Nothing was restarted.",
-		};
+
+		// canonical: /pi-trigger <sub> …
+		const canonical = /^\/pi-trigger\s+(\S+)\s*(.*)$/i.exec(first);
+		if (canonical !== null) {
+			const sub = (canonical[1] ?? "").toLowerCase();
+			const rest = (canonical[2] ?? "").trim();
+			if (sub === "reload") {
+				if (rest !== "") {
+					return { kind: "refuse", why: `\`/pi-trigger reload\` takes no argument (got "${rest.slice(0, 40)}"). Accepted: ${ACCEPTED}.`, legacy: false };
+				}
+				return { kind: "reload", legacy: false };
+			}
+			if (sub === "new") return { kind: "new", kickoff: rest, legacy: false };
+			if (sub === "restart") {
+				if (rest === "") return { kind: "restart", fresh: false, reason, legacy: false };
+				if (/^fresh$/i.test(rest)) return { kind: "restart", fresh: true, reason, legacy: false };
+				return {
+					kind: "refuse",
+					why: `unrecognised restart form: "restart ${rest.slice(0, 40)}" — accepted are exactly \`/pi-trigger restart\` (continue) and \`/pi-trigger restart fresh\` (new session). Nothing was restarted.`,
+					legacy: false,
+				};
+			}
+			return { kind: "refuse", why: `unknown directive \`/pi-trigger ${sub.slice(0, 30)}\`. Accepted: ${ACCEPTED}.`, legacy: false };
+		}
+
+		// legacy: the bare tokens (deprecated, still honoured)
+		if (first.toLowerCase() === "/reload") return { kind: "reload", legacy: true };
+		if (first === "/new" || first.startsWith("/new ")) {
+			return { kind: "new", kickoff: first === "/new" ? "" : first.slice("/new ".length).trim(), legacy: true };
+		}
+		if (/^\/restart\b/i.test(first)) {
+			if (/^\/restart$/i.test(first)) return { kind: "restart", fresh: false, reason, legacy: true };
+			if (/^\/restart\s+fresh$/i.test(first)) return { kind: "restart", fresh: true, reason, legacy: true };
+			return {
+				kind: "refuse",
+				why:
+					`unrecognised restart form: "${first.slice(0, 40)}" — accepted are exactly ` +
+					"`/pi-trigger restart` (continue) and `/pi-trigger restart fresh` (new session), or the deprecated `/restart` forms. Nothing was restarted.",
+				legacy: true,
+			};
+		}
+		return null;
+	}
+
+	/** Report a legacy directive once, and hand back the line to prepend to a reply. */
+	function noteLegacy(d: string, id: string, kind: string): string {
+		const canon = `/pi-trigger ${kind}`;
+		ledgerAppend(d, id, `legacy directive form (canonical: ${canon})`);
+		const note = `accepted, but the bare form is deprecated — the canonical directive is \`${canon}\`.`;
+		if (uiCtx?.hasUI) uiCtx.ui.notify(`[prompt-trigger] legacy directive from mail — canonical form is ${canon}`, "warning");
+		return note;
 	}
 
 	/** Write `.restart-request.<agent>` atomically. Returns false if it could not be written:

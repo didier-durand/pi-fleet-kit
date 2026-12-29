@@ -100,10 +100,10 @@ The first line of the file may be a directive instead of a prompt
 
 | First line | Effect | Gate |
 |---|---|---|
-| `/new` | fresh session, empty context, no model call | — |
-| `/new <kickoff>` | fresh session, then `<kickoff>` as the first message | — |
-| `/reload` | reload extensions, skills, prompts, themes, context files | — |
-| `/restart` + reason on the following lines | end the process; the tab relaunches it, continuing the session | `PI_RESTART_TOOL=1` |
+| `/pi-trigger new` | fresh session, empty context, no model call | — |
+| `/pi-trigger new <kickoff>` | fresh session, then `<kickoff>` as the first message | — |
+| `/pi-trigger reload` | reload extensions, skills, prompts, themes, context files | — |
+| `/pi-trigger restart` + reason on the following lines | end the process; the tab relaunches it, continuing the session | `PI_RESTART_TOOL=1` |
 
 An injected `/restart` from a **file** counts as the operator, which is allowed; the same word by
 **mail from another agent** is refused unless that sender is in `PI_RESTART_ALLOWED_FROM`

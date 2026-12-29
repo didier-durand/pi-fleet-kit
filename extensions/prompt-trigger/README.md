@@ -46,14 +46,16 @@ The first line of the file may be a control directive:
 
 | First line | Effect | Token cost |
 |---|---|---|
-| `/reload` | Reload extensions, skills, prompts, themes, context files — the way to pick up an edited skill's new description without reopening a tab | zero |
-| `/new` | Start a **fresh session** (empty context, no model call) | zero |
-| `/new <kickoff>` | Fresh session, then `<kickoff>` sent as the first message | kickoff only |
+| `/pi-trigger reload` | Reload extensions, skills, prompts, themes, context files — the way to pick up an edited skill's new description without reopening a tab | zero |
+| `/pi-trigger new` | Start a **fresh session** (empty context, no model call) | zero |
+| `/pi-trigger new <kickoff>` | Fresh session, then `<kickoff>` sent as the first message | kickoff only |
 | anything else | Whole content injected as a user prompt | the prompt |
 
-Directives are handled **in the extension itself**, then dispatched as our own command —
-`/new` becomes `/pi-trigger new [kickoff]` and `/reload` becomes `/pi-trigger reload`. That
-indirection is not taste: `newSession()` and `reload()` exist only on the **command** context,
+**The directive IS the command it dispatches** — `/pi-trigger reload`, `/pi-trigger new [kickoff]`,
+`/pi-trigger restart [fresh]`. The bare `/reload`, `/new` and `/restart` vocabulary is **deprecated**
+and still honoured for one release: it collided with Pi's own `/reload` and `/new`, so the same word
+meant different things typed or mailed, and a message that merely *documented* the directive fired it.
+A legacy form still runs and replies with the canonical one. Dispatch is still ours to perform: `newSession()` and `reload()` exist only on the **command** context,
 never on the event context a mailbox tick runs in, and a message from a handler is checked for
 *extension* commands only — so a built-in name would not run.
 

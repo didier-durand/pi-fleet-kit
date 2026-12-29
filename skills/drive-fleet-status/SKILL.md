@@ -13,7 +13,7 @@ description: >
 
 # Drive and verify the fleet's status
 
-Skill version: 2.1.0 (semver — matches tag skill-drive-fleet-status-2.1.0)
+Skill version: 2.2.0 (semver — matches tag skill-drive-fleet-status-2.2.0)
 Author: Didier Durand
 Date: 2026-12-26
 
@@ -131,7 +131,7 @@ and uselessly (see the traps below).
 Message shape that survives both parsers:
 
 ```text
-/restart <the reason>            ← line 1: the directive is only parsed here
+/pi-trigger restart <reason>      ← line 1: the directive is only parsed here
 Author: <agent> (<type> - <version>)   ← line 2: attribution, never first for a directive
 ```
 
@@ -232,7 +232,7 @@ when their extension simply predated the feature.
 **Therefore the protocol is two messages, never one:**
 
 ```text
-message 1   /restart <reason>          ← the directive MUST be line 1 (see below)
+message 1   /pi-trigger restart <reason>  ← the directive MUST be line 1
 message 2   (after the relaunch) prove it
 ```
 
