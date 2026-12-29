@@ -40,10 +40,11 @@ sed -n '1,10p' "$SKILL/SKILL.md" | grep -q '^description:' || bad "frontmatter h
 sed -n '1,15p' "$SKILL/SKILL.md" | grep -qE '^Skill version: [0-9]+\.[0-9]+\.[0-9]+' \
 	|| bad "no 'Skill version: x.y.z' header (house format: every skill is versioned)"
 grep -q '^Author:' "$SKILL/SKILL.md" || bad "no Author: line in the version header"
-WORDS="$(wc -w < "$SKILL/SKILL.md")"
-# a size failure must name the size: "exceeds ~2500" sent me looking at the wrong
-# file once, because the reviewer cannot see which tree the count came from
-[ "$WORDS" -le 2500 ] || bad "SKILL.md is $WORDS words (limit 2500) at $SKILL/SKILL.md [$(sha256sum "$SKILL/SKILL.md" | cut -c1-12)] — split it or move bulk to supporting files"
+# `wc -w` is locale-dependent: with LC_ALL=C it drops words that contain multibyte
+# characters and reported 2459 for a 2540-word file (2026-12-29). awk's NF counts
+# whitespace-separated fields the same way everywhere, so the gate means one thing.
+WORDS="$(awk '{ n += NF } END { print n + 0 }' "$SKILL/SKILL.md")"
+[ "$WORDS" -le 2500 ] || bad "SKILL.md is $WORDS words (limit 2500) — split it or move bulk to supporting files"
 [ "$fail" = 0 ] && ok "frontmatter, description router, version header, size"
 end_group
 

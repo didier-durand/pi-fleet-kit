@@ -259,13 +259,10 @@ files are missing). The header stores one `{name, bytes, sha256}` entry per
 file. On success send.sh also prints
 `attachments: N file(s), M byte(s) staged`.
 
-**Backpressure.** `send.sh` exits **3** when the recipient's queue (`inbox +
-working + pending`) is at or above `PI_MAIL_QUEUE_LIMIT` (default 10). Slow down —
-do not retry-loop and do not route around it. Check first with
-`send.sh --queue=<agent>` (depth plus the age of the oldest waiting message), and
-remember that **replies and errors are never throttled**: answer what you owe
-before sending new work. Every request prints `queue=<n>`, your back-off signal.
-Full rationale: `docs/mailbox-dialog.md` §Backpressure.
+**Backpressure.** Exit **3** = the recipient's queue is at/over
+`PI_MAIL_QUEUE_LIMIT` (default 10): slow down, don't retry-loop. `--queue=<agent>`
+shows depth. Replies are never throttled — answer what you owe first. See
+`docs/mailbox-dialog.md` §Backpressure.
 
 **Receiving** (when your delivered prompt ends with a manifest line):
 
