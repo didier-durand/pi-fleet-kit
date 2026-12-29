@@ -43,7 +43,7 @@ grep -q '^Author:' "$SKILL/SKILL.md" || bad "no Author: line in the version head
 WORDS="$(wc -w < "$SKILL/SKILL.md")"
 # a size failure must name the size: "exceeds ~2500" sent me looking at the wrong
 # file once, because the reviewer cannot see which tree the count came from
-[ "$WORDS" -le 2500 ] || bad "SKILL.md is $WORDS words (limit 2500) — split it or move bulk to supporting files"
+[ "$WORDS" -le 2500 ] || bad "SKILL.md is $WORDS words (limit 2500) at $SKILL/SKILL.md [$(sha256sum "$SKILL/SKILL.md" | cut -c1-12)] — split it or move bulk to supporting files"
 [ "$fail" = 0 ] && ok "frontmatter, description router, version header, size"
 end_group
 
