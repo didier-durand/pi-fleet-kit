@@ -1254,6 +1254,82 @@ test("a timer that sees a stale ctx stops instead of killing pi", { timeout: 100
 	}
 });
 
+test("the canonical directive is the command it dispatches", { timeout: 10000 }, async (t) => {
+	t.mock.timers.enable({ apis: ["setInterval"] });
+	// `/reload` and `/new` collided with Pi's own commands: the same token meant different
+	// things typed or mailed, and a mail that merely DOCUMENTED the directive fired it.
+	const { root, dirB } = makeFleet();
+	process.env.PI_TRIGGER_DIR = dirB;
+	const h = activate({ restartTool: true });
+	try {
+		await h.handlers.session_start(null, h.ctx);
+		for (const [body, expect] of [
+			["/pi-trigger reload", "reload"],
+			["/pi-trigger new kick off", "new"],
+			["/pi-trigger restart\nbecause the rollout is done", "restart"],   // reason on the NEXT line
+		] as const) {
+			// from SELF: a peer may not restart another agent (PI_RESTART_ALLOWED_FROM),
+			// which is a different rule from the directive vocabulary under test here
+			const env = restartAsk(body, { from: "pi-b" });
+			fs.writeFileSync(path.join(dirB, "inbox", `${env.id}.json`), JSON.stringify(env));
+			// a restart is dispatched at agent_settled, one tick later than the others
+			await runTicks(t, 2);
+			assert.equal(h.sent.filter((x) => x.text.startsWith("/pi-trigger " + expect)).length >= 1, true, `${body} dispatched`);
+		}
+		assert.ok(
+			!h.notified.some((m) => /legacy directive/.test(m)),
+			`the canonical form is not flagged as legacy: ${h.notified}`,
+		);
+	} finally {
+		await h.handlers.session_shutdown();
+		delete process.env.PI_TRIGGER_DIR;
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test("a legacy directive still works and says what to use instead", { timeout: 10000 }, async (t) => {
+	t.mock.timers.enable({ apis: ["setInterval"] });
+	const { root, dirB } = makeFleet();
+	process.env.PI_TRIGGER_DIR = dirB;
+	const h = activate({ restartTool: true });
+	try {
+		await h.handlers.session_start(null, h.ctx);
+		const env = restartAsk("/reload", { from: "pi-a" });
+		fs.writeFileSync(path.join(dirB, "inbox", `${env.id}.json`), JSON.stringify(env));
+		await runTicks(t, 1);
+		assert.equal(h.sent.filter((x) => x.text.startsWith("/pi-trigger reload")).length, 1, "still honoured");
+		assert.ok(
+			h.notified.some((m) => /legacy directive/.test(m)),
+			`the sender is told the canonical form: ${h.notified}`,
+		);
+		const reply = h.sent.find((x) => x.text.includes("canonical directive"));
+		void reply;
+	} finally {
+		await h.handlers.session_shutdown();
+		delete process.env.PI_TRIGGER_DIR;
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test("an unknown /pi-trigger sub rejects instead of guessing", { timeout: 10000 }, async (t) => {
+	t.mock.timers.enable({ apis: ["setInterval"] });
+	const { root, dirB } = makeFleet();
+	process.env.PI_TRIGGER_DIR = dirB;
+	const h = activate({ restartTool: true });
+	try {
+		await h.handlers.session_start(null, h.ctx);
+		const env = restartAsk("/pi-trigger relaod", { from: "pi-a" });
+		fs.writeFileSync(path.join(dirB, "inbox", `${env.id}.json`), JSON.stringify(env));
+		await runTicks(t, 1);
+		assert.equal(h.sent.filter((x) => x.text.startsWith("/pi-trigger ")).length, 0, "nothing dispatched");
+		assert.ok(h.notified.some((m) => /unknown directive/.test(m)), `said why: ${h.notified}`);
+	} finally {
+		await h.handlers.session_shutdown();
+		delete process.env.PI_TRIGGER_DIR;
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+});
+
 test("a fresh restart never touches the context it replaced", { timeout: 10000 }, async (t) => {
 	// Found live 2026-12-28: the restart command called ctx.newSession(), then went on
 	// to appendEntry and shutdown through the OLD context. Pi refuses that, and the

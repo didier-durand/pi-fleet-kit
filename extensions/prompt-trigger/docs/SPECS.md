@@ -1,6 +1,6 @@
 # prompt-trigger — file-triggered prompts for a running pi TUI
 
-Specification version: 1.10.0 (semver — matches the tag `specs-prompt-trigger-1.10.0`)
+Specification version: 1.11.0 (semver — matches the tag `specs-prompt-trigger-1.11.0`)
 Author: Didier Durand
 Date: 2026-11-25
 
@@ -461,6 +461,19 @@ schedules are **kept, not ticked**, and reported once. The file is intent, the e
 losing the second must delete neither the first nor the operator's expectation that nothing fires.
 (`docs/restart.md` D3.)
 
+### R26 — One directive vocabulary: the directive IS the command
+
+`/pi-trigger reload`, `/pi-trigger new [kickoff]`, `/pi-trigger restart [fresh]` are the directives —
+the same words the command takes, in mail or in a trigger file.
+
+The bare `/reload`, `/new` and `/restart` are **deprecated aliases**, honoured for one release. They
+shadowed Pi's own `/reload` and `/new`: the identical token meant something different depending on
+whether it was typed or mailed, and a message whose first line merely *documented* the directive fired
+it. A legacy directive still runs and the reply carries the canonical form; the ledger records
+`legacy directive form (canonical: …)` so the migration is visible rather than assumed.
+
+An unknown `/pi-trigger <sub>` is **refused with the accepted list**, never guessed.
+
 ### R21 — Directives that need a command context dispatch one
 
 `newSession()` and `reload()` are declared on `ExtensionCommandContext` only; a mailbox tick
@@ -513,9 +526,9 @@ midnight, so the start can never read as later than the fire), **`missed=N`** wh
   caller never sent the reason" and "the transport dropped it" are indistinguishable — and
   one of them is a defect worth chasing (#35, 0.9.4).
 
-### R18 — `/reload` is a directive: a fleet-wide refresh channel
+### R18 — `/pi-trigger reload` is a directive: a fleet-wide refresh channel
 
-`/reload` as a mail body (or the whole content of a trigger file) reloads extensions, skills,
+`/pi-trigger reload` as a mail body (or the whole content of a trigger file) reloads extensions, skills,
 prompts, themes and context files. This is the channel for "I edited a skill, refresh the
 agents" without reopening a tab.
 
@@ -652,3 +665,4 @@ so a caller can tell "slow down" from "you typed it wrong".
 | 1.8.0 | 2026-12-24 | R18 specified and shipped in v0.9.0: `/reload` as a mail directive — directive-only (no model call), request answered by the extension, deferred to `agent_settled`, coalesced, dispatched as `/pi-trigger reload` because only extension commands dispatch from an injected message |
 | 1.7.0 | 2026-12-24 | Didier Durand | R17 specified and shipped in v0.8.0: nudge — a self-triggered prompt on an interval, persisted, capped, idle-only, delivered as followUp, never an envelope (integrates pi-personal's interval-nudge proposal as a feature of this extension rather than a second one) |
 | 1.10.0 | 2026-12-28 | Didier Durand | R25 backpressure specified and shipped in v0.11.0: `send.sh` refuses a REQUEST at/above `PI_MAIL_QUEUE_LIMIT` (exit 3, distinct from usage 2 and failure 1), depth = inbox+working+pending (`processed/` is history), replies and errors never throttled, `--queue[=<agent>]` reports depth plus the oldest head's age and says a count is a snapshot |
+| 1.11.0 | 2026-12-29 | Didier Durand | R26 one directive vocabulary specified and shipped in v0.12.0: the directive is the command it dispatches (`/pi-trigger reload`, `new [kickoff]`, `restart [fresh]`); the bare `/reload`, `/new`, `/restart` are deprecated aliases honoured for one release because they shadow Pi's own commands and fire on a message that only documents them |
