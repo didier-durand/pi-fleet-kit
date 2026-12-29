@@ -11,7 +11,7 @@ description: >
 
 # Mailbox: message a peer agent
 
-Skill version: 1.10.1 (semver — matches tag skill-message-agent-1.10.1)
+Skill version: 1.11.0 (semver — matches tag skill-message-agent-1.11.0)
 Author: Didier Durand
 Date: 2026-11-30
 
@@ -258,6 +258,11 @@ When the answer cannot fit in one turn (e.g. a review loop with a peer):
 files are missing). The header stores one `{name, bytes, sha256}` entry per
 file. On success send.sh also prints
 `attachments: N file(s), M byte(s) staged`.
+
+**Backpressure.** Exit **3** = the recipient's queue is at/over
+`PI_MAIL_QUEUE_LIMIT` (default 10): slow down, don't retry-loop. `--queue=<agent>`
+shows depth. Replies are never throttled — answer what you owe first. See
+`docs/mailbox-dialog.md` §Backpressure.
 
 **Receiving** (when your delivered prompt ends with a manifest line):
 

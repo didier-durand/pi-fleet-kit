@@ -1,6 +1,6 @@
 # prompt-trigger — file-triggered prompts for a running pi TUI
 
-Specification version: 1.1.1 (semver — matches the tag `specs-prompt-trigger-1.1.1`)
+Specification version: 1.10.0 (semver — matches the tag `specs-prompt-trigger-1.10.0`)
 Author: Didier Durand
 Date: 2026-11-25
 
@@ -604,6 +604,25 @@ rationale: `docs/nudge.md`.
   RECEIVED/FAILED rows from the persisted ledger with origin/type resolved
   from the surviving envelope copy (`?` after retention prunes it),
   newest-first, at most 20 rows per section.
+### R25 — Backpressure: new work waits, closing work does not
+
+A flooded recipient cannot process faster than senders add work, and the mailbox had no way to say so.
+`send.sh` now measures the recipient's queue before writing and **refuses a REQUEST** at or above
+`PI_MAIL_QUEUE_LIMIT` (default 10; `0` disables), exit code **3** — distinct from usage (2) and failure (1)
+so a caller can tell "slow down" from "you typed it wrong".
+
+- **Depth is inbox + working + pending**: what still has to be processed. `processed/` is history; counting
+  it would make a busy peer look permanently saturated.
+- **Replies and errors are never throttled.** They close outstanding work and therefore reduce pressure,
+  and the same principle that keeps duplicate-suppression fail-open applies: a suppressed reply breaks a
+  dialog, a slow-down only costs time.
+- **`--queue[=<agent>]`** prints `inbox=N working=N pending=N total=N` plus the age of the oldest waiting
+  message, and says it is a snapshot: counts move as the recipient claims and completes messages.
+- **A malformed limit is a configuration error**, not a silent default — the fleet should not discover its
+  threshold by accident.
+- The success line carries `queue=<n>` for requests, so a sender sees the pressure it is adding to and can
+  slow down *before* the gate refuses it.
+
 ## Open questions
 
 - **inotify-based watching**: could reduce latency from 1.5–3s to
@@ -632,3 +651,4 @@ rationale: `docs/nudge.md`.
 | 1.9.0 | 2026-12-24 | R19 specified and shipped in v0.9.1: the nudge tool refuses unknown parameters and requires a stated reason for `start` — found by a live self-test in a real session |
 | 1.8.0 | 2026-12-24 | R18 specified and shipped in v0.9.0: `/reload` as a mail directive — directive-only (no model call), request answered by the extension, deferred to `agent_settled`, coalesced, dispatched as `/pi-trigger reload` because only extension commands dispatch from an injected message |
 | 1.7.0 | 2026-12-24 | Didier Durand | R17 specified and shipped in v0.8.0: nudge — a self-triggered prompt on an interval, persisted, capped, idle-only, delivered as followUp, never an envelope (integrates pi-personal's interval-nudge proposal as a feature of this extension rather than a second one) |
+| 1.10.0 | 2026-12-28 | Didier Durand | R25 backpressure specified and shipped in v0.11.0: `send.sh` refuses a REQUEST at/above `PI_MAIL_QUEUE_LIMIT` (exit 3, distinct from usage 2 and failure 1), depth = inbox+working+pending (`processed/` is history), replies and errors never throttled, `--queue[=<agent>]` reports depth plus the oldest head's age and says a count is a snapshot |

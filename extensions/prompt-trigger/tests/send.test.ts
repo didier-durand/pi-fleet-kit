@@ -176,3 +176,92 @@ test("send.sh header: protocol + version first, type right after (schema 0.1.0)"
 	const script = fs.readFileSync(path.join(ROOT, "send.sh"), "utf8");
 	assert.ok(script.includes('"pi-fleet-kit"') && script.includes('"0.1.0"'), "send.sh carries the identity");
 });
+
+// --- backpressure (traffic regulation) ---------------------------------------
+
+/** Fill a recipient's live queue with n envelopes (inbox), so depth is known. */
+function flood(recipient: string, n: number, dir = "inbox"): void {
+	fs.mkdirSync(path.join(recipient, dir), { recursive: true });
+	for (let i = 0; i < n; i++) fs.writeFileSync(path.join(recipient, dir, `msg-${i}.json`), "{}");
+}
+
+test("a request is refused while the recipient's queue is saturated, with a fixable message", () => {
+	const { sender, recipient } = makeFleet();
+	flood(recipient, 5);
+	const r = run([path.basename(recipient), "-"], sender); // body from stdin, empty → usage; use a file
+	void r;
+	const body = path.join(sender, "body.txt");
+	fs.writeFileSync(body, "hello");
+	const res = (() => {
+		try {
+			execFileSync("bash", [path.join(ROOT, "send.sh"), path.basename(recipient), body], {
+				env: { ...process.env, PI_TRIGGER_DIR: sender, PI_MAIL_QUEUE_LIMIT: "5" },
+				encoding: "utf8", stdio: ["pipe", "pipe", "pipe"],
+			});
+			return { status: 0, stderr: "" };
+		} catch (err) {
+			const e = err as { status?: number; stderr?: string };
+			return { status: e.status ?? 1, stderr: e.stderr ?? "" };
+		}
+	})();
+	assert.equal(res.status, 3, "exit 3 is backpressure, distinct from usage (2) and failure (1)");
+	assert.match(res.stderr, /REFUSED — pi-b has 5 queued message/);
+	assert.match(res.stderr, /Replies and errors are never throttled/, "the message says what still passes");
+	assert.equal(sentCount(recipient), 5, "nothing was written");
+});
+
+test("a REPLY is delivered at any depth: it closes work instead of adding it", () => {
+	const { sender, recipient } = makeFleet();
+	flood(recipient, 9);
+	const body = path.join(sender, "body.txt");
+	fs.writeFileSync(body, "here is the answer");
+	const out = execFileSync(
+		"bash",
+		[path.join(ROOT, "send.sh"), path.basename(recipient), body, "--type=reply", "--correlation-id=msg-req-1"],
+		{ env: { ...process.env, PI_TRIGGER_DIR: sender, PI_MAIL_QUEUE_LIMIT: "5" }, encoding: "utf8" },
+	);
+	assert.match(out, /^sent: /);
+	assert.equal(sentCount(recipient), 10, "the reply landed above the limit");
+});
+
+test("the limit is configurable and 0 disables the gate", () => {
+	const { sender, recipient } = makeFleet();
+	flood(recipient, 20);
+	const body = path.join(sender, "body.txt");
+	fs.writeFileSync(body, "hi");
+	const out = execFileSync("bash", [path.join(ROOT, "send.sh"), path.basename(recipient), body], {
+		env: { ...process.env, PI_TRIGGER_DIR: sender, PI_MAIL_QUEUE_LIMIT: "0" },
+		encoding: "utf8",
+	});
+	assert.match(out, /^sent: /, "0 means no throttle");
+});
+
+test("a malformed limit is a configuration error, not a silent default", () => {
+	const { sender, recipient } = makeFleet();
+	const body = path.join(sender, "body.txt");
+	fs.writeFileSync(body, "hi");
+	try {
+		execFileSync("bash", [path.join(ROOT, "send.sh"), path.basename(recipient), body], {
+			env: { ...process.env, PI_TRIGGER_DIR: sender, PI_MAIL_QUEUE_LIMIT: "abc" },
+			encoding: "utf8", stdio: ["pipe", "pipe", "pipe"],
+		});
+		assert.fail("should have refused");
+	} catch (err) {
+		const e = err as { status?: number; stderr?: string };
+		assert.equal(e.status, 2, "usage/config error");
+		assert.match(e.stderr ?? "", /must be a non-negative integer/);
+	}
+});
+
+test("--queue reports depth without sending, and names its own limits", () => {
+	const { sender, recipient } = makeFleet();
+	flood(recipient, 3);
+	flood(recipient, 2, "working");
+	const out = execFileSync("bash", [path.join(ROOT, "send.sh"), `--queue=${path.basename(recipient)}`], {
+		env: { ...process.env, PI_TRIGGER_DIR: sender },
+		encoding: "utf8",
+	});
+	assert.match(out, /pi-b: inbox=3 working=2 pending=0 total=5/);
+	assert.match(out, /snapshot: counts move as the recipient claims/, "a count is a snapshot, and it says so");
+	assert.equal(sentCount(recipient), 3, "--queue writes nothing");
+});
