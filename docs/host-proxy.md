@@ -499,7 +499,20 @@ docker guard-version
 ```
 
 It answers before any profile or daemon check, so it works even on an agent with no proxy — which is
-when the question is usually asked. Compare the digest with `sha256sum fleet/docker-guard.sh` on the
+when the question is usually asked.
+
+**The zero-verb fallback, which works on ANY guard build** (including one older than this verb, which is
+exactly when you need it): `/fleet` is a readable mount, so read the file itself.
+
+```bash
+sha256sum /fleet/docker-guard.sh        # the digest of the code you are running
+stat -c '%y' /fleet/docker-guard.sh     # when it was placed there
+grep -c 'guard-version' /fleet/docker-guard.sh   # 0 ⇒ the guard predates this verb
+```
+
+And a refusal dates the guard too: **`docker guard-version` → `verb 'guard-version' is not allowed`** is
+itself proof that the running guard is older than the verb that would have answered the question. When
+the verb is refused for that reason, do not report it as a permission problem — report the digest. Compare the digest with `sha256sum fleet/docker-guard.sh` on the
 host to settle "is the fix live?" without guessing, and without asking a peer to inspect a container
 (the proxies are fleet infrastructure and correctly refuse inspection).
 
