@@ -484,6 +484,25 @@ Consequences worth stating, because they shape what a task can ask for:
   is `docker images --digests`; `docker inspect <own container>` gives `.Platform` = `linux` with no
   architecture. Proving `linux/arm64` needs a `--platform` pull plus a native run, not a metadata read.
 
+### Which guard code is live? `docker guard-version`
+
+The guard is not baked into the image: the shim `exec`s `/fleet/docker-guard.sh`, a **read-only bind
+mount from the host repo**, re-read on every invocation. So a guard fix goes live when the HOST
+checkout is updated (`git pull` in `$PI_FLEET_KIT_HOME/pi-fleet-kit`) — **no container recreate**, and
+recreating a proxy would not help.
+
+```bash
+docker guard-version
+# guard:  /fleet/docker-guard.sh
+# sha256: 8b57dfa6…      ← the code this agent is actually running
+# mtime:  2026-12-30T07:25:31Z
+```
+
+It answers before any profile or daemon check, so it works even on an agent with no proxy — which is
+when the question is usually asked. Compare the digest with `sha256sum fleet/docker-guard.sh` on the
+host to settle "is the fix live?" without guessing, and without asking a peer to inspect a container
+(the proxies are fleet infrastructure and correctly refuse inspection).
+
 ### Names are namespaced — resolve them after creation
 
 The guard prefixes names it creates, so the name you asked for is not the name you get:

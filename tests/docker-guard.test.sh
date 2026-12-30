@@ -674,6 +674,21 @@ TEAM=1 run_case "dind: cp is not available"                "only available in th
 TEAM=1 run_case "dind: network is not available"           "only available in the host-proxy profile" pi-testing-1 tcp://pi-dind-1:2375 network ls
 TEAM=1 run_case "dind: tag is not available"               "only available in the host-proxy profile" pi-testing-1 tcp://pi-dind-1:2375 tag a b
 
+# --- guard-version: the rollout state, measurable -----------------------------
+# Asked when something looks wrong: which guard code is the agent actually running?
+# The guard is mounted and re-read per invocation, so the answer is its file digest —
+# and it must answer even with no daemon wired, because that is when it gets asked.
+guard_version() {
+	local out rc
+	out="$(env -u DOCKER_HOST bash "$GUARD" guard-version 2>&1)"; rc=$?
+	if [[ $rc -eq 0 && "$out" == *"guard: "*"docker-guard.sh"* && "$out" == *"sha256: "* ]]; then
+		printf '  ok   guard-version reports its file and digest without a daemon\n'; pass=$((pass + 1))
+	else
+		printf '  FAIL guard-version (rc=%s): %s\n' "$rc" "$out"; fail=$((fail + 1))
+	fi
+}
+guard_version
+
 # --- tag: the destination is ours, the source is an input ---------------------
 # Prefixing the SOURCE made every pulled image untaggable: `docker tag alpine:latest mine:1`
 # turned into "images/pi-<agent>-alpine:latest/tag" → No such image (pi-testing-2, 2026-12-30)
