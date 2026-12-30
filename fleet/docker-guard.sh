@@ -48,6 +48,18 @@ refuse() {
 	exit 1
 }
 
+# Which code is actually live? Answered BEFORE any profile or daemon check, because the
+# question is asked precisely when something looks wrong — and "the proxy was not
+# redeployed" is the wrong answer when the guard is a mounted, re-read-per-call script.
+# Prints the file it ran from and that file's digest: the rollout state, measurable.
+if [[ "${1:-}" == "guard-version" ]]; then
+	_self="${BASH_SOURCE[0]}"
+	printf 'guard: %s\n' "$(cd "$(dirname "$_self")" 2>/dev/null && pwd)/$(basename "$_self")"
+	printf 'sha256: %s\n' "$(sha256sum "$_self" 2>/dev/null | cut -d' ' -f1 || echo unavailable)"
+	printf 'mtime: %s\n' "$(date -u -r "$_self" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || stat -c %y "$_self" 2>/dev/null || echo unavailable)"
+	exit 0
+fi
+
 agent="${PI_AGENT_ID:-}"
 [[ -n "$agent" ]] || refuse "PI_AGENT_ID is unset — cannot tell which agent is calling. It is exported by the entrypoint for the agent's own shell; from a host \`docker exec\`, pass it: docker exec -e PI_AGENT_ID=<agent> <container> docker …"
 [[ -n "${DOCKER_HOST:-}" ]] || refuse "this agent is not wired to a daemon (DOCKER_HOST is unset)"
