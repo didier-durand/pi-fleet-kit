@@ -784,7 +784,13 @@ case "$verb" in
 	tag)
 		[[ "$profile" == "host-proxy" ]] || refuse "docker tag is only available in the host-proxy profile"
 		(( ${#args[@]} == 2 )) || refuse "usage: docker tag <src> <dst>"
-		out=("$(prefix_tag "${args[0]}")" "$(prefix_tag "${args[1]}")") ;;
+		# The DESTINATION is ours to name; the SOURCE is an input we only reference.
+		# Prefixing the source made every pulled image untaggable — `docker tag
+		# alpine:latest mine:1` became `images/pi-<agent>-alpine:latest/tag`, i.e. "No
+		# such image" — reported by pi-testing-2 with the exact API path (2026-12-30).
+		# Aliasing a foreign image into the agent's namespace grants nothing: the shared
+		# image keeps its own reference, and rmi stays own-prefix only.
+		out=("${args[0]}" "$(prefix_tag "${args[1]}")") ;;
 
 	network)
 		[[ "$profile" == "host-proxy" ]] || refuse "docker network is only available in the host-proxy profile"

@@ -457,6 +457,73 @@ wired to one endpoint at a time. The capability marker follows the wiring:
 `PI_DIND=0` and `PI_GUARD_READONLY=1|0` instead — a marker that lies is worse than
 no marker.
 
+## What an agent can actually run — the verb list, observed
+
+Written from a live verification session (`pi-testing-2`, 2026-12-30) and checked against
+`fleet/docker-guard.sh`: every line below was executed, and the refusals are the guard's own words.
+
+**Allowed** (with the grants on a team proxy): `ps` (`-a`, `-s`), `logs`, `exec` (own containers),
+`run`, `start`, `stop`, `restart`, `pull`, `images` (`--digests`), `rmi` (own refs only),
+`inspect` (own containers, or allowlisted), `network ls|inspect`, `tag`, `cp`, `top`, `port`.
+
+**Refused**, and each for a different reason — worth knowing which:
+
+| Command | Refusal | Why |
+|---|---|---|
+| `docker build …` | `needs BUILD=1` | the section is off: a build runs arbitrary `RUN` steps on the HOST daemon |
+| `docker buildx ls` | `verb 'buildx' is not allowed` | not a known verb: the guard's list is closed |
+| `docker login` / `logout` | `verb 'login' is not allowed` | no credential path exists — a **private** registry is unusable from an agent |
+| `docker save` / `load` / `import` | `verb 'save'/'load'/'import' is not allowed` | moving image bytes in or out of the fleet |
+| `docker image inspect …` | `verb 'image' is not allowed` | **`images` (plural) is allowed; `image` (singular) is not** — a one-word difference that reads like a policy failure |
+
+Consequences worth stating, because they shape what a task can ask for:
+
+- **An image can only enter through a registry pull.** No `login` means public registries only.
+- **Image architecture and digests are not readable from an agent.** `image inspect` is refused,
+  `inspect <foreign ref>` is refused (not yours), and `inspect <image-id>` cannot resolve. What works
+  is `docker images --digests`; `docker inspect <own container>` gives `.Platform` = `linux` with no
+  architecture. Proving `linux/arm64` needs a `--platform` pull plus a native run, not a metadata read.
+
+### Names are namespaced — resolve them after creation
+
+The guard prefixes names it creates, so the name you asked for is not the name you get:
+
+```text
+docker run -d --name pyrit-1.2.1 …     →  container is pi-testing-2-pyrit-1.2.1
+docker logs pyrit-1.2.1                →  not found
+```
+
+Read the real name back (`docker ps --format '{{.Names}}'`) rather than assuming it. **The
+destination** of `docker tag` is namespaced too; its **source** is not, so tagging a pulled image
+works — while `rmi` of a foreign ref stays refused, which means a foreign image pulled into the shared
+cache can only be removed by the operator.
+
+### Reaching a published port from inside an agent
+
+`-p 127.0.0.1:PORT:PORT` binds the **daemon host's** loopback, not the agent's. The agent is itself a
+container, so `curl http://127.0.0.1:PORT/` fails (`000`) while the service is healthy. Use the host
+alias:
+
+```bash
+curl http://host.docker.internal:PORT/        # from an agent container
+curl http://127.0.0.1:PORT/                   # from inside the service container itself
+```
+
+### `/workspace` is a host bind — stage large artefacts elsewhere
+
+`/workspace` is the host's `pi-agents/<agent>` directory. In one session it sat at **100 % (3.7 G
+free) while `/` had 273 G free**, because the host volume backing the bind is not the container's
+root. Image tarballs, model caches and evidence bundles belong on `/` (or another container path);
+a 2 GB artefact in `/workspace` is a full host disk, not a full container.
+
+### `exec` into your own containers is the normal path
+
+`docker exec` works on the containers the agent created (`pi-<agent>-*`) and is refused on anything
+else unless the operator allowlisted it — the guard logs
+`[guard] exec pi-testing-2 → pi-testing-2-pyrit-1.2.1: …` before running. "Can I exec into the
+container I just started?" is the first question any live-verification order asks; the answer is yes,
+under the name the guard gave it.
+
 ## What a refusal looks like to the caller
 
 Two different refusals reach an agent, and both name the proxy, the flag and the

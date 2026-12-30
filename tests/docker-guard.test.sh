@@ -674,6 +674,14 @@ TEAM=1 run_case "dind: cp is not available"                "only available in th
 TEAM=1 run_case "dind: network is not available"           "only available in the host-proxy profile" pi-testing-1 tcp://pi-dind-1:2375 network ls
 TEAM=1 run_case "dind: tag is not available"               "only available in the host-proxy profile" pi-testing-1 tcp://pi-dind-1:2375 tag a b
 
+# --- tag: the destination is ours, the source is an input ---------------------
+# Prefixing the SOURCE made every pulled image untaggable: `docker tag alpine:latest mine:1`
+# turned into "images/pi-<agent>-alpine:latest/tag" → No such image (pi-testing-2, 2026-12-30)
+HP_POLICY="$POLICY_DIR" run_hp "tag: a PULLED image can be tagged into our namespace" "EXEC tag alpine:latest pi-worker-a-mine:1" pi-worker-a tag alpine:latest mine:1
+HP_POLICY="$POLICY_DIR" run_hp "tag: the destination is namespaced, the source is not"     "EXEC tag ghcr.io/x/y:1 pi-worker-a-probe:1" pi-worker-a tag ghcr.io/x/y:1 probe:1
+HP_POLICY="$POLICY_DIR" run_hp "tag: an already-namespaced destination is untouched"      "EXEC tag alpine pi-worker-a-x:1" pi-worker-a tag alpine pi-worker-a-x:1
+HP_POLICY="$POLICY_DIR" run_hp "rmi: a foreign ref stays refused"                         "only pi-worker-a-*" pi-worker-a rmi ghcr.io/github/super-linter:latest
+
 # --- networks: the reachable set is NOT scoped per agent (operator decision) ---
 # A NETWORKS grant is a host-wide read by design. Pinning it here so the next reader
 # does not "fix" it into a per-agent policy: that version existed for one afternoon
