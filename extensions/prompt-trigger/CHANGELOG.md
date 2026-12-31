@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.12.1] - 2026-12-30 — envelope ids were not unique fleet-wide
+
+pi-developer-1 reported three symptoms under queue pressure — an old order delivered AFTER newer ones, a
+reply that carried another order's content, and an order that never arrived — and asked whether the ledger
+append raced the file write. It does not. The cause is one line:
+
+```sh
+ID="msg-$(date +%s%3N)-$$"
+```
+
+`$$` is the pid **inside the sender's own container**, and every container's pid namespace starts at 1, so
+different agents routinely share pid values while sharing one clock. Two senders writing to one recipient in
+the same millisecond produced the **same filename**, and the atomic `mv` **replaced** the first envelope with
+the second:
+
+    surviving body: CI compliance   ← the PR-31 order that was there a moment earlier is gone
+
+One collision explains all three symptoms: an overwritten envelope is a lost order (mode 3); the survivor's
+body under an id the sender correlates with a different order is the content mismatch (mode 2); and an id
+already in the ledger makes a later legitimate message look "already handled" (a late/absent delivery,
+mode 1).
+
+Now `msg-<ms>-<pid>-<6 hex>`, in both `send.sh` and `newEnvelopeId`; `send.sh` also refuses to overwrite an
+existing envelope and re-rolls up to five times. Tests 167 → 169, including the id shape on disk and a
+five-send burst landing five envelopes.
+
+## [0.12.0] - 2026-12-29 — one directive vocabulary: the directive is the command
 ## [0.12.0] - 2026-12-29 — one directive vocabulary: the directive is the command
 
 The operator spotted the collision: `/reload` is Pi's own command AND our mail directive, and `/new`
@@ -516,6 +543,33 @@ plus two end-to-end cases in `tests/mailbox.test.ts`.
 
 # Changelog
 
+## [0.12.1] - 2026-12-30 — envelope ids were not unique fleet-wide
+
+pi-developer-1 reported three symptoms under queue pressure — an old order delivered AFTER newer ones, a
+reply that carried another order's content, and an order that never arrived — and asked whether the ledger
+append raced the file write. It does not. The cause is one line:
+
+```sh
+ID="msg-$(date +%s%3N)-$$"
+```
+
+`$$` is the pid **inside the sender's own container**, and every container's pid namespace starts at 1, so
+different agents routinely share pid values while sharing one clock. Two senders writing to one recipient in
+the same millisecond produced the **same filename**, and the atomic `mv` **replaced** the first envelope with
+the second:
+
+    surviving body: CI compliance   ← the PR-31 order that was there a moment earlier is gone
+
+One collision explains all three symptoms: an overwritten envelope is a lost order (mode 3); the survivor's
+body under an id the sender correlates with a different order is the content mismatch (mode 2); and an id
+already in the ledger makes a later legitimate message look "already handled" (a late/absent delivery,
+mode 1).
+
+Now `msg-<ms>-<pid>-<6 hex>`, in both `send.sh` and `newEnvelopeId`; `send.sh` also refuses to overwrite an
+existing envelope and re-rolls up to five times. Tests 167 → 169, including the id shape on disk and a
+five-send burst landing five envelopes.
+
+## [0.12.0] - 2026-12-29 — one directive vocabulary: the directive is the command
 ## [0.12.0] - 2026-12-29 — one directive vocabulary: the directive is the command
 
 The operator spotted the collision: `/reload` is Pi's own command AND our mail directive, and `/new`

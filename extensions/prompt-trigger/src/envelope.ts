@@ -61,8 +61,19 @@ export interface Envelope {
 const ENVELOPE_TYPES: readonly EnvelopeType[] = ["request", "reply", "error"];
 
 /** Mint a unique message id: msg-<epoch-ms>-<pid>. */
-export function newEnvelopeId(nowMs = Date.now(), pid = process.pid): string {
-	return `msg-${nowMs}-${pid}`;
+/**
+ * `msg-<ms>-<pid>-<6 hex>`.
+ *
+ * The random tail is not decoration: **pid is per-container**, so every agent's shell
+ * has the same small pid values, while the clock is shared. Two senders hitting the
+ * same recipient in the same millisecond with the same pid produced the SAME filename,
+ * and the atomic `mv` then silently REPLACED the first envelope — a lost order and a
+ * body/correlation mismatch, reported by pi-developer-1 on 2026-12-30 as three
+ * separate symptoms of one collision.
+ */
+export function newEnvelopeId(nowMs = Date.now(), pid = process.pid, rand = Math.random): string {
+	const tail = Math.floor(rand() * 0x1000000).toString(16).padStart(6, "0");
+	return `msg-${nowMs}-${pid}-${tail}`;
 }
 
 /** A field is a usable string: non-empty after trim. */

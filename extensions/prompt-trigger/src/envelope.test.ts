@@ -117,10 +117,14 @@ test("serializeEnvelope: round-trip preserves every field", () => {
 });
 
 test("newEnvelopeId: unique across calls, msg- prefixed", () => {
+	// the random tail is load-bearing: pid is PER CONTAINER, so <ms>-<pid> collided
+	// fleet-wide and the atomic mv replaced one envelope with another (2026-12-30)
+	const same = newEnvelopeId(1, 2, () => 0.5);
+	assert.match(same, /^msg-1-2-[0-9a-f]{6}$/);
 	const a = newEnvelopeId(1, 2);
 	const b = newEnvelopeId(1, 3);
 	assert.notEqual(a, b);
-	assert.match(a, /^msg-1-2$/);
+	assert.match(a, /^msg-1-2-[0-9a-f]{6}$/);
 });
 
 test("contentText: string and array-of-blocks forms", () => {
