@@ -196,6 +196,49 @@ docker compose ps -a     # agent → Exited (0) ran to completion; otlp-collecto
 docker compose logs -f otel-watchdog
 ```
 
+## 5b. Verifying a rollout — three commands, and one warning
+
+**Your checkout is not the fleet's view.** Every agent runs what the *host mounts* serve:
+
+```
+${PI_FLEET_KIT_HOME}/pi-fleet-kit/extensions  →  /repo-extensions  (extension CODE — loaded at session start)
+${PI_FLEET_KIT_HOME}/pi-fleet-kit/fleet       →  /fleet            (the guard — re-read on every docker call)
+${PI_FLEET_KIT_HOME}/pi-fleet-kit/skills/<n>  →  /repo-skills/<n>  (skills — read on demand, advertised at session start)
+```
+
+So `git pull` in *your* working copy proves nothing about what an agent loads unless that copy **is** the
+one compose mounts — and for a maintainer it usually is not (their `/workspace` is their own clone).
+
+```bash
+# 1. the extension code the fleet mounts (any agent, or the host path itself)
+grep -m1 '"version"' /repo-extensions/prompt-trigger/package.json
+
+# 2. the guard that is actually executing (digest, no daemon needed)
+docker guard-version            # compare with: sha256sum fleet/docker-guard.sh
+
+# 3. a skill the fleet mounts
+grep -m1 '^Skill version:' /repo-skills/build-skill/SKILL.md
+```
+
+**What each answer needs to become live:**
+
+| Changed | Becomes live on |
+|---|---|
+| the guard (`/fleet`) | a host `git pull` — nothing else: it is re-read per `docker` call |
+| extension code (`/repo-extensions`) | host `git pull` **and** a session start (its code is exec'd once per session) |
+| skill content | `/pi-trigger reload`, or the next session — the files are read on demand, the *advertised list* at start |
+| `compose.yml` / env / grants | a **recreate** — grants live in environment variables |
+
+**A receipt that cannot be faked:** extension-built reply ids carry a 6-hex tail
+(`msg-<ms>-<pid>-<hex>`). A reply without it means the session is running code older than that build — whereas
+a **request** id comes from the mounted `send.sh` script and carries the tail even on an old session. Judge a
+rollout by a reply, never by an order the agent sends.
+
+> **When two observers disagree about a mounted tree, compare the same path inside both containers before
+> forming a theory.** Twice in one day a claim was measured against the wrong artefact — a maintainer's checkout
+> instead of the mount — and twice the disagreement dissolved when both sides ran the same `grep` on the same
+> path.
+
 ## 6. Warp tabs (optional but recommended)
 
 The `warp/` directory carries one `tab_configs/*.toml` per agent (color + `agent_run.sh <agent>`), `tabs_install.sh` to install them, `agents_start.sh`, and a macOS fleet app builder. Adding an agent to the fleet means adding one tab config so it gets a dedicated Warp tab — see [warp/README.md](../warp/README.md).
