@@ -570,8 +570,34 @@ export default function (pi: ExtensionAPI) {
 		} catch {
 			return; // no inbox (legacy setup): nothing to do
 		}
+		// ONE request per turn, and the mailbox chooses WHICH one. `agent_end` answers
+		// every pending request with the turn's FINAL assistant text, so a second request
+		// claimed before the first settled would be replied to with the first one's answer
+		// — a reply whose content belongs to a different order (reported by pi-developer-1
+		// as a body/correlation crossing, 2026-12-30). The queued remainder stays in
+		// inbox/, which also means queue depth keeps reflecting reality.
+		//
+		// When several are waiting, the turn takes the HIGHEST PRIORITY first, then the
+		// oldest id: a steer-lane order must not wait behind a queued rename.
+		let admitted: string | null = null;
+		if (workingReplies.size === 0) {
+			let bestPriority = -1;
+			for (const name of names) {
+				const peek = parseEnvelope(safeRead(path.join(inbox, name)));
+				if (peek?.type !== "request") continue;
+				const score = typeof peek.priority === "number" ? peek.priority : 0;
+				if (admitted === null || score > bestPriority || (score === bestPriority && name < admitted)) {
+					bestPriority = score;
+					admitted = name;
+				}
+			}
+		}
 		for (const name of names.sort()) {
 			const full = path.join(inbox, name);
+			if (workingReplies.size > 0 || (admitted !== null && name !== admitted)) {
+				const peek = parseEnvelope(safeRead(full));
+				if (peek?.type === "request") continue;   // not this turn's request
+			}
 			const claimed = path.join(d, "working", name);
 			// atomic claim (R10): mv inbox → working — one consumer wins
 			if (!moveTo(full, claimed)) continue;
@@ -1212,8 +1238,10 @@ export default function (pi: ExtensionAPI) {
 	pi.on("agent_end", async (_event, ctx) => {
 		nudgeBusy = false;
 		busy = false;
-		// R12: the turn settled — write the reply for every pending request
-		// (the answer is the turn's final assistant text).
+		// R12: the turn settled — write the reply for the pending request. The answer is
+		// the turn's final assistant text, which is why the mailbox claims at most ONE
+		// request per turn (see the maildir loop): two pending requests would both be
+		// answered with that same text, i.e. one of them with the wrong order's content.
 		if (workingReplies.size === 0 || !dir) return;
 		const answer = finalAssistantText(ctx);
 		for (const [claimed, env] of [...workingReplies]) {

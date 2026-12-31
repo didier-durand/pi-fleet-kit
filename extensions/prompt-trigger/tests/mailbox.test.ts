@@ -1769,6 +1769,69 @@ test("a delivery rejected mid-stream is retried, never lost, and never throws ou
 	}
 });
 
+test("a queued request is never answered with the previous one's text", { timeout: 10000 }, async (t) => {
+	t.mock.timers.enable({ apis: ["setInterval"] });
+	// The defect behind pi-developer-1's "crossing" report (2026-12-30): `agent_end`
+	// answers every pending request with the turn's FINAL assistant text, so two
+	// requests claimed in one turn meant the second reply carried the first order's
+	// content. One request per turn is the invariant; this pins it from the reply side.
+	const { root, dirA, dirB } = makeFleet();
+	process.env.PI_TRIGGER_DIR = dirB;
+	const h = activate();
+	try {
+		await h.handlers.session_start(null, h.ctx);
+		fs.mkdirSync(path.join(dirA, "inbox"), { recursive: true });
+		const first = envelope("pi-b", "order A: rename the helper");
+		const second = envelope("pi-b", "order B: bump the version");
+		fs.writeFileSync(path.join(dirB, "inbox", `${String(first.id)}.json`), JSON.stringify(first));
+		fs.writeFileSync(path.join(dirB, "inbox", `${String(second.id)}.json`), JSON.stringify(second));
+
+		await runTicks(t, 2);
+		assert.equal(h.sent.length, 1, "one request is in flight, the other waits");
+		await h.handlers.agent_end(null, h.ctx);
+
+		const repliesFor = (id: unknown) =>
+			fs.readdirSync(path.join(dirA, "inbox")).filter((n) => {
+				if (!n.endsWith(".json")) return false;
+				const env = JSON.parse(fs.readFileSync(path.join(dirA, "inbox", n), "utf8"));
+				return env.correlation_id === id;
+			});
+		const delivered = String(h.sent[0]?.text).includes("order A") ? first.id : second.id;
+		const waiting = delivered === first.id ? second.id : first.id;
+		assert.equal(repliesFor(delivered).length, 1, "the delivered order was answered");
+		assert.equal(repliesFor(waiting).length, 0, "the waiting order was NOT answered with that text");
+
+		await runTicks(t, 2);   // next turn: the queued order is delivered
+		assert.equal(h.sent.length, 2, "and it is delivered on the next turn");
+	} finally {
+		await h.handlers.session_shutdown();
+		delete process.env.PI_TRIGGER_DIR;
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test("the queue admits HIGHEST priority first, then the oldest id", { timeout: 10000 }, async (t) => {
+	t.mock.timers.enable({ apis: ["setInterval"] });
+	const { root, dirA, dirB } = makeFleet();
+	process.env.PI_TRIGGER_DIR = dirB;
+	const h = activate();
+	try {
+		await h.handlers.session_start(null, h.ctx);
+		fs.mkdirSync(path.join(dirA, "inbox"), { recursive: true });
+		const old = envelope("pi-b", "old low-priority order");
+		const urgent = { ...envelope("pi-b", "urgent order"), priority: 3 };
+		fs.writeFileSync(path.join(dirB, "inbox", `${String(old.id)}.json`), JSON.stringify(old));
+		fs.writeFileSync(path.join(dirB, "inbox", `${String(urgent.id)}.json`), JSON.stringify(urgent));
+		await runTicks(t, 2);
+		assert.equal(h.sent.length, 1, "one admitted");
+		assert.match(String(h.sent[0]?.text), /urgent order/, "priority wins over age");
+	} finally {
+		await h.handlers.session_shutdown();
+		delete process.env.PI_TRIGGER_DIR;
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+});
+
 test("PRIORITY rides Pi's steer lane (both lanes are Pi-owned and TUI-visible)", { timeout: 10000 }, async (t) => {
 	t.mock.timers.enable({ apis: ["setInterval"] });
 	const { root, dirA, dirB } = makeFleet();
@@ -1783,10 +1846,14 @@ test("PRIORITY rides Pi's steer lane (both lanes are Pi-owned and TUI-visible)",
 		const normal = envelope("pi-b", "no rush: rename this helper");
 		fs.writeFileSync(path.join(dirB, "inbox", `${urgent.id}.json`), JSON.stringify(urgent));
 		fs.writeFileSync(path.join(dirB, "inbox", `${normal.id}.json`), JSON.stringify(normal));
-		await runTicks(t, 1);
-		const byText = h.sent.map((m: { text: string; opts?: { deliverAs?: string } }) => ({ lane: m.opts?.deliverAs, urgent: m.text.includes("urgent:") }));
-		assert.deepEqual(byText.find((x: { urgent: boolean }) => x.urgent)?.lane, "steer", "priority → steer");
-		assert.deepEqual(byText.find((x: { urgent: boolean }) => !x.urgent)?.lane, "followUp", "normal → followUp");
+		await runTicks(t, 2);
+		// one request per turn: the urgent one is claimed, the other waits in inbox/
+		assert.equal(h.sent.length, 1, "only one request is in flight");
+		assert.equal(h.sent[0].opts?.deliverAs, "steer", "priority → steer");
+		await h.handlers.agent_end(null, h.ctx);   // the turn settles, the request is answered
+		await runTicks(t, 2);
+		const normalLane = h.sent.find((m) => m.text.includes("no rush"));
+		assert.equal(normalLane?.opts?.deliverAs, "followUp", "normal → followUp, on the next turn");
 	} finally {
 		await h.handlers.session_shutdown();
 		delete process.env.PI_TRIGGER_DIR;
@@ -1996,6 +2063,9 @@ test("a re-sent REQUEST is never deduped, and a request may not carry a correlat
 		fs.writeFileSync(path.join(dirB, "inbox", `${String(q2.id)}.json`), JSON.stringify(q2));
 
 		const promptsBefore = h.sent.length;
+		await runTicks(t, 1);
+		assert.equal(h.sent.length - promptsBefore, 1, "one request per turn: the second waits in inbox/");
+		await h.handlers.agent_end(null, h.ctx);   // the first is answered
 		await runTicks(t, 2);
 		assert.equal(h.sent.length - promptsBefore, 2, "both requests are injected — work is never swallowed");
 
