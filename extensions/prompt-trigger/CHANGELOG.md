@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.12.2] - 2026-12-30 — one request per turn, and the queue picks it
+
+pi-developer-1 reported replies whose CONTENT belonged to a different order. The envelopes were fine —
+checked against pi-coding-1's own maildir, all three ids were present, processed, and carried their
+correct bodies — but the reply path was not:
+
+```js
+pi.on("agent_end", …) {
+  const answer = finalAssistantText(ctx);          // the turn's final assistant text
+  for (const [claimed, env] of workingReplies)     // EVERY pending request
+    settleReply(…, env, answer);                   // … gets that SAME text
+}
+```
+
+With the mailbox claiming every envelope it found, two requests could be pending in one turn, and the
+second reply would carry the first order's answer — a crossing that no maildir inspection can reveal,
+because the envelopes were never wrong.
+
+Now the mailbox claims **at most one request per turn**, and when several are queued it admits the
+**highest priority first, then the oldest id** — a steer-lane order must not wait behind a queued rename.
+The remainder stays in `inbox/`, so queue depth keeps meaning "work not yet started".
+
+Tests 169 → 171: a queued request is NOT answered with the first one's text (asserted from the replies,
+not from the prompts), and priority wins over age at admission.
+
 ## [0.12.1] - 2026-12-30 — envelope ids were not unique fleet-wide
 
 pi-developer-1 reported three symptoms under queue pressure — an old order delivered AFTER newer ones, a
@@ -542,6 +567,31 @@ plus two end-to-end cases in `tests/mailbox.test.ts`.
   receiver's session span — distributed traces across agents.
 
 # Changelog
+
+## [0.12.2] - 2026-12-30 — one request per turn, and the queue picks it
+
+pi-developer-1 reported replies whose CONTENT belonged to a different order. The envelopes were fine —
+checked against pi-coding-1's own maildir, all three ids were present, processed, and carried their
+correct bodies — but the reply path was not:
+
+```js
+pi.on("agent_end", …) {
+  const answer = finalAssistantText(ctx);          // the turn's final assistant text
+  for (const [claimed, env] of workingReplies)     // EVERY pending request
+    settleReply(…, env, answer);                   // … gets that SAME text
+}
+```
+
+With the mailbox claiming every envelope it found, two requests could be pending in one turn, and the
+second reply would carry the first order's answer — a crossing that no maildir inspection can reveal,
+because the envelopes were never wrong.
+
+Now the mailbox claims **at most one request per turn**, and when several are queued it admits the
+**highest priority first, then the oldest id** — a steer-lane order must not wait behind a queued rename.
+The remainder stays in `inbox/`, so queue depth keeps meaning "work not yet started".
+
+Tests 169 → 171: a queued request is NOT answered with the first one's text (asserted from the replies,
+not from the prompts), and priority wins over age at admission.
 
 ## [0.12.1] - 2026-12-30 — envelope ids were not unique fleet-wide
 
