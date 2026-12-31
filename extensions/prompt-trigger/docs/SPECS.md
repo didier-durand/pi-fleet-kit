@@ -229,6 +229,15 @@ catches and returns).
   `$PI_FLEET_KIT_HOME/pi-exchange/<agent>` as `/exchange` — no agent
   sees another agent's files.
 
+### R9a — Envelope ids carry entropy: `pid` is per-container
+
+An envelope id is `msg-<epoch-ms>-<pid>-<6 hex>`. The tail is not decoration: `pid` is the pid
+**inside the sender's own container**, so every agent's shell has the same small values while the
+clock is shared. Two senders writing to one recipient in the same millisecond produced the **same
+filename**, and the atomic `mv` then replaced the first envelope with the second — one lost order and
+one body/correlation mismatch. Reported as three separate symptoms by pi-developer-1 (2026-12-30);
+`send.sh` additionally refuses to overwrite an existing envelope, and re-rolls the id up to five times.
+
 ### R9 — Envelope protocol (mailbox level 1)
 
 Aligned with the fleet's agent-to-agent mailbox architecture

@@ -157,7 +157,18 @@ else
 	depth=0
 fi
 
-ID="msg-$(date +%s%3N)-$$"
+# The random tail is required, not cosmetic: `$$` is the pid INSIDE this agent's
+# container, so different agents share small pid values while sharing one clock — two
+# senders in the same millisecond produced the same filename and `mv` replaced one
+# envelope with the other (lost order + body/correlation mismatch, 2026-12-30).
+IDENT="msg-$(date +%s%3N)-$$-$(printf '%06x' $((RANDOM * 32768 + RANDOM)))"
+tries=0
+while [ -e "$INBOX/$IDENT.json" ] && [ "$tries" -lt 5 ]; do
+	IDENT="msg-$(date +%s%3N)-$$-$(printf '%06x' $((RANDOM * 32768 + RANDOM)))"
+	tries=$((tries + 1))
+done
+[ ! -e "$INBOX/$IDENT.json" ] || { echo "send.sh: could not allocate a unique envelope id in $INBOX" >&2; exit 1; }
+ID="$IDENT"
 CREATED="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
 # the sending session's identity (R13): the session_start handler of the

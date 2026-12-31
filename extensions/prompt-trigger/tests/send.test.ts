@@ -265,3 +265,36 @@ test("--queue reports depth without sending, and names its own limits", () => {
 	assert.match(out, /snapshot: counts move as the recipient claims/, "a count is a snapshot, and it says so");
 	assert.equal(sentCount(recipient), 3, "--queue writes nothing");
 });
+
+// --- envelope ids: pid is per-container, so <ms>-<pid> was not unique ---------
+
+test("the envelope id carries an entropy tail, and the file on disk uses it", () => {
+	const { sender, recipient } = makeFleet();
+	const body = path.join(sender, "body.txt");
+	fs.writeFileSync(body, "hi");
+	execFileSync("bash", [path.join(ROOT, "send.sh"), path.basename(recipient), body], {
+		env: { ...process.env, PI_TRIGGER_DIR: sender },
+		encoding: "utf8",
+	});
+	const files = fs.readdirSync(path.join(recipient, "inbox")).filter((n) => n.endsWith(".json"));
+	assert.equal(files.length, 1);
+	const env = JSON.parse(fs.readFileSync(path.join(recipient, "inbox", files[0]), "utf8"));
+	// msg-<ms>-<pid>-<hex>: without the hex, two agents whose shells share a pid value
+	// (every container's pids start at 1) collided inside the same millisecond and the
+	// atomic mv silently replaced one envelope with the other.
+	assert.match(String(env.id), /^msg-\d{10,}-\d+-[0-9a-f]{6,}$/, `id shape: ${env.id}`);
+	assert.equal(files[0], `${env.id}.json`, "filename and header id agree");
+});
+
+test("a burst of sends from one shell produces one envelope each (no clobber)", () => {
+	const { sender, recipient } = makeFleet();
+	const body = path.join(sender, "body.txt");
+	fs.writeFileSync(body, "burst");
+	for (let i = 0; i < 5; i++) {
+		execFileSync("bash", [path.join(ROOT, "send.sh"), path.basename(recipient), body], {
+			env: { ...process.env, PI_TRIGGER_DIR: sender },
+			encoding: "utf8",
+		});
+	}
+	assert.equal(sentCount(recipient), 5, "five sends, five envelopes — none replaced");
+});
