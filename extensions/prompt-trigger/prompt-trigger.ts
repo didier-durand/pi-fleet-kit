@@ -61,6 +61,8 @@ import {
 	saveNudgeStates,
 	scheduleLine,
 	type NudgeState,
+	parseMinutes,
+	parseTicks,
 } from "./src/nudge.ts";
 
 const POLL_MS = 1500;          // poll interval (token-free idle)
@@ -1317,14 +1319,33 @@ export default function (pi: ExtensionAPI) {
 					);
 				}
 				if (action === "start") {
-					const minutes = Number(args.minutes);
-					if (!Number.isFinite(minutes) || minutes < NUDGE_MIN_MINUTES) {
-						return refuse(`minutes must be a number >= ${NUDGE_MIN_MINUTES}`, { minutes: args.minutes ?? null });
+					// ABSENT and WRONG are different: an absent cadence falls back to the
+					// operator's configured one when there is one, while a wrong value is
+					// refused with what arrived. Reported live: a start with no minutes
+					// answered "minutes must be a number >= 0.1", which reads as if the
+					// caller had sent something unusable rather than nothing at all.
+					const parsed = parseMinutes(args.minutes);
+					let minutes: number;
+					if (parsed === null) {
+						if (nudgeConfig?.minutes === null || nudgeConfig?.minutes === undefined) {
+							return refuse(
+								"start needs `minutes` — the interval between ticks. Nothing is configured as a default, " +
+									"so say it, e.g. nudge(action=\"start\", minutes=5, text=\"poll target-1 until it answers, then nudge stop\").",
+								{ minutes: "absent" },
+							);
+						}
+						minutes = nudgeConfig.minutes;
+					} else if (!parsed.ok) {
+						return refuse(
+							`${parsed.why} — send a number of minutes, e.g. minutes=5 or minutes=0.5 (floor ${NUDGE_MIN_MINUTES}). Nothing was scheduled.`,
+							{ minutes: args.minutes ?? null },
+						);
+					} else {
+						minutes = parsed.value;
 					}
-					const maxTicks = args.max_ticks === undefined ? (nudgeConfig?.maxTicks ?? 20) : Number(args.max_ticks);
-					if (!Number.isFinite(maxTicks) || maxTicks < 1 || maxTicks > NUDGE_MAX_TICKS_CAP) {
-						return refuse(`max_ticks must be 1..${NUDGE_MAX_TICKS_CAP}`, { max_ticks: args.max_ticks ?? null });
-					}
+					const ticks = parseTicks(args.max_ticks, nudgeConfig?.maxTicks ?? 20);
+					if (!ticks.ok) return refuse(`${ticks.why}. Nothing was scheduled.`, { max_ticks: args.max_ticks ?? null });
+					const maxTicks = ticks.value;
 					// the text is the reason AND the memory: it rides in every tick, so it
 					// must say what to do and what ends the schedule. A generic fallback
 					// ("check in") is the bill-with-a-heartbeat case, not a default.
@@ -1504,13 +1525,17 @@ export default function (pi: ExtensionAPI) {
 						say(`nudge: fired one tick (${target.id})`);
 					}
 				} else if (action === "on") {
-					const minutes = Number(parts[2] ?? nudgeConfig?.minutes ?? 0);
-					if (!Number.isFinite(minutes) || minutes < NUDGE_MIN_MINUTES) {
-						say(`nudge: minutes must be a number >= ${NUDGE_MIN_MINUTES}`, "warning");
+					const parsedOn = parseMinutes(parts[2] ?? nudgeConfig?.minutes);
+					if (parsedOn === null || !parsedOn.ok) {
+						say(
+							`nudge: on needs minutes as a number, e.g. /pi-trigger nudge on 5 (floor ${NUDGE_MIN_MINUTES})` +
+								(parsedOn === null ? " — nothing configured as a default" : ` — ${parsedOn.why}`),
+							"warning",
+						);
 						return;
 					}
 					const text = parts.slice(3).join(" ") || nudgeConfig?.text || "";
-					say(startNudge(minutes, text, nudgeConfig?.maxTicks ?? 20, "operator"));
+					say(startNudge(parsedOn.value, text, nudgeConfig?.maxTicks ?? 20, "operator"));
 				} else {
 					say("usage: /pi-trigger nudge [status|on <minutes> [text]|off|now]", "warning");
 				}

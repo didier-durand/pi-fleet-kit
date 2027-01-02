@@ -36,6 +36,42 @@ export interface NudgeConfig {
 	toolEnabled: boolean;
 }
 
+/**
+ * Parse a cadence the way a MODEL actually writes one.
+ *
+ * Reported live: `nudge(action="start", id="inc3-watch")` with no minutes produced "minutes must be a
+ * number >= 0.1" — a sentence that describes neither what was missing nor what to send. Models also
+ * send numbers as strings, and "5m" / "5 minutes" is a natural way to say five minutes.
+ *
+ * Returns `{ ok: true, value }`, `{ ok: false, why }` for a value that was sent but is unusable, or
+ * `null` when the value was not sent at all — the caller decides whether a default exists, because
+ * "absent" and "wrong" need different answers.
+ */
+export function parseMinutes(
+	raw: unknown,
+	min = NUDGE_MIN_MINUTES,
+): { ok: true; value: number } | { ok: false; why: string } | null {
+	if (raw === undefined || raw === null || (typeof raw === "string" && raw.trim() === "")) return null;
+	let text: string;
+	if (typeof raw === "number") text = String(raw);
+	else if (typeof raw === "string") text = raw.trim().toLowerCase().replace(/\s*(minutes?|mins?|m)$/, "");
+	else return { ok: false, why: `minutes must be a number, got ${typeof raw}` };
+	const value = Number(text);
+	if (!Number.isFinite(value)) return { ok: false, why: `minutes must be a number, got ${JSON.stringify(raw)}` };
+	if (value < min) return { ok: false, why: `minutes must be >= ${min}, got ${value}` };
+	return { ok: true, value };
+}
+
+/** Same tolerance for the tick budget: a model sending "10" as a string is not an error. */
+export function parseTicks(raw: unknown, fallback: number, cap = NUDGE_MAX_TICKS_CAP): { ok: true; value: number } | { ok: false; why: string } {
+	if (raw === undefined || raw === null || (typeof raw === "string" && raw.trim() === "")) return { ok: true, value: fallback };
+	const value = typeof raw === "number" ? raw : Number(String(raw).trim());
+	if (!Number.isInteger(value) || value < 1 || value > cap) {
+		return { ok: false, why: `max_ticks must be a whole number 1..${cap}, got ${JSON.stringify(raw)}` };
+	}
+	return { ok: true, value };
+}
+
 /** Who asked for this schedule. The agent may stop its own; an operator schedule is
  *  not the agent's to cancel (docs/nudge.md §Independent stops). */
 export type NudgeBy = "agent" | "operator";

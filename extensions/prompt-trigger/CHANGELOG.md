@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.12.3] - 2026-12-31 — the nudge accepts what a model actually sends
+
+Reported by the operator:
+
+```
+nudge action="start" id="inc3-watch"   →   minutes must be a number >= 0.1
+```
+
+Two defects in one sentence. It answered a call that sent **no** minutes as if something unusable had been
+sent, and it never said what a usable value looks like. `Number(undefined)` is `NaN`, and `NaN` fell into the
+same branch as `"soon"`.
+
+Now absent and wrong are different answers:
+- **absent** falls back to the operator's configured cadence when there is one, and otherwise refuses with
+  what to send: *"start needs `minutes` — the interval between ticks … e.g. nudge(action="start", minutes=5,
+  text=…)"*;
+- **wrong** refuses naming what arrived: *"minutes must be a number, got "soon""*, *"must be >= 0.1, got
+  0.05"*.
+
+And the accepted forms are the ones models actually write: `5`, `"5"`, `" 2.5 "`, `"5m"`, `"10 minutes"`.
+`max_ticks` gets the same tolerance (`"10"` accepted, `"lots"` and `10 000` named in the refusal), and
+`/pi-trigger nudge on` uses the same parser instead of its own copy.
+
+Tests 171 → 174.
+
 ## [0.12.2] - 2026-12-30 — one request per turn, and the queue picks it
 
 pi-developer-1 reported replies whose CONTENT belonged to a different order. The envelopes were fine —
@@ -567,6 +592,31 @@ plus two end-to-end cases in `tests/mailbox.test.ts`.
   receiver's session span — distributed traces across agents.
 
 # Changelog
+
+## [0.12.3] - 2026-12-31 — the nudge accepts what a model actually sends
+
+Reported by the operator:
+
+```
+nudge action="start" id="inc3-watch"   →   minutes must be a number >= 0.1
+```
+
+Two defects in one sentence. It answered a call that sent **no** minutes as if something unusable had been
+sent, and it never said what a usable value looks like. `Number(undefined)` is `NaN`, and `NaN` fell into the
+same branch as `"soon"`.
+
+Now absent and wrong are different answers:
+- **absent** falls back to the operator's configured cadence when there is one, and otherwise refuses with
+  what to send: *"start needs `minutes` — the interval between ticks … e.g. nudge(action="start", minutes=5,
+  text=…)"*;
+- **wrong** refuses naming what arrived: *"minutes must be a number, got "soon""*, *"must be >= 0.1, got
+  0.05"*.
+
+And the accepted forms are the ones models actually write: `5`, `"5"`, `" 2.5 "`, `"5m"`, `"10 minutes"`.
+`max_ticks` gets the same tolerance (`"10"` accepted, `"lots"` and `10 000` named in the refusal), and
+`/pi-trigger nudge on` uses the same parser instead of its own copy.
+
+Tests 171 → 174.
 
 ## [0.12.2] - 2026-12-30 — one request per turn, and the queue picks it
 

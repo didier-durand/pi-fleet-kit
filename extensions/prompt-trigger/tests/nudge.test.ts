@@ -12,6 +12,8 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import {
+	parseMinutes,
+	parseTicks,
 	NUDGE_DEFAULT_MAX_TICKS,
 	NUDGE_MAX_SCHEDULES,
 	advanceSchedule,
@@ -209,4 +211,42 @@ test("0.8.0's single-object state file is still readable (migration)", () => {
 	assert.equal(back[0].id, "n1", "an id is assigned");
 	assert.equal(back[0].ticks, 2);
 	assert.equal(back[0].nextAt, T0 + 120_000, "a next-due time is derived from startedAt");
+});
+
+// --- defensive parsing of what a MODEL actually sends ------------------------
+
+test("minutes: numbers, numeric strings, and '5m' are all accepted", () => {
+	assert.deepEqual(parseMinutes(5), { ok: true, value: 5 });
+	assert.deepEqual(parseMinutes("5"), { ok: true, value: 5 });
+	assert.deepEqual(parseMinutes(" 2.5 "), { ok: true, value: 2.5 });
+	assert.deepEqual(parseMinutes("5m"), { ok: true, value: 5 });
+	assert.deepEqual(parseMinutes("10 minutes"), { ok: true, value: 10 });
+	assert.deepEqual(parseMinutes(0.1), { ok: true, value: 0.1 });
+});
+
+test("minutes: absent is null, wrong is a refusal that names what arrived", () => {
+	// the two must be distinguishable: an absent cadence may fall back to the operator's
+	// default, a wrong one never does (reported live: a start with no minutes answered
+	// "minutes must be a number >= 0.1", which reads as if something unusable was sent)
+	assert.equal(parseMinutes(undefined), null);
+	assert.equal(parseMinutes(null), null);
+	assert.equal(parseMinutes("   "), null);
+	const bad = parseMinutes("soon");
+	assert.equal(bad !== null && bad.ok, false);
+	assert.match(String((bad as { why: string }).why), /got "soon"/);
+	const small = parseMinutes(0.05);
+	assert.equal(small !== null && small.ok, false);
+	assert.match(String((small as { why: string }).why), /must be >= 0\.1, got 0\.05/);
+	assert.match(String((parseMinutes({}) as { why: string }).why), /must be a number, got object/);
+});
+
+test("max_ticks: a numeric string is tolerated, a bad value names itself", () => {
+	assert.deepEqual(parseTicks("10", 20), { ok: true, value: 10 });
+	assert.deepEqual(parseTicks(undefined, 20), { ok: true, value: 20 });
+	const bad = parseTicks("lots", 20);
+	assert.equal(bad.ok, false);
+	assert.match(String((bad as { why: string }).why), /got "lots"/);
+	const over = parseTicks(10_000, 20);
+	assert.equal(over.ok, false);
+	assert.match(String((over as { why: string }).why), /1\.\.500/);
 });
