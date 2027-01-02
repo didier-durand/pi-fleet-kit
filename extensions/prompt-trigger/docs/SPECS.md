@@ -520,6 +520,11 @@ midnight, so the start can never read as later than the fire), **`missed=N`** wh
 
 ### R19 — The nudge tool's argument contract
 
+`minutes` accepts what a model actually writes — a number, a numeric string, `"5m"`, `"10 minutes"` — and
+**absent is not the same as wrong**: an absent cadence falls back to the operator's configured one when it
+exists, and otherwise refuses with the shape to send; a wrong value is refused naming the value that
+arrived. `max_ticks` gets the same tolerance. (Defect and rationale: CHANGELOG 0.12.3.)
+
 - **Unknown parameters are refused**, naming the accepted set (`action`, `minutes`,
   `text`, `max_ticks`, `id`). TypeBox does not validate tool arguments strictly, so this
   lives in `execute()`; a silently dropped argument is how a schedule acquires a reason
